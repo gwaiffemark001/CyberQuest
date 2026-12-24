@@ -22,6 +22,10 @@ class ComposeIsolationPolicyTests(unittest.TestCase):
             self.assertNotIn("docker.sock", text.lower(), relative)
             self.assertNotIn("pid: host", text.lower(), relative)
 
+    def test_superseded_per_range_analyst_dockerfiles_are_removed(self):
+        self.assertFalse((ROOT / "labs/ranges/office-network/analyst/Dockerfile").exists())
+        self.assertFalse((ROOT / "labs/ranges/blue-team-incident/analyst/Dockerfile").exists())
+
     def test_analyst_service_builds_shared_real_workstation(self):
         for relative, lab_id in [
             ("labs/ranges/office-network/compose.yaml", "office-network"),
