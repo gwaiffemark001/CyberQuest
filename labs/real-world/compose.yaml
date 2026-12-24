@@ -4,7 +4,6 @@ services:
       context: .
       dockerfile: Dockerfile
     image: cyberquest-realworld-analyst
-    container_name: cyberquest-realworld-analyst
     stdin_open: true
     tty: true
     read_only: true
@@ -14,11 +13,11 @@ services:
     volumes:
       - ./evidence:/evidence:ro
       - analyst-work:/work/output
+      - ./scripts/analyze_auth_incident.py:/opt/cyberquest/analyze_auth_incident.py:ro
     working_dir: /work
     networks:
       - lab-internal
-    cap_drop:
-      - ALL
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     pids_limit: 128
