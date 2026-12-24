@@ -265,7 +265,7 @@ sort logs/auth.log | uniq -c</code></pre>
           <div class="cl-real-workflow">
             <strong>3. Identify web authentication failures</strong>
             <pre tabindex="0"><code>grep -nE ' (401|403) ' logs/web_access.log
-awk '$9 ~ /(401|403)/ {print $1, $6, $7, $9}' logs/web_access.log
+awk '{ t=index($0, "] \""); if (!t) next; req=substr($0,t+3); q=index(req,"\" "); if (!q) next; split(substr(req,1,q-1),f," "); split(substr(req,q+2),v," "); if (v[1]=="401" || v[1]=="403") print $1,f[1],f[2],v[1] }' logs/web_access.log
 cut -d' ' -f1 logs/web_access.log | sort | uniq -c | sort -nr</code></pre>
             <p><strong>Why:</strong> Preserve the original log, examine status codes and request context, then summarize client frequency. In production, use the platform's exact log format and a CSV/JSON-aware parser when fields are quoted or escaped.</p>
           </div>
