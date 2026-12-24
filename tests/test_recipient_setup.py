@@ -29,6 +29,7 @@ class RecipientVerificationPolicyTests(unittest.TestCase):
             "CONTAINER_CONNECTION",
             "Refusing non-local Docker endpoint",
             "Refusing non-local Podman endpoint",
+            "config >/dev/null",
             "npm run tauri:build",
             "npm run test:browser",
         ):

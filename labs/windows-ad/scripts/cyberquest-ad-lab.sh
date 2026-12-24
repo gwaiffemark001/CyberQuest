@@ -66,7 +66,7 @@ create_vm() {
     --network "network=$NETWORK_NAME,model=e1000"
     --graphics spice,listen=127.0.0.1
     --video qxl
-    --boot uefi,secure-boot=on
+    --boot uefi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=yes,firmware.feature1.name=enrolled-keys,firmware.feature1.enabled=yes
   )
   if [[ "$needs_tpm" == "yes" ]]; then
     command -v swtpm >/dev/null 2>&1 || {
