@@ -74,7 +74,12 @@ awk '
         for (i = 1; i <= NF; i++)
             if ($i == "user") account = $(i + 1)
     } else {
-        account = $(4)
+        for (i = 1; i <= NF; i++) {
+            if ($i == "for") {
+                account = $(i + 1)
+                break
+            }
+        }
     }
     if (account != "") attempts[account]++
 }
