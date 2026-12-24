@@ -2,7 +2,7 @@ const CACHE_NAME = "cyberquest-offline-academy-v21-r27";
 const APP_FILES = [
   "./", "./index.html", "./styles.css", "./course.js", "./academy-curriculum.js", "./python-curriculum.js", "./career-paths.js", "./study-sequence.js",
   "./content-packs.js", "./range.js", "./expert-track.js", "./documentation.js", "./command-challenges.js", "./command-lab.js", "./app.js", "./manifest.webmanifest",
-  "./README.md", "./LEARNER_HANDBOOK.md", "./EXPERT_TRACK.md", "./COPILOT_SETUP_REQUIRED.md", "./DOCUMENTATION_INDEX.md", "./V5_REVIEW_REPORT.md", "./IMPLEMENTATION_STATUS.md", "./ARCHITECTURE.md", "./CONTENT_AUTHORING.md", "./CAREER_PATHS_AND_RESOURCES.md",
+  "./README.md", "./LEARNER_HANDBOOK.md", "./HOST_OS_GUIDE.md", "./EXPERT_TRACK.md", "./COPILOT_SETUP_REQUIRED.md", "./DOCUMENTATION_INDEX.md", "./V5_REVIEW_REPORT.md", "./IMPLEMENTATION_STATUS.md", "./ARCHITECTURE.md", "./CONTENT_AUTHORING.md", "./CAREER_PATHS_AND_RESOURCES.md",
   "./DOCKER_SETUP.md", "./VIRTUALIZATION_SETUP.md",
   "./COPILOT_EXPERT_RANGE_HANDOFF.md",
   "./career-resource-packs/README.md", "./career-resource-packs/soc-analyst.md", "./career-resource-packs/penetration-tester.md",
