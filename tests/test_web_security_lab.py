@@ -56,6 +56,10 @@ class WebSecurityLabSessionTests(unittest.TestCase):
         except HTTPError as error:
             return error.code, error.read().decode("utf-8", "replace")
 
+    def test_office_network_web_source_stays_synchronized(self):
+        duplicate = ROOT / "labs" / "ranges" / "office-network" / "web" / "app.py"
+        self.assertEqual(duplicate.read_bytes(), APP_PATH.read_bytes())
+
     def test_protected_route_requires_a_server_issued_session(self):
         client = self.opener()
         status, body = self.request(client, "/fixed/profile?id=2")
