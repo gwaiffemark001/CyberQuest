@@ -1246,6 +1246,11 @@ class ComposeRangeManager:
             return False
 
     def detect_engine(self) -> dict | None:
+        docker_host = os.environ.get("DOCKER_HOST", "").strip().lower()
+        if docker_host and not (docker_host.startswith("unix://") or docker_host.startswith("npipe://") or docker_host.startswith("tcp://127.0.0.1:") or docker_host.startswith("tcp://localhost:")):
+            return None
+        if os.environ.get("CONTAINER_CONNECTION", "").strip():
+            return None
         docker = shutil.which("docker")
         if docker:
             try:

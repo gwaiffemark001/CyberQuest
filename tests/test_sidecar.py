@@ -54,6 +54,7 @@ class AnalystContainerTerminalPolicyTests(unittest.TestCase):
         self.manager = AnalystContainerTerminalManager(self.range_manager)
 
     def tearDown(self):
+        self.manager.sessions.clear()
         self.manager.close()
 
     def test_unknown_range_is_rejected_before_engine_execution(self):
@@ -65,9 +66,7 @@ class AnalystContainerTerminalPolicyTests(unittest.TestCase):
     def test_terminal_command_targets_only_fixed_analyst_service(self):
         command = self.manager._compose_command("office-network", self.range_manager.detect_engine(), tty=True)
         self.assertIn(str(ROOT / ComposeRangeManager.LABS["office-network"]["path"]), command)
-        self.assertEqual(command[-8:], [
-            "analyst", "/bin/bash", "--noprofile", "--norc", "-i"
-        ][-8:] if len(command[-8:]) == 8 else command[-8:])
+        self.assertEqual(command[-5:], ["analyst", "/bin/bash", "--noprofile", "--norc", "-i"])
         self.assertIn("analyst", command)
         self.assertNotIn("docker.sock", " ".join(command))
         self.assertNotIn("exec -T", " ".join(command))
@@ -75,7 +74,7 @@ class AnalystContainerTerminalPolicyTests(unittest.TestCase):
 
     def test_terminal_command_cannot_select_host_command_or_container(self):
         command = self.manager._compose_command("blue-team-incident", self.range_manager.detect_engine(), tty=True)
-        self.assertEqual(command[-6:], ["analyst", "/bin/bash", "--noprofile", "--norc", "-i"][-6:])
+        self.assertEqual(command[-5:], ["analyst", "/bin/bash", "--noprofile", "--norc", "-i"])
         self.assertIn(ComposeRangeManager.LABS["blue-team-incident"]["project"], command)
         self.assertNotIn("--privileged", command)
         self.assertNotIn("--volume", command)
