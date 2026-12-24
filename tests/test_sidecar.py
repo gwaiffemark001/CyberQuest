@@ -304,7 +304,7 @@ class SidecarUnitTests(unittest.TestCase):
             self.assertNotEqual((etc_workspace / "passwd").read_text(encoding="utf-8"), Path("/etc/passwd").read_text(encoding="utf-8"))
             initial = manager.poll(session_id, {"cursor": 0, "waitMs": 250})
             self.assertIn("cyberquest$ ", initial["output"])
-            manager.send_input(session_id, {"text": "whoami; id; getent passwd cq-sandbox; hostname; cat /etc/os-release; echo identity-check-done\\n"})
+            manager.send_input(session_id, {"text": "whoami; id; getent passwd cq-sandbox; hostname; cat /etc/os-release; echo identity-check-done\n"})
             identity_output = ""
             identity_cursor = initial["cursor"]
             identity_deadline = time.monotonic() + 3
