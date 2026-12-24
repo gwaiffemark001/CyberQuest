@@ -127,3 +127,10 @@ CyberQuest v6 is an offline-first learning application with a prerequisite-order
 Added an optional genuine Debian analyst workstation under `labs/real-world/`. Unlike the browser command simulator, it runs actual packaged Bash/GNU/Linux utilities in a disposable non-root container. The pack includes an internal-only Compose network, read-only synthetic evidence, a SHA-256 manifest, an SSH/Nginx investigation workflow, a standard-library Python parser and unit tests. The root test command now discovers the new parser tests.
 
 **Not yet verified in a live host environment:** Docker/Podman image build, container runtime policy, Nmap/TShark runtime availability, actual container isolation and browser UI integration. Do not mark these as passed until run on Ubuntu/Kali with the selected container engine. This container shares the host kernel and is not a VM. The new lab is currently a documented/CLI-accessible optional pack, not yet wired into the main application navigation.
+
+
+### Architecture reconciliation
+
+The repository already contained a professional analyst workstation, fixed Office Network and Blue-team Compose ranges, IR-2026-014 evidence, Nmap/TShark scripts and a cross-source correlation script. The CQ-IR-004 starter case has therefore been integrated into the existing shared analyst image rather than retaining a duplicate Compose stack. The redundant standalone labs/real-world Dockerfile and compose.yaml were removed. The new evidence and parser are copied into the shared workstation by labs/analyst-workstation/Dockerfile, and their documentation/assets are included in the offline service-worker cache. The root Python syntax/test commands include the new parser and tests.
+
+The existing IR-2026-014 correlation workflow also needs a deeper audit: DNS query records and asset inventory should be included in the normalized timeline and report; see the follow-up audit task in the pull request. Do not claim the current cross-source correlation implementation is complete until that work and its tests pass.
