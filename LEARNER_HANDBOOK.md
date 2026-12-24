@@ -191,7 +191,20 @@ Summarize Nginx access records:
 
 ~~~bash
 grep -nE '"(GET|POST|HEAD) ' "$CASE/logs/nginx_access.log" | head -n 20
-awk '$9 ~ /^(401|403)$/ {print $1, $6, $7, $9}' "$CASE/logs/nginx_access.log"
+awk '{
+  source=$1
+  time_end=index($0, "] \\"")
+  if (!time_end) next
+  request=substr($0, time_end + 3)
+  request_end=index(request, "\\" ")
+  if (!request_end) next
+  request_line=substr(request, 1, request_end - 1)
+  split(request_line, fields, " ")
+  response=substr(request, request_end + 2)
+  split(response, status_fields, " ")
+  if (status_fields[1] == "401" || status_fields[1] == "403")
+    print source, fields[1], fields[2], status_fields[1]
+}' "$CASE/logs/nginx_access.log"
 bash tools/nginx-access-summary.sh "$CASE/logs/nginx_access.log" "$OUT"
 ~~~
 
