@@ -1,0 +1,124 @@
+name: Professional real-world lab validation
+
+on:
+  push:
+    branches:
+      - main
+      - professional-real-world-labs
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Bubblewrap for capability-gated PTY tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+
+      - name: Install locked Node dependencies
+        run: npm ci
+
+      - name: Check JavaScript
+        run: npm run check:js
+
+      - name: Check Python source
+        run: npm run check:python
+
+      - name: Run unit and curriculum tests
+        run: npm test
+
+      - name: Validate shell scripts
+        run: npm run check:shell
+
+      - name: Validate Compose files
+        run: |
+          docker compose -f labs/ranges/office-network/compose.yaml config --quiet
+          docker compose -f labs/ranges/blue-team-incident/compose.yaml config --quiet
+
+  container-ranges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate and build Office Network
+        run: |
+          docker compose -f labs/ranges/office-network/compose.yaml config --quiet
+          docker compose -f labs/ranges/office-network/compose.yaml build
+
+      - name: Start and exercise Office Network
+        run: |
+          set -euo pipefail
+          docker compose -f labs/ranges/office-network/compose.yaml up -d
+          cleanup() {
+            docker compose -f labs/ranges/office-network/compose.yaml down --remove-orphans --volumes || true
+          }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8088/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+          curl --fail --silent http://127.0.0.1:8088/lab/topology
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst python /lab-tools/network-check.py
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash -lc 'id && bash --version | head -n 1 && grep --version | head -n 1 && awk --version 2>&1 | head -n 1 && nmap --version | head -n 1 && tshark --version | head -n 1'
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst mkdir -p /tmp/reports
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/hash-evidence.sh create /lab/evidence/IR-2026-014 /tmp/reports/SHA256SUMS
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/ssh-auth-summary.sh /lab/evidence/IR-2026-014/logs/auth.log /tmp/reports/ssh
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/nginx-access-summary.sh /lab/evidence/IR-2026-014/logs/nginx_access.log /tmp/reports/nginx
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst python /lab-tools/correlate-incident.py --evidence /lab/evidence/IR-2026-014 --year 2026 --window-minutes 10 --output-dir /tmp/reports/correlation
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/pcap-summary.sh /lab/evidence/IR-2026-014/network/IR-2026-014.pcap /tmp/reports/pcap
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/nmap-office-inventory.sh /tmp/reports/nmap
+
+      - name: Validate and build Blue-team Incident
+        run: |
+          docker compose -f labs/ranges/blue-team-incident/compose.yaml config --quiet
+          docker compose -f labs/ranges/blue-team-incident/compose.yaml build
+
+      - name: Start and exercise Blue-team Incident
+        run: |
+          set -euo pipefail
+          docker compose -f labs/ranges/blue-team-incident/compose.yaml up -d
+          cleanup() {
+            docker compose -f labs/ranges/blue-team-incident/compose.yaml down --remove-orphans --volumes || true
+          }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8090/healthz >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+          curl --fail --silent http://127.0.0.1:8090/api/incident | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["event_count"] == 9; assert d["failed_signins"] == 6'
+          docker compose -f labs/ranges/blue-team-incident/compose.yaml exec -T analyst python /lab-tools/network-check.py
+          docker compose -f labs/ranges/blue-team-incident/compose.yaml exec -T analyst python /lab-tools/triage.py
