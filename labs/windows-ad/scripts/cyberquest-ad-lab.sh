@@ -59,13 +59,14 @@ create_vm() {
     --name "$name"
     --memory "$memory_mib"
     --vcpus 2
+    --machine q35
     --os-variant generic
     --disk "path=$disk_path,format=qcow2,size=$disk_gib,bus=sata"
     --cdrom "$iso"
     --network "network=$NETWORK_NAME,model=e1000"
     --graphics spice,listen=127.0.0.1
     --video qxl
-    --boot uefi
+    --boot uefi,secure-boot=on
   )
   if [[ "$needs_tpm" == "yes" ]]; then
     command -v swtpm >/dev/null 2>&1 || {

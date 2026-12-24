@@ -53,6 +53,8 @@ assert.ok(assets.includes("./vendor/pyodide/LICENSE-MPL-2.0"));
 assert.ok(assets.includes("./HOST_OS_GUIDE.md"));
 assert.ok(assets.includes("./labs/PROFESSIONAL_REAL_WORLD_LABS.md"));
 assert.ok(assets.includes("./labs/analyst-workstation/Dockerfile"));
+assert.ok(!assets.includes("./labs/ranges/office-network/analyst/Dockerfile"));
+assert.ok(!assets.includes("./labs/ranges/blue-team-incident/analyst/Dockerfile"));
 assert.ok(assets.includes("./labs/analyst-workstation/README.md"));
 assert.ok(assets.includes("./labs/professional-evidence/IR-2026-014/README.md"));
 assert.ok(assets.includes("./labs/professional-evidence/IR-2026-014/logs/auth.log"));
