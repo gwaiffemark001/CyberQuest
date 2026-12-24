@@ -2,6 +2,15 @@
 
 Package snapshot: 23 December 2026
 
+## Follow-up source-branch delta (24 December 2026)
+
+This manifest records the original v6 archive snapshot above. It is not a claim that PR #2 has already been merged or that a new ZIP/desktop package has been built from the professional-real-world-labs branch.
+
+PR #2 adds a shared Debian analyst workstation (new image tags ending in :2.0), synthetic IR-2026-014 evidence and PCAP, real Bash/Awk/hash/Nginx/PCAP/Nmap/correlation workflows, a stronger server-session authorization example, a synthetic /etc and read-only evidence/tool mounts for the Bash PTY, an Ubuntu/Kali host guide, revised offline cache/docs, and new regression/CI coverage.
+
+The PR's latest GitHub Actions jobs failed before a runner was assigned (runner_id 0, no executed steps or logs). The new Compose images have not yet passed live runtime checks. The new Debian analyst base is tag-based (debian:bookworm-slim) and must be digest-pinned with package versions before a reproducible release/offline archive is created. See IMPLEMENTATION_STATUS.md and PR #2 for the current implementation and verification boundary.
+
+
 This archive contains the updated CyberQuest v6 source tree, including the preserved academy, Expert Track integration, expanded career materials, local web security workshop, two fixed multi-container range scenarios, offline assets, local Python runtime and tests.
 
 ## Principal additions
@@ -32,9 +41,9 @@ This archive contains the updated CyberQuest v6 source tree, including the prese
 
 ## Verification
 
-The recorded checks are in `IMPLEMENTATION_STATUS.md`. JavaScript syntax and Python compilation checks pass. The automated suite passes all 47 Python tests, including graceful sidecar shutdown, Bubblewrap PTY, native Python isolation and Podman PID-limit/readiness policy tests, followed by all Node tests. The Expert Track, career mapping, prerequisite-ordered study sequence, web workshop routes, both container-manifest policies, 38-document in-app index, 106-path offline asset manifest and Pyodide runtime checks pass. Desktop browser smoke checks cover the initial foundation lock, career-selection lock, handbook rendering/search and Blue-team guide navigation. With networking disabled, the browser returned HTTP 200 for the app shell, app script, consolidated handbook, Blue-team guide and dashboard script.
+The recorded checks are in `IMPLEMENTATION_STATUS.md`. The syntax, 47-Python-test, Node-test, 38-document index, 106-path offline asset, and Pyodide results below describe the 23 December v6 package snapshot. They do not validate PR #2's newer shared Debian analyst image, additional shell scripts or updated sidecar. Those new changes require the current CI suite and live host verification. Desktop browser smoke checks cover the initial foundation lock, career-selection lock, handbook rendering/search and Blue-team guide navigation. With networking disabled, the browser returned HTTP 200 for the app shell, app script, consolidated handbook, Blue-team guide and dashboard script.
 
-Rootless Podman 4.9.3 with `podman-compose` 1.0.6 was used to start both ranges on the current x86_64 Linux host. Live reachability, internal networking, loopback-only publication, effective cgroup PID limits, UID/GID, capabilities, read-only roots and no-new-privileges were verified. Docker Engine built and ran both projects; internal analyst/service HTTP passed, but neither published host port worked and the Blue-team dashboard health remained `starting`, so Docker runtime acceptance is partial. The complete 54-scenario Playwright matrix passed across Chromium, Firefox and WebKit, including axe audits, keyboard-only checks, 960×620 viewport checks and progress-preserving stale-cache recovery. Manual screen-reader/visual review and recipient-computer verification remain. The Linux Tauri `.deb` manages the bundled sidecar; extracted-package startup, API CORS/auth, private app-data permissions, token deletion and parent-exit cleanup passed on this development host. Clean recipient installation, authenticated UI interaction in the actual Tauri webview, Windows installers and Windows/AD VM provisioning remain outstanding.
+Historical v6 runtime check: rootless Podman 4.9.3 with `podman-compose` 1.0.6 was used to start both earlier ranges on the then-current x86_64 Linux host. Live reachability, internal networking, loopback-only publication, effective cgroup PID limits, UID/GID, capabilities, read-only roots and no-new-privileges were verified. Docker Engine built and ran both projects; internal analyst/service HTTP passed, but neither published host port worked and the Blue-team dashboard health remained `starting`, so Docker runtime acceptance is partial. The complete 54-scenario Playwright matrix passed across Chromium, Firefox and WebKit, including axe audits, keyboard-only checks, 960×620 viewport checks and progress-preserving stale-cache recovery. Manual screen-reader/visual review and recipient-computer verification remain. The Linux Tauri `.deb` manages the bundled sidecar; extracted-package startup, API CORS/auth, private app-data permissions, token deletion and parent-exit cleanup passed on this development host. Clean recipient installation, authenticated UI interaction in the actual Tauri webview, Windows installers and Windows/AD VM provisioning remain outstanding.
 
 ## Start here
 
