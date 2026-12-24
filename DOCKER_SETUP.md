@@ -1,111 +1,162 @@
-# Docker and Podman setup — local CyberQuest range
+# Docker and Podman setup — professional CyberQuest ranges
 
-CyberQuest v6 includes two **real, packaged three-container scenarios**. These are separate from the browser's fictional range simulator.
+CyberQuest has two fixed local multi-container scenarios:
 
-- **Office Network:** intentionally vulnerable training application, synthetic internal records service and analyst workstation.
-- **Blue-team Incident:** synthetic identity-event dashboard, fixed event service and analyst workstation.
+- **Office Network:** deliberately vulnerable web target, private fictional records service and a genuine analyst workstation.
+- **Blue-team Incident:** synthetic identity telemetry dashboard, private event service and a genuine analyst workstation.
 
-Each Compose network is `internal: true`. Only the web target is published for Office Network (`127.0.0.1:8088`); only the dashboard is published for Blue-team Incident (`127.0.0.1:8090`). The sidecar accepts only the fixed `office-network` and `blue-team-incident` IDs and lifecycle operations; it does not expose arbitrary Docker/Podman commands or the engine socket to the browser.
+Each Compose network is internal-only. Only the web target (127.0.0.1:8088) or incident dashboard (127.0.0.1:8090) is published on the host. The sidecar accepts only the packaged scenario IDs and start/stop/reset/status actions; it does not expose the container-engine socket or arbitrary manifest paths to the browser.
+
+## Which host OS?
+
+Use Ubuntu as your primary CyberQuest host. Kali is optional; it is not required to use the real command-line analyst container. See HOST_OS_GUIDE.md for the dual-boot recommendation, current Ubuntu release guidance, rootless Podman setup, Bubblewrap requirements and verification commands.
 
 ## Requirements
 
-- Local Docker Engine or Podman with a compatible Compose provider.
+- Local Docker Engine or Podman with a Compose provider.
 - Permission to use the local engine.
-- At least 2 GB free disk space; 4 GB RAM is recommended.
-- A first build requires the pinned Python 3.12 Alpine base image (`sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc`). This is the verified x86_64 image used by this package. For a completely offline computer, prepare and import the images while connected (see the range-specific README files).
+- Enough free disk space for the Debian analyst image and target images (allow several GB).
+- Network access for the first build. A fully offline machine must receive the trusted, prebuilt images.
+- The Linux Bash PTY is a separate feature requiring Python 3, Bash, Bubblewrap and working unprivileged user/network namespaces.
 
-Prefer rootless Docker or rootless Podman where supported. On Linux, membership in the traditional `docker` group can grant root-equivalent control on many installations; do not add yourself to it without understanding the consequence. Use official vendor installation instructions for the exact OS release. CyberQuest does not silently install a daemon, change user groups, disable firewalls or request administrator access.
+Prefer **rootless Podman** on Linux. If Docker is already installed, prefer Docker rootless mode rather than casually adding your account to the traditional docker group; on many Linux systems that group grants root-equivalent control. Do not run the engine with sudo as a workaround for user-permission errors.
 
-### Podman process-limit note
+## Detect the host engine
 
-On the verified host, Podman 4.9.3 with `podman-compose` 1.0.6 ignored the Compose `pids_limit` field. When using Podman, start a range with **Labs & practice → Local container lab manager** in CyberQuest: its authenticated sidecar applies each cgroup PID limit with `podman update`, verifies the live `pids.max` value, and waits until the analyst can reach the range's fixed services. Do not treat a plain `podman-compose up` as having applied the PID limits.
+Run from Ubuntu:
 
-If you need to start it manually, apply and verify the limits immediately after `up`:
+~~~bash
+podman --version
+podman info --format '{{.Host.Security.Rootless}}'
+podman compose version
+~~~
 
-```bash
-podman-compose -f labs/ranges/office-network/compose.yaml -p cyberquest-office-network up --build -d
-web=$(podman ps -q --filter label=io.podman.compose.project=cyberquest-office-network --filter label=com.docker.compose.service=web)
-records=$(podman ps -q --filter label=io.podman.compose.project=cyberquest-office-network --filter label=com.docker.compose.service=records)
-analyst=$(podman ps -q --filter label=io.podman.compose.project=cyberquest-office-network --filter label=com.docker.compose.service=analyst)
-test -n "$web" && test -n "$records" && test -n "$analyst" || { echo "Could not identify every range container; stop the range."; exit 1; }
-podman update --pids-limit 64 "$web"
-podman update --pids-limit 48 "$records"
-podman update --pids-limit 48 "$analyst"
-podman exec "$web" cat /sys/fs/cgroup/pids.max
-podman exec "$records" cat /sys/fs/cgroup/pids.max
-podman exec "$analyst" cat /sys/fs/cgroup/pids.max
-```
+The rootless status should be true. If using Docker instead:
 
-The final three commands must print `64`, `48`, and `48` respectively. Stop the range and investigate if any update fails or the values do not match.
+~~~bash
+docker version
+docker info
+docker compose version
+~~~
 
-## Start from the terminal
+A Docker client existing on disk does not prove that its local daemon is running. The CyberQuest sidecar refuses remote Docker contexts and remote Podman endpoints.
 
-Open the extracted project directory and run:
+## Validate and start Office Network
 
-```bash
+From the repository root:
+
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml config
+~~~
+
+Or:
+
+~~~bash
 docker compose -f labs/ranges/office-network/compose.yaml config
-docker compose -f labs/ranges/office-network/compose.yaml up --build -d
-docker compose -f labs/ranges/office-network/compose.yaml ps
-```
+~~~
 
-Open `http://127.0.0.1:8088/`. Use the links on the lab home page to compare vulnerable and fixed behavior. The `/lab/topology` route checks the private `records` service.
+Start the range from CyberQuest's **Labs & practice → Local container lab manager**. The manager accepts only the fixed packaged manifest and verifies runtime state. Open http://127.0.0.1:8088/ after the range reports ready.
 
-The same allow-listed start/stop/reset/status actions are available in **Labs & practice → Local container lab manager** after connecting to the local authenticated sidecar. The private launch token is stored at `~/.config/cyberquest/sidecar-token.txt` on Linux. Do not share or paste it into a URL.
+The web port is bound only to loopback. The records service and analyst workstation are reachable only on the internal Compose network.
+
+## Open a real analyst Bash workstation
+
+This is the essential difference from the browser command simulator. The analyst is a genuine Debian-based Linux container with Bash, coreutils, GNU grep/Awk/sed, findutils, jq, procps, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace and binutils.
+
+After Office Network is running, open a **separate terminal on the host** from the CyberQuest repository root:
+
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+For Docker:
+
+~~~bash
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+Verify that this is a real tool-equipped Linux container:
+
+~~~bash
+id
+bash --version
+grep --version
+awk --version
+nmap --version
+tshark --version
+~~~
+
+For Blue-team Incident, use its manifest:
+
+~~~bash
+podman compose -f labs/ranges/blue-team-incident/compose.yaml exec analyst bash
+~~~
+
+Evidence is read-only at /lab/evidence/IR-2026-014. Write reports to /tmp/reports. The supplied Nmap script only targets the fixed in-range names web and records; it uses TCP connect scans (-sT) and does not accept arbitrary target input. TShark and tcpdump are included for reading the packaged PCAP with -r. The container has no CAP_NET_RAW or CAP_NET_ADMIN, so it is not a live packet-capture workstation.
+
+The workstation does not mount the Docker/Podman socket or host files, does not use host networking or privileged mode, drops capabilities, runs as UID/GID 65532, uses a read-only root filesystem and bounded tmpfs/resource limits, and joins only the internal lab network. Do not weaken these boundaries to make a command succeed.
+
+## Podman process limits
+
+The tested Podman Compose provider on the original development host did not apply the Compose pids_limit field at container creation. CyberQuest's in-app manager applies the declared PID limit using the local Podman CLI, verifies the live cgroup value, and waits for analyst-to-service connectivity before reporting success. **Use the in-app manager for Podman.**
+
+If the in-app manager cannot verify the limit, stop the lab and inspect the provider rather than assuming the setting took effect. Do not use sudo podman.
 
 ## Blue-team Incident
 
-Follow [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) for the fictional event data, beginner triage exercise, analyst commands, loopback URL (`http://127.0.0.1:8090/`) and offline image archive commands. It is a synthetic incident-response exercise, not an Active Directory domain or production SIEM.
-
-## Open the analyst workstation
-
-```bash
-docker compose -f labs/ranges/office-network/compose.yaml exec analyst sh
-python /lab-tools/network-check.py
-```
-
-The script checks only the fixed training aliases `web:8080` and `records:9000`; it has no arbitrary target parameter.
+Start it from the same in-app manager. The published dashboard is http://127.0.0.1:8090/. The dashboard reads a fixed JSON event service over its internal-only network; the analyst workstation can query the same dataset. The expected observation is a synthetic failed-sign-in sequence with a later successful sign-in included as context. The supplied README explains the evidence, workflow and uncertainty. This is not a production SIEM or an Active Directory domain.
 
 ## Stop and reset
 
-```bash
+Use the in-app Stop/Reset controls. Manual Docker stop:
+
+~~~bash
 docker compose -f labs/ranges/office-network/compose.yaml down --remove-orphans
-# To remove all scenario containers and their disposable volumes/networks:
-docker compose -f labs/ranges/office-network/compose.yaml down --remove-orphans --volumes
-# Recreate from the packaged baseline:
-docker compose -f labs/ranges/office-network/compose.yaml up --build -d
-```
+~~~
 
-The current web lab uses an in-memory synthetic database, recreated on process restart. Do not place personal or customer data in the lab.
+Manual rootless Podman stop:
 
-## Prepare for offline use
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml down --remove-orphans
+~~~
 
-While internet is available, fetch the base image and build the scenario:
+Reset is destructive to disposable container state. Preserve any report you need before resetting; reports written under the analyst container's /tmp do not persist when the container is recreated.
 
-```bash
-docker pull python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
-docker compose -f labs/ranges/office-network/compose.yaml build
-docker image save -o cyberquest-office-range-images.tar cyberquest/office-web:1.0 cyberquest/office-records:1.0 cyberquest/office-analyst:1.0
-```
+## Prepare images for offline use
 
-Move the archive by trusted local media. On the offline computer:
+The first image build requires network access. While connected, build both ranges:
 
-```bash
-docker image load -i cyberquest-office-range-images.tar
-docker compose -f labs/ranges/office-network/compose.yaml up -d
-```
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml build
+podman compose -f labs/ranges/blue-team-incident/compose.yaml build
+~~~
 
-Retain the archive with the same CyberQuest release and record the base image digest. Do not trust container archives from unknown sources.
+With Docker, replace podman compose with docker compose.
 
-## Isolation checklist
+Export the six images. Docker example:
 
-- Only the web target (`127.0.0.1:8088`) or the incident dashboard (`127.0.0.1:8090`) is published, depending on the selected fixed range; internal services are not host-published.
-- The training network is internal-only.
-- All services run as UID/GID 65532, drop all Linux capabilities, use read-only root filesystems, and have memory/CPU limits. Docker Compose applies the declared per-service PID limits; Podman requires the sidecar or the manual `podman update` procedure above.
-- No service uses privileged mode, host networking, host PID namespace, host directory mounts or the Docker socket.
-- The sidecar verifies the key manifest controls and only starts the fixed manifest.
+~~~bash
+docker image save -o cyberquest-real-world-labs.tar \
+  cyberquest/office-web:1.0 \
+  cyberquest/office-records:1.0 \
+  cyberquest/office-analyst:2.0 \
+  cyberquest/incident-dashboard:1.0 \
+  cyberquest/incident-events:1.0 \
+  cyberquest/incident-analyst:2.0
+sha256sum cyberquest-real-world-labs.tar > cyberquest-real-world-labs.tar.sha256
+~~~
 
-These are design and static-policy checks. Runtime isolation must still be verified on the learner's own engine and host. Docker Desktop, Podman and Linux kernel behavior differ; never infer successful isolation only from a Compose file.
+Keep the archive and hash with the same CyberQuest project version and transfer them using trusted media. On the offline machine:
 
-## Scope boundary
+~~~bash
+sha256sum --check cyberquest-real-world-labs.tar.sha256
+docker image load -i cyberquest-real-world-labs.tar
+~~~
 
-This is a first local multi-container training range, not a complete Windows/Active Directory lab or a full-scale Hack The Box machine. Windows VMs, AD, more topologies and Tauri desktop packaging are covered in `COPILOT_EXPERT_RANGE_HANDOFF.md` and require host-specific setup and licensed OS media.
+For Podman, use podman save and podman load. Do not load images from an unknown source. If you change the Compose manifests or Dockerfile, rebuild and export a matching image archive.
+
+## Isolation and verification boundary
+
+The manifests include internal-only networks, loopback-only published ports, non-root users, capability drops, no-new-privileges, read-only root filesystems, bounded tmpfs and resource/PID limits. These are necessary settings, not proof of runtime isolation. Verify both ranges with your own engine and host before using them. Do not add privileged mode, host networking, host PID, host path mounts, a Docker socket, extra capabilities or public targets.
+
+The analyst workstation is a real container, not a VM. Windows VMs, an Active Directory domain, additional enterprise topologies and desktop-sidecar work remain separate host-dependent tasks in COPILOT_EXPERT_RANGE_HANDOFF.md.
