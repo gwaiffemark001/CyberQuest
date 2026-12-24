@@ -23,7 +23,7 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 - [`career-resource-packs/security-engineering.md`](./career-resource-packs/security-engineering.md) — offline security-engineering career handbook.
 - [`career-resource-packs/soc-analyst.md`](./career-resource-packs/soc-analyst.md) — offline SOC analyst career handbook.
 - [`career-resource-packs/vulnerability-management.md`](./career-resource-packs/vulnerability-management.md) — offline vulnerability-management career handbook.
-- [`COPILOT_EXPERT_RANGE_HANDOFF.md`](./COPILOT_EXPERT_RANGE_HANDOFF.md) — exact next steps for Windows/AD VMs, richer range providers, desktop packaging and additional advanced labs.
+- [`COPILOT_EXPERT_RANGE_HANDOFF.md`](./COPILOT_EXPERT_RANGE_HANDOFF.md) — implemented analyst-container terminal and Windows/AD lab architecture, plus the host acceptance still required.
 - [`labs/web-security-lab/README.md`](./labs/web-security-lab/README.md) — local vulnerable web workshop and its fixed-code comparisons.
 - [`labs/ranges/office-network/README.md`](./labs/ranges/office-network/README.md) — isolated three-container office network range and offline image preparation.
 - [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) — synthetic incident triage range, analyst exercises and offline image preparation.
