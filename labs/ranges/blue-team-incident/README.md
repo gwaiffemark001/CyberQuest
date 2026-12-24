@@ -1,8 +1,8 @@
 # Blue-team Incident — synthetic identity telemetry
 
-This is a real three-container practice range. It contains a read-only dashboard, a fixed synthetic sign-in event service, and an analyst workstation. It does not contact real identity systems or contain real people, passwords, tokens, or customer data.
+This is a real three-container practice range. It contains a read-only dashboard, a fixed synthetic sign-in event service, and a genuine Debian Bash analyst workstation with GNU tools, jq, Nmap, TShark, tcpdump and Python. It does not contact real identity systems or contain real people, passwords, tokens, or customer data.
 
-Only the dashboard is published, on `127.0.0.1:8090`. The `events` and `analyst` services are private to an internal-only Compose network. All containers run as UID/GID 65532, drop capabilities, use read-only root filesystems, have bounded CPU/memory/process counts, and have no host directory or container-socket mounts. The Python base image is pinned to a verified x86_64 digest; this package targets the current x86_64 laptop.
+Only the dashboard is published, on `127.0.0.1:8090`. The `events` and `analyst` services are private to an internal-only Compose network. All containers run as UID/GID 65532, drop capabilities, use read-only root filesystems, have bounded CPU/memory/process counts, and have no host directory or container-socket mounts. The dashboard and event service retain their existing pinned x86_64 Python base. The shared Debian analyst image currently uses `debian:bookworm-slim` without an immutable digest; pin it before a reproducible release.
 
 ## Start and study
 
@@ -14,9 +14,27 @@ Connect the app to its local sidecar from **Labs & practice** and use the **Blue
 4. In the analyst workstation, run:
 
    ```bash
+   docker compose -f labs/ranges/blue-team-incident/compose.yaml exec analyst bash
+   ```
+
+   Or, for rootless Podman:
+
+   ```bash
+   podman compose -f labs/ranges/blue-team-incident/compose.yaml exec analyst bash
+   ```
+
+   Inside the analyst shell:
+
+   ```bash
+   id
+   bash --version
+   nmap --version
+   tshark --version
    python /lab-tools/network-check.py
    python /lab-tools/triage.py
    ```
+
+   The synthetic incident dataset is available in `/lab-tools` and its helper scripts are read-only. Write any additional report files under `/tmp/reports`.
 
 5. Propose a proportionate containment action, a way to preserve evidence, and the additional evidence needed before escalating.
 
@@ -31,7 +49,7 @@ For manual Docker use:
 ```bash
 docker compose -f compose.yaml config
 docker compose -f compose.yaml up --build -d
-docker compose -f compose.yaml exec analyst python /lab-tools/triage.py
+docker compose -f compose.yaml exec analyst bash -lc 'python /lab-tools/network-check.py && python /lab-tools/triage.py'
 docker compose -f compose.yaml down --remove-orphans --volumes
 ```
 
@@ -46,7 +64,7 @@ docker compose -f compose.yaml build
 docker image save -o cyberquest-blue-team-incident.tar \
   cyberquest/incident-dashboard:1.0 \
   cyberquest/incident-events:1.0 \
-  cyberquest/incident-analyst:1.0
+  cyberquest/incident-analyst:2.0
 ```
 
 On the offline machine, load the trusted archive and start the range without `--build`:
@@ -56,6 +74,6 @@ docker image load -i cyberquest-blue-team-incident.tar
 docker compose -f compose.yaml up -d
 ```
 
-Keep the archive with this project version. Do not load an image archive from an unknown source.
+Keep the archive with this project version. The shared Debian analyst image currently uses a floating Bookworm tag and APT repositories, so rebuild/export it when the workstation package list changes and pin the base digest before release. Do not load an image archive from an unknown source.
 
 This is a synthetic incident-response exercise, not an Active Directory domain or a production SIEM.
