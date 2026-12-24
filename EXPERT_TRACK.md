@@ -74,3 +74,9 @@ Full Windows virtual machines, a real Active Directory domain, richer multi-host
 ## Extension policy
 
 New Expert modules belong in `expert-track.js` and must include: unique ID, progression level, career mappings, prerequisites, multi-level teaching, workflow, lab mode/topology/reset/boundary, evidence checklist, pass criteria and a reasoning-based assessment. New offline career materials belong in `career-resource-packs/` and must be added to `offlineResourceFiles`, `DOCUMENTATION_INDEX.md` and the service-worker cache list. Tests must validate every referenced module and pack.
+
+## Professional work products and tool selection
+
+The role handbooks now link to a shared professional toolkit and role-to-tool matrix. Choose tools based on the task and evidence source rather than installing every available product. The analyst workstation bundles the core local Linux/DFIR/network analysis tools; enterprise SIEM, EDR, cloud and commercial web-testing platforms remain optional integrations and are not claimed to be connected.
+
+A completed Expert module should produce a reviewable artifact where the environment supports it: evidence manifest, timeline, scoped inventory, detection logic, validated finding, code/configuration change, exception record or retest report. Use `PROFESSIONAL_PORTFOLIO_GUIDE.md` to assess the quality of the work. Synthetic case completion is not production incident-response experience or a job guarantee.

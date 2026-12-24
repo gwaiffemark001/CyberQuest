@@ -2,11 +2,11 @@
 
 This document is for VS Code Copilot Agent after CyberQuest has been extracted and opened as a workspace. It is deliberately separate from learner instructions.
 
-## PR #2 follow-up — professional Bash and analyst workstation
+## Merged professional workstation baseline and current tool expansion
 
-As of 24 December 2026, the source branch professional-real-world-labs contains a follow-up change set in PR #2. Review this before continuing the remaining milestones below.
+As of 25 December 2026, the workstation/evidence baseline has been merged through PR #5 and sandbox/test repairs through PR #6. The professional tool/workflow expansion is being proposed from the existing `update` branch. Do not create another branch; any follow-up PR must compare `update` into `main`.
 
-### New branch changes
+### Merged baseline
 
 - The genuine Bash PTY is the primary Command Laboratory environment; the JS in-memory command simulator is explicitly optional and collapsed.
 - The PTY seeds the synthetic IR-2026-014 case and analysis scripts. Evidence/tools are nested read-only mounts. A minimal synthetic /etc supports identity commands without mounting the host's real account database.
@@ -15,9 +15,16 @@ As of 24 December 2026, the source branch professional-real-world-labs contains 
 - The web lab's protected profile route now derives identity from an expiring server-side session and checks ownership. It ignores actor values in the URL; the vulnerable route remains as a comparison.
 - Offline cache, learner guides, Ubuntu/Kali host guidance, security docs and regression tests were updated.
 
-### Verification status for PR #2
 
-Do not confuse historical v6 runtime results below with the new Debian analyst workstation. The new workstation image and modified Compose contexts have not yet been built/run on a learner host. The PR's GitHub Actions jobs ended before assigning a runner (runner_id 0, empty steps and no logs), so the checks did not execute. Equivalent local test/Compose validation is required. The new base image still uses debian:bookworm-slim without an immutable digest/package snapshot; pin it before producing a release/offline image archive.
+### Current professional toolkit expansion
+
+The existing update branch adds a local tool-inventory script, a no-network IOC extractor, a transparent synthetic vulnerability-prioritization script, a harmless YARA pattern exercise, a synthetic vulnerability register, a role-to-tool matrix, practical SOC/DFIR/network/AppSec/vulnerability workflows and report/portfolio templates. The analyst image now specifies Git, ripgrep, SQLite and YARA in addition to its original Linux/network tools. Optional SIEM, EDR, cloud and commercial tools remain separately installed and are not represented as provisioned integrations.
+
+The user ran the merged PR #6 baseline suite on Ubuntu: JavaScript syntax and Python compilation passed, and 63 of 64 Python tests passed. The single failing Bash PTY test was caused by a nested quoted Python command in the test harness; a simpler socket.connect_ex test is committed on update and awaits rerun. The Nginx output-path fix is also committed on update.
+
+### Verification status for the merged workstation baseline
+
+Do not confuse historical v6 runtime results below with the new Debian analyst workstation. The new shared workstation image and Compose contexts still require a complete live build/run after the latest added tool packages. The PR's GitHub Actions jobs ended before assigning a runner (runner_id 0, empty steps and no logs), so the checks did not execute. Equivalent local test/Compose validation is required. The new base image still uses debian:bookworm-slim without an immutable digest/package snapshot; pin it before producing a release/offline image archive.
 
 The analyst container is currently entered from a separate host terminal, e.g. docker compose ... exec analyst bash or podman compose ... exec analyst bash. The in-app xterm.js terminal still connects only to the Bubblewrap Bash PTY; it is not yet attached to the Compose analyst container.
 

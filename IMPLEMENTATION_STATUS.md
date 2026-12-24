@@ -1,14 +1,14 @@
 # CyberQuest implementation status — v6
 
-Last updated: 24 December 2026
+Last updated: 25 December 2026
 
 This is the authoritative current status for this archive. Older v5 review material is retained in `V5_REVIEW_REPORT.md`; it must not override the v6 facts below. It records checks run in the current Linux workspace and does not imply the same results on another computer.
 
-## Professional-realism update — feature branch
+## Professional-realism update — merged baseline
 
-The changes below are consolidated on the `update` branch and are not yet merged into `main`. They supersede the earlier v6 command-lab and analyst-workstation descriptions where noted.
+The shared analyst workstation, IR-2026-014/CQ-IR-004 evidence cases, session authorization changes and sandbox corrections were merged into `main` through PRs #5 and #6. The additional professional-toolkit and learning-resource expansion is being committed on the existing `update` branch for a separate review. These changes supersede older v6 command-lab and analyst-workstation descriptions where noted.
 
-### Implemented in this branch
+### Implemented and merged in PRs #5 and #6
 
 - The browser's 122-command JavaScript filesystem is explicitly optional and collapsed. It is a beginner concept simulator, not Bash and not job-ready command practice.
 - The real Linux Bash PTY remains the primary command environment. Its disposable workspace now receives the synthetic IR-2026-014 evidence and the professional analysis scripts.
@@ -18,7 +18,7 @@ The changes below are consolidated on the `update` branch and are not yet merged
 - Added real Bash/Awk/hash, Nmap connect-scan, TShark saved-PCAP and Python correlation scripts. The correlation algorithm uses a sliding time window and reports leads/uncertainty, not attribution or proof of compromise.
 - Corrected the web lab's fixed profile route: it now uses a server-issued, expiring HttpOnly/SameSite session and server-side owner check. The actor query parameter is ignored. The vulnerable route remains deliberately vulnerable for comparison; demo credentials are published only for this local lab.
 - Added tests for evidence parsing/correlation, pcap structure, shell-script outputs, Compose isolation policy, web authorization/session behavior and real Bash identity/evidence seeding. Also updated the legacy web-lab integration test for real student/admin sessions, synchronized the duplicate Office Network web app source, removed superseded per-range analyst Dockerfiles, and updated the offline-preparation script to export the v2 analyst image with a SHA-256 manifest.
-- Added HOST_OS_GUIDE.md, PROFESSIONAL_REAL_WORLD_LABS.md and workstation/evidence READMEs. The service-worker cache version is v21-r27 and includes the case and scripts.
+- Added HOST_OS_GUIDE.md, PROFESSIONAL_REAL_WORLD_LABS.md and workstation/evidence READMEs. The service-worker cache version is v21-r29 and includes the case and scripts.
 - Added GitHub Actions validation for JS/Python tests, shell syntax, Compose validation, analyst-image builds, and real container exercises for both ranges.
 
 ### Remaining or not yet verified in this environment
@@ -147,7 +147,7 @@ The current Playwright matrix passed all 54 scenarios across Chromium, Firefox a
 
 ## Release rule
 
-CyberQuest v6 and the professional-real-world-labs feature branch provide an offline academy, Expert Track, career handbooks, genuine isolated Linux Bash/Python, a local vulnerable web workshop, fixed Compose ranges and a real analyst workstation design with synthetic evidence. The new workstation image and latest runtime changes are awaiting automated/live verification. CyberQuest is **not** a full Hack The Box replacement, a job-readiness guarantee or a fully verified multi-VM cyber range. Never label a container, VM, operating-system sandbox or installer operational on a target computer until its runtime has actually been exercised there.
+CyberQuest v6 and the merged professional workstation update provide an offline academy, Expert Track, career handbooks, genuine isolated Linux Bash/Python, a local vulnerable web workshop, fixed Compose ranges and a real analyst workstation design with synthetic evidence. The new professional-toolkit additions and latest runtime changes are awaiting full automated/live verification. CyberQuest is **not** a full Hack The Box replacement, a job-readiness guarantee or a fully verified multi-VM cyber range. Never label a container, VM, operating-system sandbox or installer operational on a target computer until its runtime has actually been exercised there.
 
 
 ## CQ-IR-004 starter case and correlation audit
@@ -157,3 +157,24 @@ The CQ-IR-004 SSH/Nginx starter investigation is included as an optional beginne
 The IR-2026-014 correlation script now includes OpenSSH, Nginx, application JSONL and DNS events. It also reads the asset inventory, attaches known host context, keeps evidence line references, normalizes timezone-aware timestamps using explicit UTC case metadata, reports malformed records and summarizes sliding-window SSH failures and later accepted authentication. These are implementation and regression-test additions; live container/runtime and full test execution remain pending.
 
 The CQ-IR-004 and IR-2026-014 evidence is synthetic. Its records are not attribution, proof of compromise or evidence about a real organization. Validate all parser outputs against source records before drawing conclusions.
+
+
+## Professional toolkit and career-workflow expansion — 25 December 2026
+
+The following additions are proposed on the existing `update` branch. They are source/documentation additions; they have not yet been run on the learner's machine or accepted as runtime-verified.
+
+- Added a fixed-allow-list local tool inventory that records actual executable presence and version output without shell evaluation, installation or network access. It distinguishes required workstation tools from optional platforms.
+- Expanded the shared Debian analyst image with Git, ripgrep, SQLite and YARA, and copied the synthetic vulnerability-management register into the image as read-only training evidence.
+- Added a local IOC extractor for IP addresses, domains and URLs. It records distinct evidence line numbers and deliberately performs no DNS, HTTP or reputation lookups.
+- Added a transparent vulnerability-triage training script and a fully synthetic findings register. The identifiers, KEV flags and EPSS probabilities are invented examples, not live vulnerability data and not an official scoring scheme.
+- Added a harmless YARA rule/sample pair and a regression test that runs when YARA is present.
+- Added professional role-to-tool mapping, step-by-step SOC/DFIR/network/AppSec/vulnerability workflows, report templates for findings/incidents/chain of custody/risk exceptions/cloud IAM, a portfolio guide and updates to all eight career handbooks.
+- Updated the service-worker cache to `cyberquest-offline-academy-v21-r29`, documentation index, README, learner handbook, analyst workstation guide, range instructions, and CI exercise commands.
+- Added regression coverage for IOC extraction, synthetic vulnerability triage, local tool inventory, YARA matching, container package content and offline asset coverage.
+
+### Verification state for the new expansion
+
+- On 25 December, the learner ran `npm ci`, `npm run check:js` and `npm run check:python` successfully on the merged PR #6 baseline. The full `npm test` run discovered 64 Python tests: 63 passed and one Bash PTY network-isolation test failed because its nested Python command was not reliably parsed by the PTY.
+- The existing `update` branch now contains a simplified `socket.connect_ex` regression check that waits for the actual result marker, plus a fix to the Nginx helper's default output-directory expansion. The corrected test has not yet been rerun by the learner.
+- The new professional tool scripts, YAML/Compose builds, YARA exercise and extended CI commands still require a full test run. Earlier GitHub Actions attempts failed before recording executable job steps/logs; that is an execution blocker, not evidence that source tests passed or failed.
+- The shared analyst Dockerfile still uses a floating Debian Bookworm tag and live APT repository state. Pin an immutable base-image digest and package snapshot before creating a reproducible release image/archive.

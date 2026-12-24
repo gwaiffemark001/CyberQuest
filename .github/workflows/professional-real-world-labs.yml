@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - professional-real-world-labs
+      - update
   pull_request:
     branches:
       - main
@@ -96,6 +96,10 @@ jobs:
           docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst python /lab-tools/correlate-incident.py --evidence /lab/evidence/IR-2026-014 --year 2026 --window-minutes 10 --output-dir /tmp/reports/correlation
           docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/pcap-summary.sh /lab/evidence/IR-2026-014/network/IR-2026-014.pcap /tmp/reports/pcap
           docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst bash /lab-tools/nmap-office-inventory.sh /tmp/reports/nmap
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst python /lab-tools/tool-inventory.py --output-dir /tmp/reports/tool-inventory
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst python /lab-tools/ioc-extract.py /lab/evidence/IR-2026-014/logs/auth.log --output /tmp/reports/auth-iocs.csv
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst python /lab-tools/vulnerability-triage.py /lab/evidence/vulnerability-management/findings.csv --output-dir /tmp/reports/vulnerability-triage
+          docker compose -f labs/ranges/office-network/compose.yaml exec -T analyst yara /lab/evidence/IR-2026-014/rules/training-marker.yar /lab/evidence/IR-2026-014/host/training-artifact.txt | grep -q CyberQuest_Synthetic_Training_Marker
 
       - name: Validate and build Blue-team Incident
         run: |

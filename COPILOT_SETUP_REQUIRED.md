@@ -22,7 +22,7 @@ For Blue-team Incident, use labs/ranges/blue-team-incident/compose.yaml. Inside 
 
 ### Verification boundary for this follow-up
 
-The older v6 checks below are historical results for the earlier images and source snapshot. They do not verify the shared Debian analyst Dockerfile or the latest sidecar changes in PR #2. Actions jobs for PR #2 ended before runner assignment (runner_id 0, no steps or logs), so neither the CI test suite nor live Compose image tests completed. Do not merge while these checks are unresolved. The new Debian base tag also needs a pinned digest and package snapshot before a reproducible release image is produced.
+The v6 checks below are historical results for the earlier images and source snapshot. They do not verify the shared Debian analyst image or latest professional-tool additions. The learner's local PR #6 baseline run passed JavaScript syntax and Python compilation, but one of 64 Python tests failed in the PTY network test; the simplified socket check and Nginx output path fix are on the update branch and require rerun. The Debian analyst base is not yet digest/APT-snapshot pinned and must be pinned before a reproducible release image is produced.
 
 
 This is the current setup checklist for the v6 package. For the complete developer implementation details, open `COPILOT_EXPERT_RANGE_HANDOFF.md` in VS Code and use Copilot Agent mode. Do not follow historical v5 checklists that ask you to recreate the Expert Track, Pyodide, local web workshop or the first Compose range; those are already in this package.
@@ -81,7 +81,7 @@ On Windows use `py app.py`. Open `http://127.0.0.1:8088/`. This app contains int
 
 ### 3. Optional Compose ranges
 
-Read `DOCKER_SETUP.md` and the selected range README before starting a range. Office Network practices web/service relationships; Blue-team Incident practices evidence-based synthetic identity-event triage. A local Docker Engine or Podman installation with compatible Compose support is required. The web/records base digests remain pinned, but PR #2's shared Debian analyst base is not yet digest-pinned; rebuild and export matching analyst images before using the new workstation fully offline. With Podman, use the in-app range controls so the sidecar applies and verifies cgroup process limits; the tested provider does not apply `pids_limit` on its own.
+Read `DOCKER_SETUP.md` and the selected range README before starting a range. Office Network practices web/service relationships; Blue-team Incident practices evidence-based synthetic identity-event triage. A local Docker Engine or Podman installation with compatible Compose support is required. The web/records base digests remain pinned, but the shared Debian analyst base is not yet digest-pinned; rebuild and export matching analyst images before using the new workstation fully offline. With Podman, use the in-app range controls so the sidecar applies and verifies cgroup process limits; the tested provider does not apply `pids_limit` on its own.
 
 Do not grant unnecessary administrator privileges, expose the training network externally, add host mounts, use privileged mode or mount the container-engine socket into a lab. Verify live startup, internal network isolation, stop and reset on every recipient computer.
 

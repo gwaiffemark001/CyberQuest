@@ -496,3 +496,24 @@ In the integrated browser, confirmed the documentation library lists 31 document
 - Added the Copilot host-dependent handoff and updated current package/setup/status documentation.
 - Final `npm test`: 33 Python tests discovered; 25 passed and 8 skipped because Bubblewrap PTY/namespace execution was unavailable in the build environment. All subsequent Node suites passed, including curriculum, Expert Track, careers, 122 visible command challenges, content packs/render safety, 44-document index, 98 offline paths, Pyodide assets and runtime.
 - Docker/Podman were not installed here: the Compose range source is included but its live runtime and isolation were not verified. Windows/AD VM providers and Tauri installers remain unimplemented and are explicitly documented.
+
+## 25 December 2026 — professional toolkit, job workflows and PTY regression follow-up
+
+### Implemented on the existing update branch
+
+- Fixed the Nginx summary script's default output path so Bash expands its positional-parameter default correctly. Added a regression test that uses a temporary TMPDIR and verifies the report path and status counts. This addresses the learner's unexpected untracked `${2:-/` path.
+- Simplified the PTY network-isolation regression command to use Python's `socket.connect_ex` rather than a nested quoted `exec("try...")` string. The test waits for the explicit `network-blocked` marker instead of assuming that a prompt means the multi-line shell command finished.
+- Added `tool-inventory.py`, a fixed-allow-list, local-only inventory that records installed and optional tool versions without invoking a shell or contacting external services.
+- Added `ioc-extract.py`, which extracts candidate IP addresses, domains and URLs from local logs and records distinct evidence line numbers without DNS or reputation lookups.
+- Added `vulnerability-triage.py` and a fictional `SIM-` findings register. Its P1–P4 logic is transparent teaching logic only; every output requires analyst validation and the fields named EPSS/KEV are explicitly synthetic.
+- Expanded the shared Debian analyst image with Git, ripgrep, SQLite and YARA; included the synthetic vulnerability register; added a harmless YARA training marker and a YARA test that skips when the optional host binary is absent.
+- Added professional toolkit/resource guidance, eight role-specific career handbook extensions, SOC/DFIR/network/AppSec/vulnerability workflow guides, evidence/incident/risk/cloud templates, and a portfolio assessment guide.
+- Updated the documentation index, README, learner handbook, analyst workstation and Docker guides, career overview, Expert Track guide, service-worker cache and container CI exercises.
+
+### Verification boundary
+
+The learner's 25 December run against the merged PR #6 baseline passed JavaScript syntax checks, Python compilation and shell syntax checks. Of 64 Python tests, 63 passed; one PTY socket test failed because the shell did not reliably execute the nested Python command string. A corrected, simpler test is on the update branch but has not yet been rerun on the learner's host. The Nginx default path regression is covered by a new test but also awaits a full rerun.
+
+The local Git status showed an untracked path beginning `${2:-`, caused by the escaped Bash parameter expansion that has now been fixed. The generated path was not deleted automatically; remove that exact generated path from the local project root only after confirming it contains no learner data.
+
+The CI workflow has been extended to run the tool inventory, IOC extractor, synthetic vulnerability triage and YARA marker check inside the analyst container. These are not marked passed until GitHub Actions or a local Docker/Podman run actually executes them. The new base image is not yet digest/APT-snapshot pinned. In-app xterm.js to Compose analyst-container PTY, Windows/AD virtualization and clean-recipient desktop/runtime validation remain distinct future integration tasks.

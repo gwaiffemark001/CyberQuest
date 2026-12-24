@@ -80,3 +80,8 @@ A strong security engineer explains how a control reduces a stated risk, how it 
 ## Offline references already in the project
 
 Use the computer, networking, Linux, Python and application-security curricula plus Expert modules `engineer-threat-model-asvs`, `engineer-active-directory-audit`, `engineer-cloud-identity`, `engineer-risk-remediation` and `expert-root-cause`. Optional infrastructure-as-code and container tools must be installed from official sources and tested against local sample configurations.
+
+
+## Professional engineering and verification workflow
+
+Begin with the local [tool inventory](../PROFESSIONAL_TOOLKIT.md), then choose controls that address a documented risk. CyberQuest supplies real Bash/Python, Git, OpenSSL, jq, SQLite, strace and lsof in its analyst workstation; Semgrep, Gitleaks, Trivy, Checkov, Terraform and OPA/Conftest are optional, not installed by default. Produce a before/after configuration or code diff, automated test, CI output, rollback note and retest record. Avoid adding a control without describing operational impact, owner, monitoring and recovery behaviour.

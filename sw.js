@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-offline-academy-v21-r28";
+const CACHE_NAME = "cyberquest-offline-academy-v21-r29";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -134,7 +134,25 @@ const APP_FILES = [
   "./labs/real-world/evidence/auth-incident/host_inventory.txt",
   "./labs/real-world/scripts/analyze_auth_incident.py",
   "./labs/real-world/tests/test_auth_incident.py",
-  "./REAL_WORLD_LABS.md"
+  "./REAL_WORLD_LABS.md",
+  "./PROFESSIONAL_TOOLKIT.md",
+  "./PROFESSIONAL_PORTFOLIO_GUIDE.md",
+  "./labs/professional-workflows/README.md",
+  "./labs/professional-workflows/role-to-tool-matrix.md",
+  "./labs/professional-workflows/report-templates/security-finding.md",
+  "./labs/professional-workflows/report-templates/incident-report.md",
+  "./labs/professional-workflows/report-templates/chain-of-custody.csv",
+  "./labs/professional-workflows/report-templates/vulnerability-exception.md",
+  "./labs/professional-workflows/report-templates/cloud-iam-review.md",
+  "./labs/professional-workflows/portfolio-submission-checklist.md",
+  "./labs/professional-scripts/tool-inventory.py",
+  "./labs/professional-scripts/ioc-extract.py",
+  "./labs/professional-scripts/vulnerability-triage.py",
+  "./labs/professional-evidence/vulnerability-management/README.md",
+  "./labs/professional-evidence/vulnerability-management/findings.csv",
+  "./labs/professional-evidence/IR-2026-014/rules/README.md",
+  "./labs/professional-evidence/IR-2026-014/rules/training-marker.yar",
+  "./labs/professional-evidence/IR-2026-014/host/training-artifact.txt"
 ];
 
 self.addEventListener("install", (event) => {

@@ -80,3 +80,8 @@ A strong GRC practitioner explains why a control exists, who owns it, how operat
 ## Offline references already in the project
 
 Use the security foundations, risk and governance lessons, Python data handling and Expert modules `engineer-threat-model-asvs`, `engineer-risk-remediation` and `defender-incident-timeline`. Standards may be copyrighted or require purchase; CyberQuest teaches the concepts and does not bundle unauthorized copies of standards.
+
+
+## Professional evidence and exception management
+
+Use the professional toolkit's role-to-tool matrix and the [portfolio guide](../PROFESSIONAL_PORTFOLIO_GUIDE.md) to turn control knowledge into reviewable evidence. For each control, record its objective, owner, operating frequency, evidence source, period covered, reviewer, limitations and test result. The [vulnerability/security exception template](../labs/professional-workflows/report-templates/vulnerability-exception.md) provides a structured way to document residual risk, compensating controls, approval authority, expiry and review cadence. Do not claim compliance from a policy document alone; verify that the control operated over the stated period.

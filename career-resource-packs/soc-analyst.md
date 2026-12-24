@@ -89,3 +89,8 @@ A strong analyst can explain the alert logic, quote the exact supporting event f
 ## Offline references already in the project
 
 Use the CyberQuest security foundations, networking, Windows events, Python log engineering and Expert Track modules `defender-detection-engineering`, `defender-incident-timeline` and `dfir-evidence-acquisition`. MITRE ATT&CK is a taxonomy reference; tactics describe an adversary's goal and techniques describe ways the goal may be achieved. The supplied curriculum can be studied offline; live threat-intelligence feeds and cloud SIEM accounts are optional, not prerequisites.
+
+
+## Professional workstation and portfolio practice
+
+Start with the [professional toolkit](../PROFESSIONAL_TOOLKIT.md) and the SOC workflow in [professional workflows](../labs/professional-workflows/README.md). Use the analyst workstation to inventory tools, preserve evidence, summarize SSH/Nginx events, extract candidate IOCs with source-line references, inspect a saved PCAP and correlate the four synthetic evidence sources. Treat every indicator and alert as a lead until corroborated. For an interview-ready artifact, submit an incident timeline, evidence references, relevant Sigma-style detection logic (Sigma is optional and not bundled), false-positive analysis and a concise report using the incident-report template.

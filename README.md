@@ -191,3 +191,8 @@ See [`DOCUMENTATION_INDEX.md`](./DOCUMENTATION_INDEX.md) for the complete guide 
 ## Scope and responsible use
 
 All supplied network and incident data is fictional. Only assess systems you own or have explicit permission to test, and follow a written scope. Completing lessons or checkpoints does not itself confer professional certification or authorize real-world testing.
+
+
+## Professional practice and career portfolio
+
+CyberQuest includes a genuine Linux analyst workstation, synthetic SOC/DFIR cases, network and web-security exercises, offline analysis scripts, and a professional toolkit that distinguishes bundled tools from optional enterprise platforms. Start with [the toolkit](./PROFESSIONAL_TOOLKIT.md), then follow [the professional workflows](./labs/professional-workflows/README.md) and build sanitized work samples using [the portfolio guide](./PROFESSIONAL_PORTFOLIO_GUIDE.md). These are training resources, not a job guarantee or a substitute for authorized production experience.
