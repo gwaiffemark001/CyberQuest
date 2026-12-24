@@ -17,10 +17,21 @@ assert.equal(build.status, 0, build.stderr || build.stdout);
 
 const serviceWorker = fs.readFileSync(path.join(projectRoot, "sw.js"), "utf8");
 const tauriConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, "src-tauri/tauri.conf.json"), "utf8"));
-assert.deepEqual(tauriConfig.bundle.resources, {
+const expectedResources = {
   "../sidecar/": "sidecar/",
-  "../labs/ranges/": "labs/ranges/"
-});
+  "../labs/ranges/": "labs/ranges/",
+  "../labs/web-security-lab/": "labs/web-security-lab/",
+  "../labs/analyst-workstation/": "labs/analyst-workstation/",
+  "../labs/professional-evidence/": "labs/professional-evidence/",
+  "../labs/professional-scripts/": "labs/professional-scripts/",
+  "../labs/real-world/evidence/auth-incident/": "labs/real-world/evidence/auth-incident/",
+  "../labs/real-world/scripts/": "labs/real-world/scripts/",
+  "../labs/windows-ad/": "labs/windows-ad/"
+};
+assert.deepEqual(tauriConfig.bundle.resources, expectedResources);
+for (const resourcePath of Object.values(tauriConfig.bundle.resources)) {
+  assert.ok(fs.statSync(path.join(projectRoot, resourcePath)).isDirectory(), `Missing Tauri resource directory: ${resourcePath}`);
+}
 assert.equal(tauriConfig.app.withGlobalTauri, true);
 assert.deepEqual(tauriConfig.bundle.linux.deb.depends, ["python3", "bubblewrap"]);
 const appFilesMatch = serviceWorker.match(/const APP_FILES = \[([\s\S]*?)\n\];/);

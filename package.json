@@ -16,7 +16,7 @@
     "build:desktop-assets": "node scripts/build-desktop-frontend.js",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "check:shell": "bash -n labs/professional-scripts/*.sh labs/windows-ad/scripts/*.sh scripts/verify-recipient-machine.sh"
+    "check:shell": "for file in labs/professional-scripts/*.sh labs/windows-ad/scripts/*.sh scripts/verify-recipient-machine.sh; do bash -n \"$file\" || exit; done"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
