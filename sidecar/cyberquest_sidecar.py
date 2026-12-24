@@ -557,7 +557,6 @@ class PythonLabManager:
             except (ProcessLookupError, subprocess.TimeoutExpired):
                 pass
         shutil.rmtree(session["workspace"], ignore_errors=True)
-        shutil.rmtree(self._system_etc_path(session["workspace"]), ignore_errors=True)
         return {"id": session_id, "state": "destroyed"}
 
     def close(self) -> None:
