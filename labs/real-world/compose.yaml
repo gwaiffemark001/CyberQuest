@@ -1,0 +1,34 @@
+services:
+  analyst:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cyberquest-realworld-analyst
+    container_name: cyberquest-realworld-analyst
+    stdin_open: true
+    tty: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /home/analyst:rw,nosuid,size=32m
+    volumes:
+      - ./evidence:/evidence:ro
+      - analyst-work:/work/output
+    working_dir: /work
+    networks:
+      - lab-internal
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    restart: "no"
+
+networks:
+  lab-internal:
+    internal: true
+
+volumes:
+  analyst-work:
