@@ -21,6 +21,8 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 - [`labs/web-security-lab/README.md`](./labs/web-security-lab/README.md) — local vulnerable web workshop and its fixed-code comparisons.
 - [`labs/ranges/office-network/README.md`](./labs/ranges/office-network/README.md) — isolated three-container office network range and offline image preparation.
 - [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) — synthetic incident triage range, analyst exercises and offline image preparation.
+- [`labs/real-world/README.md`](./labs/real-world/README.md) — beginner SSH/web investigation using the shared real Linux analyst workstation.
+- [`labs/real-world/workflows/auth-incident.md`](./labs/real-world/workflows/auth-incident.md) — command-by-command investigation workflow and limitations.
 - [`PACKAGE_MANIFEST.md`](./PACKAGE_MANIFEST.md) — contents of this complete archive and the exact verification results recorded for the package.
 - [`DOCUMENTATION_INDEX.md`](./DOCUMENTATION_INDEX.md) — a complete index of the documents available in CyberQuest.
 - [`V5_REVIEW_REPORT.md`](./V5_REVIEW_REPORT.md) — how to follow the organized learning journey, career coverage, Bash mode distinctions, verification boundaries and remaining work.
