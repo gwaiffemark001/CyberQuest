@@ -102,11 +102,32 @@ if [[ -n "$runtime" ]]; then
   case "$runtime" in
     docker)
       command -v docker >/dev/null 2>&1 || { echo "docker is not installed." >&2; exit 127; }
+      docker_endpoint="${DOCKER_HOST:-}"
+      if [[ -z "$docker_endpoint" ]]; then
+        docker_context="$(docker context show)"
+        docker_endpoint="$(docker context inspect "$docker_context" --format '{{(index .Endpoints "docker").Host}}')"
+      fi
+      case "$docker_endpoint" in
+        unix://*|tcp://127.0.0.1:*|tcp://localhost:*) ;;
+        *)
+          printf 'Refusing non-local Docker endpoint: %s\n' "$docker_endpoint" >&2
+          exit 2
+          ;;
+      esac
       docker info >/dev/null
       compose=(docker compose)
       ;;
     podman)
       command -v podman >/dev/null 2>&1 || { echo "podman is not installed." >&2; exit 127; }
+      if [[ -n "${CONTAINER_CONNECTION:-}" ]]; then
+        echo "Refusing a selected Podman remote connection. Use the local rootless engine." >&2
+        exit 2
+      fi
+      container_host="${CONTAINER_HOST:-}"
+      if [[ -n "$container_host" && "$container_host" != unix://* ]]; then
+        printf 'Refusing non-local Podman endpoint: %s\n' "$container_host" >&2
+        exit 2
+      fi
       rootless="$(podman info --format '{{.Host.Security.Rootless}}')"
       [[ "$rootless" == "true" ]] || {
         echo "Podman is not rootless. Stop and configure rootless Podman; do not use sudo." >&2
@@ -121,7 +142,7 @@ if [[ -n "$runtime" ]]; then
   esac
 
   printf '\nCompose manifest validation and immutable workstation image build (%s)\n' "$runtime"
-  "${compose[@]}" -f labs/ranges/office-network/compose.yaml config --quiet
+  "${compose[@]}" -f labs/ranges/office-network/compose.yaml config >/dev/null
   "${compose[@]}" -f labs/ranges/blue-team-incident/compose.yaml config --quiet
   "${compose[@]}" -f labs/ranges/office-network/compose.yaml build analyst
   "${compose[@]}" -f labs/ranges/blue-team-incident/compose.yaml build analyst

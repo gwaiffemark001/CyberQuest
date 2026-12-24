@@ -25,6 +25,10 @@ class RecipientVerificationPolicyTests(unittest.TestCase):
             "npm run build:desktop-assets",
             "docker compose",
             "podman compose",
+            "docker context inspect",
+            "CONTAINER_CONNECTION",
+            "Refusing non-local Docker endpoint",
+            "Refusing non-local Podman endpoint",
             "npm run tauri:build",
             "npm run test:browser",
         ):
