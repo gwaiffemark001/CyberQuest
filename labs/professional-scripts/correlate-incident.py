@@ -60,7 +60,7 @@ def summarize(events,minutes):
     return rows
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evidence",type=Path,default=Path(__file__).resolve().parents[1]/"professional-evidence"/"IR-2026-014")
+    parser.add_argument("--evidence",type=Path,required=True,help="Explicit path to the IR-2026-014 evidence directory; the Bash PTY and analyst container use different paths.")
     parser.add_argument("--year",type=int,default=2026,help="Year for syslog timestamps; case metadata defines UTC.")
     parser.add_argument("--window-minutes",type=int,default=10)
     parser.add_argument("--output-dir",type=Path,default=Path("/tmp/reports/IR-2026-014"))
