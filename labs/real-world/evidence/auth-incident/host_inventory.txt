@@ -1,0 +1,8 @@
+Hostname: edge-01.training.example
+OS: Debian GNU/Linux 12 (fictional lab inventory)
+SSH: OpenSSH server, TCP/22, configured for public-key and password authentication in this scenario
+Web: Nginx, TCP/443 (TLS termination details not supplied)
+Time source: UTC, assumed synchronized for this exercise; real investigations must verify clock offset
+Known analyst source: 203.0.113.18 (documentation-only address)
+Approved management network: 203.0.113.0/24 (scenario metadata only)
+Note: inventory is scenario context, not independently verified host telemetry.
