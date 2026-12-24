@@ -1,34 +1,62 @@
-# Virtualization setup — Windows and multi-machine expert labs
+# Virtualization setup — Windows and Active Directory lab
 
-CyberQuest v6 includes a real three-container office-network scenario. It does **not** yet provision Windows or Linux virtual machines, nor does it create an Active Directory domain. The Expert Track lessons and simulated AD exercises remain available offline without a hypervisor.
+## Current state
 
-## Check support before installing anything
+CyberQuest now includes a **real, manually provisioned Windows Server / Active Directory lab** under `labs/windows-ad/`. It provides a fixed libvirt network definition, Bash helper to create two virtual machines, PowerShell scripts to promote a domain controller, seed fictional directory objects, join a client and export a read-only directory audit, plus guided exercises.
 
-A VM provider depends on host operating system and edition, CPU architecture, firmware virtualization settings, memory, disk, hypervisor, permissions and possibly licensing. CyberQuest must detect the available provider before enabling a start button.
+This is not an in-app VM manager. The browser and Linux sidecar do not create, start, snapshot, or delete VMs. Use the scripts on an Ubuntu Linux host with KVM/libvirt and learner-supplied Windows installation media. The sidecar capability response deliberately continues to report `virtualMachines: false`.
 
-Potential providers:
+## Supported topology
 
-- **Hyper-V** on supported Windows editions and hardware. It is not included in every Windows edition. Consult Microsoft's current edition and hardware requirements.
-- **QEMU/KVM** on Linux when hardware virtualization and `/dev/kvm` access are available.
-- **VirtualBox** where installed and supported by the host operating system.
+- **Host:** Ubuntu Linux x86-64 with hardware virtualization (Intel VT-x or AMD-V), KVM, QEMU, libvirt, virt-install, virt-manager, OVMF and swtpm.
+- **Domain controller:** Windows Server 2022/2025, static address `10.77.0.10/24`, domain `cyberquest.test`.
+- **Domain member:** Windows 11 Pro, Enterprise or Education, DHCP address from the private range and DNS pointed at the DC. Windows Home is not suitable for the standard domain-join exercise.
+- **Network:** libvirt network `cyberquest-ad-isolated`, subnet `10.77.0.0/24`, bridge `virbr-cqad`, no `<forward>` element, no NAT and no bridged/public interface.
 
-Official references: [Hyper-V installation](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/get-started/install-hyper-v) · [Windows Sandbox requirements](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-install/).
+Both VMs have exactly one virtual NIC at creation time. The DC PowerShell setup and client-join scripts remove the default route and use the private domain controller for DNS. The scripts refuse an existing libvirt network whose XML contains forwarding. Before using the domain, independently inspect the network XML and each guest's interfaces; never add a second adapter to a public/default/bridged network.
 
-## Windows and Active Directory lab media
+## Media, licensing and host requirements
 
-The learner must supply legally obtained Windows Server and Windows client installation media and applicable licences. CyberQuest does not redistribute proprietary ISO files, product keys or activation bypasses.
+CyberQuest does not distribute Windows ISOs, product keys, activation bypasses, recovery keys or credentials. Use licensed media or official evaluation media that you are entitled to use. Complete any evaluation activation or servicing that legally requires internet access before isolating the guests. Do not reconnect the domain controller to an ordinary NAT or bridged network after promotion.
 
-The proposed domain topology is:
+Recommended memory for both VMs together is 16 GB or more, with four CPU cores and at least 150 GB free storage. Defaults are 6144 MiB RAM / 80 GiB disk for the server and 4096 MiB RAM / 64 GiB disk for the client. The client VM also requires a virtual TPM 2.0; install `swtpm` and `swtpm-tools`. The helper does not install hypervisor packages or change BIOS/UEFI settings.
 
-1. Windows Server domain controller with DNS and a synthetic domain.
-2. Windows client joined to the domain.
-3. Optional member server / second client.
-4. Analyst workstation with sample collection and reporting tools.
+## Create the lab
 
-All VMs must use a dedicated isolated virtual switch or host-only network by default. Do not bridge the training domain to a home or work network. Take clean snapshots of all related VMs before exercises and revert them together to avoid domain-controller/client state mismatch.
+Read `labs/windows-ad/README.md` first. From the repository root:
 
-## Copilot implementation boundary
+~~~bash
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh network
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh create-dc /absolute/path/to/WindowsServer.iso
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh create-client /absolute/path/to/Windows11-Pro.iso
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh status
+~~~
 
-`COPILOT_EXPERT_RANGE_HANDOFF.md` defines a VM-provider interface and the remaining work. Copilot can write provider adapters and setup checks, but actual VM creation and reset must be tested on the learner's machine. It must not enable firmware settings, install hypervisors or change virtual switches without explicit approval.
+The helper uses `qemu:///system` and `/var/lib/libvirt/images` by default. Set `CYBERQUEST_AD_LIBVIRT_URI` or `CYBERQUEST_AD_IMAGE_DIR` only when you understand the alternate path. It refuses to overwrite an existing VM definition or disk and has no command to delete VM disks or attach external NICs. Complete ordinary Windows installation in virt-manager.
 
-If the learner cannot run Windows VMs, use the offline AD concepts, diagrams and audit scenario data. Clearly label these as simulated; do not call them a real domain.
+Before promoting the DC, verify its NIC list:
+
+~~~bash
+virsh --connect qemu:///system domiflist cyberquest-ad-dc
+virsh --connect qemu:///system net-dumpxml cyberquest-ad-isolated
+~~~
+
+The DC must have only the CyberQuest network. The network XML must contain no forwarding element.
+
+## Provision and practise
+
+Copy `Configure-DomainController.ps1` into the Server VM and run it from an elevated PowerShell session. It sets the DC's static address and DNS, removes its default route, installs AD DS and promotes `cyberquest.test`. The DSRM password is requested as a SecureString and is not stored in the repository.
+
+After the DC reboots, run `Seed-DemoDirectory.ps1` elevated. It creates the fictional CyberQuest OUs and groups, and prompts for a unique temporary password for each sample account. No sample user is made a Domain Admin.
+
+Install Windows 11 Pro/Enterprise/Education in the client VM. Confirm the client's only NIC is attached to the private network, then run `Join-WindowsClient.ps1` elevated. It points DNS at `10.77.0.10`, removes the default route, obtains credentials interactively and joins the CyberQuest Workstations OU.
+
+Run `Audit-Directory.ps1` on the DC to create CSV/JSON inventories of users, groups, computers, privileged-group membership and password policy. This script is read-only. Follow `labs/windows-ad/EXERCISES.md` for GPO, event-log and professional reporting exercises.
+
+## Reset and recovery
+
+Shut down both guests before creating or reverting snapshots. Snapshot/recovery of a domain controller must follow Microsoft's Active Directory backup and VM-Generation ID-aware recovery guidance; reverting only one VM can create inconsistent domain state. The helper intentionally does not delete disks or automate DC snapshot recovery. Preserve evidence you need before removing VM storage in virt-manager.
+
+## Other host operating systems
+
+Windows browser mode does not provide this Linux libvirt helper. Hyper-V, VirtualBox, WSL and Windows-hosted VM provisioning are not wired into CyberQuest and have not been verified for this lab. Do not describe those options as supported providers. If the learner's computer cannot run the two VMs, use the offline AD lessons and clearly labelled simulated exercises instead.
