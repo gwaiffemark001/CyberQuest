@@ -29,7 +29,7 @@ RUN set -eux; \
       printf 'APT snapshot: %s\n' "$CQ_DEBIAN_SNAPSHOT"; \
       printf 'Target platform: linux/amd64\n'; \
       printf 'Installed packages (binary package and exact Debian version):\n'; \
-      dpkg-query -W -f='${binary:Package}\\t${Version}\\n' | sort; \
+      dpkg-query -W -f='${binary:Package}\t${Version}\n' | sort; \
     } > /usr/share/cyberquest/build-manifest.txt; \
     chmod 0444 /usr/share/cyberquest/build-manifest.txt
 
