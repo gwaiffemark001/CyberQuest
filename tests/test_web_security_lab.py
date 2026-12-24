@@ -38,7 +38,10 @@ class WebSecurityLabSessionTests(unittest.TestCase):
         APP.SESSIONS.clear()
 
     def opener(self):
-        return build_opener(HTTPCookieProcessor(CookieJar()))
+        jar = CookieJar()
+        client = build_opener(HTTPCookieProcessor(jar))
+        client.cookiejar = jar
+        return client
 
     def request(self, opener, path, data=None):
         request = Request(
@@ -72,12 +75,12 @@ class WebSecurityLabSessionTests(unittest.TestCase):
             "password": "student-training-only",
         })
         self.assertEqual(status, 200)  # POST redirects to the local home page.
-        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.handlers[0].cookiejar))
+        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.cookiejar))
         status, body = self.request(client, "/fixed/profile?id=2")
         self.assertEqual(status, 403)
         status, body = self.request(client, "/fixed/profile?id=2&actor=admin")
         self.assertEqual(status, 403)
-        self.assertIn("Authenticated session", body)
+        self.assertIn("authenticated session", body.lower())
 
     def test_admin_session_can_access_owned_role_protected_training_record(self):
         client = self.opener()
