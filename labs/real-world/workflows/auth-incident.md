@@ -3,12 +3,12 @@
 ## 1. Preserve and verify
 
 ```bash
-cd /evidence/auth-incident
+cd /lab/evidence/CQ-IR-004
 pwd
 find . -maxdepth 1 -type f -printf '%f\t%s bytes\n' | sort
 sha256sum -c SHA256SUMS
-mkdir -p /work/output/CQ-IR-004
-date -u --iso-8601=seconds | tee /work/output/CQ-IR-004/analysis-started-utc.txt
+mkdir -p /tmp/reports/CQ-IR-004
+date -u --iso-8601=seconds | tee /tmp/reports/CQ-IR-004/analysis-started-utc.txt
 ```
 
 Do not edit evidence. If a checksum fails, stop and document it. `find` traverses the directory; `-maxdepth 1` prevents recursion; `-printf` formats the name and size. `tee` duplicates standard input to the terminal and a file.
@@ -78,11 +78,11 @@ A 404 for `/.env` is a logged not-found response, not proof of disclosure. A 401
 ## 6. Generate a reproducible JSON summary
 
 ```bash
-python3 /opt/cyberquest/analyze_auth_incident.py \
+python3 /lab-tools/analyze-auth-incident.py \
   --auth auth.log --nginx nginx_access.log \
-  --output /work/output/CQ-IR-004/report.json
+  --output /tmp/reports/CQ-IR-004/report.json
 jq '.auth.failed_by_source, .auth.failed_by_account, .auth.accepted_events' \
-  /work/output/CQ-IR-004/report.json
+  /tmp/reports/CQ-IR-004/report.json
 ```
 
 The Python parser is deliberately scoped to these supplied formats and reports unparsed candidate events. It does not decide whether compromise occurred.
