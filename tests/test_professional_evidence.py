@@ -25,11 +25,11 @@ class ProfessionalEvidenceTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as temp:
    subprocess.run([sys.executable,str(CORRELATOR),"--evidence",str(EVIDENCE),"--output-dir",temp],check=True,capture_output=True,text=True)
    result=json.loads((Path(temp)/"correlation.json").read_text())
-   row=next(x for x in result["sources"] if x["source_ip"]=="198.51.100.35")
+   row=next(x for x in result["source_summary"] if x["source_ip"]=="198.51.100.35")
    self.assertEqual(row["ssh_failures"],4); self.assertEqual(row["ssh_successes"],1)
    self.assertEqual(row["max_ssh_failures_in_window"],4); self.assertEqual(row["http_denials"],2)
-   self.assertTrue(row["success_after_failure_burst"])
-   self.assertEqual(result["data_quality"],{"malformed_auth":0,"malformed_nginx":0,"malformed_jsonl":0})
+   self.assertTrue(row["success_after_three_or_more_failures"])
+   self.assertEqual(result["data_quality"],{"malformed_auth":0,"malformed_nginx":0,"malformed_jsonl":0,"malformed_dns":0})
    self.assertIn("not proof",result["interpretation"])
 
  def test_hash_manifest_must_be_outside_evidence(self):
