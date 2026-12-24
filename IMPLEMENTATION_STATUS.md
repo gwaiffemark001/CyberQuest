@@ -23,9 +23,9 @@ The changes below are committed on branch professional-real-world-labs. They are
 
 ### Remaining or not yet verified in this environment
 
-- The new Compose analyst image and modified manifests have not yet been built or run on a live Docker/Podman host in this turn. The new GitHub Actions workflow must complete before marking container runtime acceptance as passed.
+- The new Compose analyst image and modified manifests have not yet been built or run on a live Docker/Podman host. The new GitHub Actions workflow has been triggered on the PR, but GitHub marks the jobs failed before assigning a runner (`runner_id: 0`, no executed steps and no job logs). This is not evidence that tests passed or that the source failed at a particular test; equivalent local tests and live range verification are still required.
 - The new Bubblewrap synthetic /etc mounting, Bash evidence seeding and PTY identity regression test have not yet been run on a host where the required namespaces are available.
-- The new web session tests have been added but have not yet been executed here.
+- The new web session tests have been added. The Actions jobs did not reach a runner, so these tests have not yet executed in CI.
 - The Compose analyst shell is currently opened from a separate host terminal using docker compose exec analyst bash or podman compose exec analyst bash. The dedicated in-app xterm.js-to-analyst-container PTY is not yet implemented.
 - The Debian analyst Dockerfile currently uses the debian:bookworm-slim tag and apt repositories rather than an immutable base digest and locked package snapshot. Before producing a release image bundle, pin the digest, record package versions and rebuild.
 - Windows VM/Active Directory provider, reverse-engineering VM range, Windows installer and additional multi-machine professional scenarios remain separate work.
