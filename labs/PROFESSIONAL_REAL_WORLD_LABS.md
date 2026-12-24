@@ -58,11 +58,24 @@ The script handles OpenSSH's `for invalid user admin` and `for deploy` record fo
 ```bash
 WEB="$CASE/logs/nginx_access.log"
 grep -nE '"(GET|POST|HEAD) ' "$WEB" | head -n 20
-awk '$9 ~ /^(401|403)$/ {print $1, $6, $7, $9}' "$WEB"
+awk '{
+  source=$1
+  time_end=index($0, "] \\"")
+  if (!time_end) next
+  request=substr($0, time_end + 3)
+  request_end=index(request, "\\" ")
+  if (!request_end) next
+  request_line=substr(request, 1, request_end - 1)
+  split(request_line, fields, " ")
+  response=substr(request, request_end + 2)
+  split(response, status_fields, " ")
+  if (status_fields[1] == "401" || status_fields[1] == "403")
+    print source, fields[1], fields[2], status_fields[1]
+}' "$WEB"
 bash /lab-tools/nginx-access-summary.sh "$WEB" "$OUT"
 ```
 
-For the supplied Nginx combined format, `$1` is client address, `$6` request method token, `$7` URI and `$9` status. Verify the real Nginx `log_format` before reusing positional field numbers. A 401, 403 or 404 alone does not prove malicious intent.
+The access-summary script locates the closing timestamp and quoted request, then reads the HTTP status after that request; this avoids relying on AWK whitespace fields that shift because both the timestamp and request contain spaces. Verify the actual Nginx `log_format` before reusing this parser. A 401, 403 or 404 alone does not prove malicious intent.
 
 ### JSONL and timeline correlation
 
