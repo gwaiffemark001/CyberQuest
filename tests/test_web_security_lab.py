@@ -100,7 +100,7 @@ class WebSecurityLabSessionTests(unittest.TestCase):
             "username": "student",
             "password": "student-training-only",
         })
-        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.handlers[0].cookiejar))
+        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.cookiejar))
         status, _ = self.request(client, "/training/logout", data={})
         self.assertEqual(status, 200)
         status, _ = self.request(client, "/fixed/profile?id=1")
