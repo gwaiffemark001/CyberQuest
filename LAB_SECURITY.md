@@ -52,3 +52,12 @@ The analyst Dockerfile currently uses the debian:bookworm-slim tag rather than a
 - The current Bubblewrap runner is a Linux Python/Bash sandbox, not a Windows VM. The new Compose range runs genuine containers when a compatible local engine is present, but a container is not a VM. The Compose source has static policy tests; runtime isolation must be verified on the learner's installed engine and host. The local web workshop's `actor` query parameter is a teaching stand-in, not real authentication, and its reflected HTML preview is sandboxed with scripts and network disabled. Pyodide is available separately for browser practice only.
 
 Security testing must include negative tests that attempt to cross each boundary. A successful start is not proof of isolation.
+
+
+## Analyst-container terminal boundary
+
+The in-app terminal selector may attach to only the `analyst` service in the fixed Office Network or Blue-team Incident Compose manifest. The browser never supplies a Compose file, project name, container ID, host command, mount or image. The sidecar resolves a reviewed manifest from its allow-list and invokes local Compose exec through a PTY. The analyst container has no host mounts or engine socket, runs as UID/GID 65532, drops capabilities, has a read-only root and bounded tmpfs/resources, and connects only to its selected internal training network. Local Docker/Podman endpoints are required; remote contexts are rejected.
+
+## Windows / Active Directory VM boundary
+
+The Windows/AD lab is a manual Ubuntu/libvirt workflow. Its private libvirt network has no forwarding/NAT, and the helper creates only the fixed DC/client VMs on that network. Windows media and licenses are supplied by the learner. No VM manager or arbitrary hypervisor API is exposed to the browser or sidecar. Inspect guest NICs and libvirt network XML before every exercise.

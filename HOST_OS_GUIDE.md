@@ -181,3 +181,26 @@ A local app cache is not the same as an offline container image cache. Lessons m
 The browser academy can run on Kali, and the analyst container remains the intended real-tool environment. However, do not mix Kali repositories into Ubuntu or Ubuntu repositories into Kali. Kali's documentation recommends a VM when unsure, and explains that rolling updates can occasionally introduce breaking changes. If you choose Kali as the host, repeat the same checks for architecture, Python, Bubblewrap, Podman/Docker, Compose provider and rootless status before using the range.
 
 For this dual-boot setup, Ubuntu is the recommended default host for CyberQuest. Kali is optional for separate specialist workflows.
+
+
+## 6. Run the real Windows / Active Directory VM lab
+
+The repository includes a real, manual libvirt lab. It does not run inside the browser and does not rely on Kali. Use Ubuntu with hardware virtualization, KVM/QEMU, libvirt, virt-install, virt-manager, OVMF and swtpm/swtpm-tools. The learner supplies legitimately licensed Windows Server and Windows 11 Pro/Enterprise/Education installation media; no ISO or key is included.
+
+Read `labs/windows-ad/README.md` before running any VM helper. The short sequence is:
+
+~~~bash
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh network
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh create-dc /absolute/path/to/WindowsServer.iso
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh create-client /absolute/path/to/Windows11-Pro.iso
+bash labs/windows-ad/scripts/cyberquest-ad-lab.sh status
+~~~
+
+Before starting AD DS, verify the DC has only the `cyberquest-ad-isolated` NIC and that its libvirt network XML has no `<forward>` element:
+
+~~~bash
+virsh --connect qemu:///system domiflist cyberquest-ad-dc
+virsh --connect qemu:///system net-dumpxml cyberquest-ad-isolated
+~~~
+
+The PowerShell scripts configure `cyberquest.test`, create fictional users/groups, join the Windows client and export a read-only directory audit. The server and client remove their default routes during setup; the only expected subnet is `10.77.0.0/24`. Do not attach a NAT/default, bridged or public NIC after the domain is created. This is not an in-app VM provider; `virtualMachines` remains false in sidecar diagnostics. See `VIRTUALIZATION_SETUP.md` for recovery, licensing and host boundaries.

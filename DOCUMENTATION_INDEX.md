@@ -27,6 +27,8 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 - [`labs/web-security-lab/README.md`](./labs/web-security-lab/README.md) — local vulnerable web workshop and its fixed-code comparisons.
 - [`labs/ranges/office-network/README.md`](./labs/ranges/office-network/README.md) — isolated three-container office network range and offline image preparation.
 - [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) — synthetic incident triage range, analyst exercises and offline image preparation.
+- [`labs/windows-ad/README.md`](./labs/windows-ad/README.md) — real Windows Server/Active Directory lab using Ubuntu libvirt, licensed guest media and an isolated private network.
+- [`labs/windows-ad/EXERCISES.md`](./labs/windows-ad/EXERCISES.md) — domain build, least-privilege directory setup, client join, directory audit, GPO and Windows event exercises.
 - [`PACKAGE_MANIFEST.md`](./PACKAGE_MANIFEST.md) — contents of this complete archive and the exact verification results recorded for the package.
 - [`DOCUMENTATION_INDEX.md`](./DOCUMENTATION_INDEX.md) — a complete index of the documents available in CyberQuest.
 - [`V5_REVIEW_REPORT.md`](./V5_REVIEW_REPORT.md) — how to follow the organized learning journey, career coverage, Bash mode distinctions, verification boundaries and remaining work.
@@ -68,7 +70,8 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 ## Lab and technical reference
 
 - [`DOCKER_SETUP.md`](./DOCKER_SETUP.md) — setup, isolation checks and offline preparation for both current container ranges.
-- [`VIRTUALIZATION_SETUP.md`](./VIRTUALIZATION_SETUP.md) — current VM status and hypervisor prerequisites.
+- [`VIRTUALIZATION_SETUP.md`](./VIRTUALIZATION_SETUP.md) — Ubuntu libvirt prerequisites, private network, Windows VM provisioning and provider limitations.
+- [`scripts/verify-recipient-machine.sh`](./scripts/verify-recipient-machine.sh) — clean Linux recipient test, optional Docker/Podman analyst image builds, browser suite and Linux desktop package build.
 - [`TERMINAL_ARCHITECTURE.md`](./TERMINAL_ARCHITECTURE.md) — how the simulator, real Bash PTY and isolated Python runner differ.
 - [`sidecar/README.md`](./sidecar/README.md) — sidecar setup, local API boundaries and runtime details.
 - [`LAB_SECURITY.md`](./LAB_SECURITY.md) — security boundaries and safe use of practical environments.
