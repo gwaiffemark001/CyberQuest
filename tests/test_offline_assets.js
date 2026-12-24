@@ -50,6 +50,7 @@ assert.ok(assets.includes("./vendor/pyodide/pyodide.asm.wasm"));
 assert.ok(assets.includes("./vendor/pyodide/python_stdlib.zip"));
 assert.ok(assets.includes("./vendor/pyodide/pyodide-lock.json"));
 assert.ok(assets.includes("./vendor/pyodide/LICENSE-MPL-2.0"));
+assert.ok(assets.includes("./HOST_OS_GUIDE.md"));
 assert.ok(assets.includes("./labs/PROFESSIONAL_REAL_WORLD_LABS.md"));
 assert.ok(assets.includes("./labs/analyst-workstation/Dockerfile"));
 assert.ok(assets.includes("./labs/analyst-workstation/README.md"));
