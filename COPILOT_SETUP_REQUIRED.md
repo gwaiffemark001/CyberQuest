@@ -41,7 +41,7 @@ This is the current setup checklist for the v6 package. For the complete develop
 - Two allow-listed three-container Compose scenarios: Office Network and Blue-team Incident.
 - Searchable offline project documentation, with the consolidated `LEARNER_HANDBOOK.md` opened by default, plus SQLite sidecar progress infrastructure and local progress backup/restore.
 
-## Verification on the current Linux computer
+## Historical v6 verification on the original development host (not PR #2)
 
 - `npm run check:js`, `npm run check:python`, Rust formatting/build checks and the full `npm test` pass.
 - All 47 Python tests pass on this host, including graceful sidecar SIGTERM cleanup, Bubblewrap Bash PTY lifecycle, native Python isolation and container-sidecar process-limit/readiness tests.
