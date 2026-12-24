@@ -1,3 +1,4 @@
+import os
 import pathlib
 import shutil
 import subprocess
@@ -90,12 +91,16 @@ class WindowsActiveDirectoryLabTests(unittest.TestCase):
             "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }"
         )
         for path in sorted((LAB / "scripts").glob("*.ps1")):
+            environment = os.environ.copy()
+            environment["CQ_PS_FILE"] = str(path)
             result = subprocess.run(
-                ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", parser, str(path)],
+                ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+                 parser.replace("$args[0]", "$env:CQ_PS_FILE")],
                 capture_output=True,
                 text=True,
                 timeout=15,
                 check=False,
+                env=environment,
             )
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
