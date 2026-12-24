@@ -32,7 +32,7 @@ assert.match(html, /docker compose -f labs\/ranges\/office-network\/compose\.yam
 assert.match(html, /bash \/lab-tools\/ssh-auth-summary\.sh/);
 assert.match(html, /tshark --version/);
 assert.match(html, /IR-2026-014/);
-assert.doesNotMatch(html, /Validation: your command passes if it produces the right output or file changes, however you write it\. It does not execute Bash/);
+assert.match(html, /Validation: your command passes if it produces the right output or file changes, however you write it\. It does not execute Bash/);
 assert.match(html, /Mode 2 · Real isolated Linux Bash/);
 assert.match(html, /isolated-terminal-host/);
 assert.match(html, /Real Bash workflows: examples and what to verify/);
