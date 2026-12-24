@@ -818,7 +818,7 @@ class TerminalLabManager:
                 try:
                     process, master_fd = self._launch(workspace)
                     output = bytearray()
-                    os.write(master_fd, b"whoami; id; getent passwd cq-sandbox; hostname; printf 'terminal-ready\\n'\\nexit\\n")
+                    os.write(master_fd, b"whoami; id; getent passwd cq-sandbox; hostname; printf 'terminal-ready\\n'\nexit\n")
                     deadline = time.monotonic() + 3
                     while time.monotonic() < deadline:
                         readable, _, _ = select.select([master_fd], [], [], 0.1)
