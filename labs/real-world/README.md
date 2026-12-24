@@ -1,29 +1,32 @@
-# CyberQuest real-world analyst workstation
+# Additional real Bash investigation case
 
-This is an additive practical pack. It does not replace the existing curriculum or claim that container practice is equivalent to a VM.
+This beginner case uses CyberQuest's existing shared analyst workstation. It does not create a second container engine or duplicate the range topology.
 
-## Start on Ubuntu or Kali Linux
-
-Install Docker Engine or Podman with Compose support using the distribution's official instructions. Then:
+Start the Office Network range using the application's Labs & practice controls. From the repository root, enter the already-running analyst workstation:
 
 ```bash
-cd labs/real-world
-docker compose build
-docker compose run --rm analyst
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
 ```
 
-Inside the container:
+For a compatible Podman Compose provider, use `podman compose` with the same manifest.
+
+Inside the workstation:
 
 ```bash
-cd /evidence/auth-incident
+cd /lab/evidence/CQ-IR-004
 sha256sum -c SHA256SUMS
-python3 /opt/cyberquest/analyze_auth_incident.py \
-  --auth auth.log --nginx nginx_access.log \
-  --output /work/output/CQ-IR-004/report.json
+python3 /lab-tools/analyze-auth-incident.py --auth auth.log --nginx nginx_access.log --output /tmp/reports/CQ-IR-004/report.json
 ```
 
-The JSON output is a reproducible summary, not a final incident conclusion. Read the workflow guide and write a human-reviewed report.
+The case uses synthetic OpenSSH authentication messages, Nginx access records and a fictional host inventory. Its workflow teaches evidence preservation, checksum verification, GNU Awk aggregation, grep, sort, uniq, jq and a reproducible Python summary.
 
-The workstation uses actual Debian GNU/Linux packages: Bash, GNU coreutils, findutils, GNU grep, GNU Awk, sed, jq, Nmap, tcpdump, TShark, iproute2, DNS utilities, OpenSSH client, file, binutils, strace, lsof and Python 3. Tool versions are whatever the pinned Debian release repositories supply at image build time; record them in the report.
+## Evidence standard
 
-The container is non-root, read-only except temporary/work output, has dropped Linux capabilities, no-new-privileges, resource limits, no Docker socket, no published ports and one internal-only network. It is still a shared-kernel container, not a VM. Do not use it for kernel exploitation or unknown malware.
+- Preserve supplied evidence unchanged.
+- Write output to /tmp/reports, not the source directory.
+- Record commands, tool versions and UTC collection time.
+- Separate observed facts, inferences and unknowns.
+- A failed login is not proof of compromise; an IP address does not identify a person.
+- The OpenSSH syslog timestamps omit year and timezone. Case metadata supplies context; production investigations must verify the source clock and timezone.
+
+The shared workstation is a container, not a VM. It shares the host kernel and is not intended for kernel exploitation, unknown malware or Windows/Active Directory work. See labs/analyst-workstation/README.md and labs/PROFESSIONAL_REAL_WORLD_LABS.md.
