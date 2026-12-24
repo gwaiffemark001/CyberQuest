@@ -652,7 +652,7 @@ class TerminalLabManager:
 
         (workspace / "README.txt").write_text(
             (workspace / "README.txt").read_text(encoding="utf-8")
-            + "\\nProfessional synthetic case: evidence/IR-2026-014/\\n"
+            + "\nProfessional synthetic case: evidence/IR-2026-014/\n"
             + "Analysis scripts: tools/ (run shell scripts with bash tools/name.sh).\\n"
             + "Nmap and TShark are provided in the analyst container, not guaranteed in this minimal host sandbox.\\n",
             encoding="utf-8",
@@ -668,13 +668,13 @@ class TerminalLabManager:
         etc_dir = cls._system_etc_path(workspace)
         etc_dir.mkdir(mode=0o755, parents=True, exist_ok=True)
         entries = {
-            "passwd": "cq-sandbox:x:0:0:CyberQuest sandbox user:/home/cyberquest:/usr/bin/bash\\n",
-            "group": "cq-sandbox:x:0:\\n",
-            "nsswitch.conf": "passwd: files\\ngroup: files\\nshadow: files\\nhosts: files\\n",
-            "hosts": "127.0.0.1 localhost\\n127.0.1.1 cq-linux-lab\\n::1 localhost ip6-localhost ip6-loopback\\n",
-            "hostname": "cq-linux-lab\\n",
-            "os-release": 'NAME="CyberQuest Training Sandbox"\\nID=cyberquest\\nVERSION="2026.12"\\nPRETTY_NAME="CyberQuest Linux Training Sandbox"\\n',
-            "issue": "CyberQuest isolated Linux training environment\\n",
+            "passwd": "cq-sandbox:x:0:0:CyberQuest sandbox user:/home/cyberquest:/usr/bin/bash\n",
+            "group": "cq-sandbox:x:0:\n",
+            "nsswitch.conf": "passwd: files\ngroup: files\nshadow: files\nhosts: files\n",
+            "hosts": "127.0.0.1 localhost\n127.0.1.1 cq-linux-lab\n::1 localhost ip6-localhost ip6-loopback\n",
+            "hostname": "cq-linux-lab\n",
+            "os-release": 'NAME="CyberQuest Training Sandbox"\nID=cyberquest\nVERSION="2026.12"\nPRETTY_NAME="CyberQuest Linux Training Sandbox"\n',
+            "issue": "CyberQuest isolated Linux training environment\n",
         }
         for name, content in entries.items():
             target = etc_dir / name
@@ -825,6 +825,7 @@ class TerminalLabManager:
                             pass
                         process.wait(timeout=1)
                     os.close(master_fd)
+                    shutil.rmtree(self._system_etc_path(Path(directory)), ignore_errors=True)
                 return b"terminal-ready" in output
         except (OSError, subprocess.SubprocessError, SidecarError):
             return False
