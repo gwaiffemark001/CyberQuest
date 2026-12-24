@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, struct, subprocess, sys, tempfile, unittest
+import json, shutil, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 EVIDENCE=ROOT/"labs/professional-evidence/IR-2026-014"
@@ -32,6 +32,16 @@ class ProfessionalEvidenceTests(unittest.TestCase):
    self.assertEqual(result["data_quality"],{"malformed_auth":0,"malformed_nginx":0,"malformed_jsonl":0})
    self.assertIn("not proof",result["interpretation"])
 
+ def test_hash_manifest_must_be_outside_evidence(self):
+  script = ROOT / "labs" / "professional-scripts" / "hash-evidence.sh"
+  with tempfile.TemporaryDirectory() as temp:
+   copied = Path(temp) / "evidence-copy"
+   shutil.copytree(EVIDENCE,copied)
+   inside = copied / "SHA256SUMS"
+   result = subprocess.run(["bash",str(script),"create",str(copied),str(inside)],capture_output=True,text=True)
+   self.assertEqual(result.returncode,64)
+   self.assertIn("outside the evidence source directory",result.stderr)
+   self.assertFalse(inside.exists())
  def test_real_bash_awk_and_hash_workflows(self):
   scripts = ROOT / "labs" / "professional-scripts"
   with tempfile.TemporaryDirectory() as temp:
