@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """CyberQuest intentionally vulnerable web lab. Loopback-only unless run by its isolated Compose stack."""
 from __future__ import annotations
+import hashlib
 import html
+import hmac
 import json
 import os
+import secrets
 import sqlite3
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlparse
 
 HOST = "0.0.0.0" if os.environ.get("CQ_LAB_CONTAINER") == "1" else "127.0.0.1"
@@ -21,6 +26,25 @@ INSERT OR IGNORE INTO profiles VALUES
 DB = sqlite3.connect(":memory:", check_same_thread=False)
 DB.row_factory = sqlite3.Row
 DB.executescript(SCHEMA)
+
+# Educational accounts only. Credentials are intentionally disclosed in the local lab.
+# PBKDF2 is used to teach the server-side password-verification flow; this is not a
+# production identity provider and must not be reused for real accounts.
+DEMO_USERS = {
+    "student": {
+        "salt": b"cyberquest-demo-login-v1:student",
+        "digest": "4b62e74b60aaa91c4eedcea467e562fd21e591620fe65ca8412a9fb3249ffd2a",
+        "role": "student",
+    },
+    "admin": {
+        "salt": b"cyberquest-demo-login-v1:admin",
+        "digest": "f5565baec78de0ae8e1a1d9c6b654d9641d6dc04f139b17e185984fb66267dc1",
+        "role": "admin",
+    },
+}
+SESSIONS: dict[str, dict] = {}
+SESSION_TTL_SECONDS = 1800
+PBKDF2_ITERATIONS = 200_000
 
 
 def page(title: str, content: str) -> str:
@@ -46,6 +70,70 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def current_actor(self):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+        except Exception:
+            return None
+        morsel = cookie.get("cq_session")
+        if not morsel:
+            return None
+        token = morsel.value
+        session = SESSIONS.get(token)
+        if not session:
+            return None
+        if session["expires_at"] <= time.time():
+            SESSIONS.pop(token, None)
+            return None
+        return session["actor"]
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_html(page("Bad request", "<h1>Invalid request length</h1>"), 400)
+            return
+        if length < 0 or length > 4096:
+            self.send_html(page("Bad request", "<h1>Request too large</h1>"), 413)
+            return
+        form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"), keep_blank_values=True)
+        if parsed.path == "/training/login":
+            username = form.get("username", [""])[0][:64]
+            password = form.get("password", [""])[0][:128]
+            account = DEMO_USERS.get(username)
+            if not account:
+                # Perform a dummy PBKDF2 calculation for unknown users as well.
+                hashlib.pbkdf2_hmac("sha256", password.encode(), b"cyberquest-demo-login-v1:unknown", PBKDF2_ITERATIONS)
+                self.send_html(page("Login failed", "<h1>Invalid training credentials</h1><a href='/training/login'>Try again</a>"), 401)
+                return
+            candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), account["salt"], PBKDF2_ITERATIONS).hex()
+            if not hmac.compare_digest(candidate, account["digest"]):
+                self.send_html(page("Login failed", "<h1>Invalid training credentials</h1><a href='/training/login'>Try again</a>"), 401)
+                return
+            token = secrets.token_urlsafe(32)
+            SESSIONS[token] = {"actor": account["role"], "expires_at": time.time() + SESSION_TTL_SECONDS}
+            self.send_response(303)
+            self.send_header("Location", "/")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Set-Cookie", f"cq_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_TTL_SECONDS}")
+            self.end_headers()
+            return
+        if parsed.path == "/training/logout":
+            cookie = SimpleCookie()
+            cookie.load(self.headers.get("Cookie", ""))
+            morsel = cookie.get("cq_session")
+            if morsel:
+                SESSIONS.pop(morsel.value, None)
+            self.send_response(303)
+            self.send_header("Location", "/")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Set-Cookie", "cq_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+            self.end_headers()
+            return
+        self.send_html(page("Not found", "<h1>Not found</h1>"), 404)
+
     def do_GET(self):
         parsed = urlparse(self.path)
         q = parse_qs(parsed.query, keep_blank_values=True)
@@ -56,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/":
             content = """<h1>Local web security training target</h1><p class="warn"><strong>Intentionally vulnerable training application.</strong> It contains synthetic records only. The server binds to loopback on the host, or to the private Compose network when containerized.</p>
 <section><h2>Challenge 1 — SQL query construction</h2><p>Compare unsafe string concatenation with a parameterized query. Only fictional profiles are stored.</p><form action="/lab/sql"><label>Search user <input name="q" value="alex"></label><button>Run vulnerable query</button></form><p><a href="/fixed/sql?q=alex">Compare fixed query</a></p></section>
-<section><h2>Challenge 2 — Object-level authorization</h2><p>Compare access to object identifiers with server-side owner checks.</p><p><a href="/lab/profile?id=2">Open vulnerable profile 2</a> · <a href="/fixed/profile?id=2&amp;actor=student">Try fixed profile as student</a> · <a href="/fixed/profile?id=2&amp;actor=admin">Try fixed profile as admin</a></p></section>
+<section><h2>Challenge 2 — Object-level authorization</h2><p>First authenticate to the local training identity endpoint. The vulnerable endpoint ignores ownership; the fixed endpoint checks a server-created session. Changing a query-string identity will not change the authenticated user.</p><p><a href="/training/login">Open the demo login</a> · <a href="/lab/profile?id=2">Open vulnerable profile 2</a> · <a href="/fixed/profile?id=2">Open protected profile 2</a></p><p><small>Student: student / student-training-only. Admin: admin / admin-training-only. These disclosed credentials are training-only and must never be reused.</small></p></section>
 <section><h2>Challenge 3 — HTML injection / XSS context</h2><p>Enter HTML into the training preview. The preview is placed in a sandboxed iframe with scripts and network resources disabled; this demonstrates context handling without executing learner-supplied script.</p><form action="/lab/reflect"><label>Preview content <input name="name" value="Hello training team"></label><button>Preview in sandbox</button></form><p><a href="/fixed/reflect?name=Hello%20training%20team">Compare escaped output</a></p></section>
 <section><h2>Challenge 4 — Debug information disclosure</h2><p><a href="/lab/debug">Inspect the simulated debug response</a> · <a href="/fixed/debug">Inspect the fixed response</a></p></section>
 <section><h2>Challenge 5 — Internal service topology</h2><p><a href="/lab/topology">View the local topology and internal records service result</a>.</p></section>
@@ -91,16 +179,27 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_html(page("Vulnerable object access", "<h1>Vulnerable profile endpoint</h1><p>This endpoint returns a profile solely because its identifier was supplied. It does not check the requesting actor's permission.</p><pre>" + html.escape(json.dumps(dict(row), indent=2)) + "</pre><a href='/'>Back</a>"))
             return
+        if parsed.path == "/training/login":
+            content = """<h1>Local training login</h1><p>This endpoint creates an opaque, expiring server-side session after verifying a training password. The account identity is not accepted from the URL.</p><form method="post" action="/training/login"><label>Username <input name="username" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button type="submit">Sign in</button></form><p>Training accounts: <code>student / student-training-only</code> and <code>admin / admin-training-only</code>.</p><p>These public demo credentials teach the session flow and are not suitable for a production service.</p>"""
+            self.send_html(page("Training login", content))
+            return
         if parsed.path == "/fixed/profile":
-            raw_id, actor = value("id", "1"), value("actor", "student")
+            raw_id = value("id", "1")
+            actor = self.current_actor()
+            if not actor:
+                self.send_html(page("Authentication required", "<h1>Sign in required</h1><p>The protected endpoint derives the actor from an HttpOnly server-issued session cookie. A query-string actor is ignored.</p><a href='/training/login'>Open training login</a>"), 401)
+                return
             try:
                 row = DB.execute("SELECT id, username, department, owner, note FROM profiles WHERE id = ?", (int(raw_id),)).fetchone()
             except ValueError:
                 row = None
-            if not row or (row["owner"] != actor and actor != "admin"):
-                self.send_html(page("Forbidden", "<h1>Access denied</h1><p>The server checked the actor against the record owner. In this lab, the <code>actor</code> parameter stands in for an authenticated identity; it is not a real authentication system.</p><a href='/'>Back</a>"), 403)
+            if not row:
+                self.send_html(page("Not found", "<h1>Profile not found</h1>"), 404)
                 return
-            self.send_html(page("Authorized profile", "<h1>Authorized profile</h1><p>The actor query parameter is only an educational stand-in for a server-authenticated identity. A real application must derive the actor from a trusted authenticated session.</p><pre>" + html.escape(json.dumps(dict(row), indent=2)) + "</pre><a href='/'>Back</a>"))
+            if row["owner"] != actor and actor != "admin":
+                self.send_html(page("Forbidden", "<h1>Access denied</h1><p>The server obtained the actor from the authenticated session and checked it against the record owner.</p><form method='post' action='/training/logout'><button>Sign out</button></form><a href='/'>Back</a>"), 403)
+                return
+            self.send_html(page("Authorized profile", "<h1>Authorized profile</h1><p>Authenticated server-side actor: <strong>" + html.escape(actor) + "</strong>. The requested object was checked against its owner before disclosure.</p><pre>" + html.escape(json.dumps(dict(row), indent=2)) + "</pre><form method='post' action='/training/logout'><button>Sign out</button></form><a href='/'>Back</a>"))
             return
         if parsed.path == "/lab/reflect":
             supplied = value("name", "")
