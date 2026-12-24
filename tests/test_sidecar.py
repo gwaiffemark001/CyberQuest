@@ -20,16 +20,40 @@ sys.path.insert(0, str(ROOT))
 
 from sidecar.cyberquest_sidecar import (  # noqa: E402
     CyberQuestSidecar,
+    PythonLabManager,
     SCHEMA_VERSION,
     SidecarError,
     SidecarServer,
     TerminalLabManager,
 )
 
-SANDBOX_AVAILABLE = sys.platform.startswith("linux") and bool(shutil.which("bwrap")) and Path("/usr/bin/python3").exists()
+# Check the actual Bubblewrap namespace probe, not just whether the binary exists.
+# Some Linux environments ship bwrap but disable unprivileged user/network namespaces.
+SANDBOX_AVAILABLE = (
+    sys.platform.startswith("linux")
+    and bool(shutil.which("bwrap"))
+    and Path("/usr/bin/python3").exists()
+    and PythonLabManager().available()
+)
 
 
 class SidecarUnitTests(unittest.TestCase):
+    def test_python_sandbox_command_uses_only_the_python_workspace(self):
+        manager = PythonLabManager()
+        manager.bwrap = "/usr/bin/bwrap"
+        manager.python = "/usr/bin/python3"
+        with tempfile.TemporaryDirectory() as temp:
+            workspace = Path(temp)
+            source = workspace / "probe.py"
+            source.write_text("print('probe')\\n", encoding="utf-8")
+            with patch.object(PythonLabManager, "_process_limit", return_value=64):
+                command = manager._command(workspace, source)
+        self.assertIn(str(workspace), command)
+        self.assertNotIn("/workspace/tools", command)
+        self.assertNotIn("/workspace/evidence/IR-2026-014", command)
+        self.assertNotIn("cq-linux-lab", command)
+
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Path(self.temp.name) / "cyberquest.sqlite3"
@@ -308,10 +332,13 @@ class SidecarUnitTests(unittest.TestCase):
             identity_output = ""
             identity_cursor = initial["cursor"]
             identity_deadline = time.monotonic() + 3
-            while time.monotonic() < identity_deadline and "identity-check-done" not in identity_output:
+            # The PTY echoes the submitted command before Bash executes it. Wait
+            # for the next prompt, which is emitted only after command execution.
+            while time.monotonic() < identity_deadline and "cyberquest$ " not in identity_output:
                 identity_result = manager.poll(session_id, {"cursor": identity_cursor, "waitMs": 250})
                 identity_cursor = identity_result["cursor"]
                 identity_output += identity_result["output"]
+            self.assertIn("identity-check-done", identity_output)
             self.assertIn("cq-sandbox", identity_output)
             self.assertIn("CyberQuest Training Sandbox", identity_output)
             self.assertIn("cq-linux-lab", identity_output)
@@ -383,7 +410,7 @@ class SidecarUnitTests(unittest.TestCase):
             time.sleep(0.1)
             manager.send_input(session_id, {"text": "\u0003"})
             interrupt_output = ""
-            cursor = result["cursor"]
+            cursor = clean_cursor
             deadline = time.monotonic() + 2
             while time.monotonic() < deadline and "cyberquest$ " not in interrupt_output:
                 interrupted = manager.poll(session_id, {"cursor": cursor, "waitMs": 250})

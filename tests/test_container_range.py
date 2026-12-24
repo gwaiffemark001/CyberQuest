@@ -1,4 +1,5 @@
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -36,7 +37,10 @@ class ContainerRangePolicyTests(unittest.TestCase):
 
     def test_container_healthchecks_use_bundled_scripts(self):
         manifest = (ROOT / "labs/ranges/office-network/compose.yaml").read_text(encoding="utf-8")
-        self.assertEqual(manifest.count('test: ["CMD", "python", "/app/healthcheck.py"]'), 1)
+        self.assertEqual(
+            len(re.findall(r'test:\\s*\\[\\s*"CMD"\\s*,\\s*"python"\\s*,\\s*"/app/healthcheck\\.py"\\s*\\]', manifest)),
+            1,
+        )
         path = "labs/web-security-lab/healthcheck.py"
         self.assertTrue((ROOT / path).is_file())
         self.assertIn('("127.0.0.1", 8080)', (ROOT / path).read_text(encoding="utf-8"))
