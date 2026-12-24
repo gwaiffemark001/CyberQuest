@@ -38,10 +38,10 @@ class ProfessionalEvidenceTests(unittest.TestCase):
    output = Path(temp)
    ssh = subprocess.run(["bash",str(scripts/"ssh-auth-summary.sh"),str(EVIDENCE/"logs/auth.log"),str(output/"ssh")],check=True,capture_output=True,text=True)
    normalized = (output/"ssh"/"ssh-auth-normalized.tsv").read_text(encoding="utf-8")
-   self.assertEqual(normalized.count("\\tFAIL\\n"),4)
+   self.assertEqual(normalized.count("\tFAIL\n"),4)
    self.assertIn("198.51.100.35",ssh.stdout)
    web = subprocess.run(["bash",str(scripts/"nginx-access-summary.sh"),str(EVIDENCE/"logs/nginx_access.log"),str(output/"web")],check=True,capture_output=True,text=True)
-   self.assertIn("2\\t401",web.stdout)
+   self.assertIn("2\t401",web.stdout)
    manifest = output/"SHA256SUMS"
    subprocess.run(["bash",str(scripts/"hash-evidence.sh"),"create",str(EVIDENCE),str(manifest)],check=True,capture_output=True,text=True)
    self.assertTrue(manifest.is_file())
