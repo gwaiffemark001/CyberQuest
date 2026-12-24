@@ -55,20 +55,27 @@ create_vm() {
     exit 2
   fi
   ensure_network
-  local -a tpm_args=()
+  local -a install_args=(
+    --name "$name"
+    --memory "$memory_mib"
+    --vcpus 2
+    --os-variant generic
+    --disk "path=$disk_path,format=qcow2,size=$disk_gib,bus=sata"
+    --cdrom "$iso"
+    --network "network=$NETWORK_NAME,model=e1000"
+    --graphics spice,listen=127.0.0.1
+    --video qxl
+    --boot uefi
+  )
   if [[ "$needs_tpm" == "yes" ]]; then
     command -v swtpm >/dev/null 2>&1 || {
       printf 'Windows 11 requires TPM 2.0; install swtpm and swtpm-tools first.\n' >&2
       exit 2
     }
-    tpm_args=(--tpm backend.type=emulator,backend.version=2.0,model=tpm-crb)
+    install_args+=(--tpm backend.type=emulator,backend.version=2.0,model=tpm-crb)
   fi
-  virt_install \
-    --name "$name" --memory "$memory_mib" --vcpus 2 --os-variant generic \
-    --disk "path=$disk_path,format=qcow2,size=$disk_gib,bus=sata" --cdrom "$iso" \
-    --network "network=$NETWORK_NAME,model=e1000" \
-    --graphics spice,listen=127.0.0.1 --video qxl --boot uefi \
-    "${tpm_args[@]}" --noautoconsole
+  install_args+=(--noautoconsole)
+  virt_install "${install_args[@]}"
   printf 'Created %s. Open virt-manager to finish Windows Setup.\n' "$name"
   printf 'Only one NIC is attached: %s. Do not add NAT, bridged or public networking.\n' "$NETWORK_NAME"
 }
