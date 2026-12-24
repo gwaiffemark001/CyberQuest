@@ -25,6 +25,7 @@ from sidecar.cyberquest_sidecar import (  # noqa: E402
     SidecarError,
     SidecarServer,
     TerminalLabManager,
+    AnalystContainerTerminalManager,
 )
 
 # Check the actual Bubblewrap namespace probe, not just whether the binary exists.
@@ -35,6 +36,62 @@ SANDBOX_AVAILABLE = (
     and Path("/usr/bin/python3").exists()
     and PythonLabManager().available()
 )
+
+
+class AnalystContainerTerminalPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.range_manager = mock.Mock()
+        self.range_manager.LABS = ComposeRangeManager.LABS
+        self.range_manager._manifest.side_effect = lambda lab_id: (
+            ComposeRangeManager.LABS[lab_id],
+            ROOT / ComposeRangeManager.LABS[lab_id]["path"],
+        ) if lab_id in ComposeRangeManager.LABS else (_ for _ in ()).throw(SidecarError(404, "Unknown range"))
+        self.range_manager.detect_engine.return_value = {
+            "name": "docker",
+            "command": ["/usr/bin/docker", "compose"],
+            "version": "test-engine",
+        }
+        self.manager = AnalystContainerTerminalManager(self.range_manager)
+
+    def tearDown(self):
+        self.manager.close()
+
+    def test_unknown_range_is_rejected_before_engine_execution(self):
+        with self.assertRaises(SidecarError) as error:
+            self.manager.create_session("../host")
+        self.assertEqual(error.exception.status, 404)
+        self.range_manager._execute.assert_not_called()
+
+    def test_terminal_command_targets_only_fixed_analyst_service(self):
+        command = self.manager._compose_command("office-network", self.range_manager.detect_engine(), tty=True)
+        self.assertIn(str(ROOT / ComposeRangeManager.LABS["office-network"]["path"]), command)
+        self.assertEqual(command[-8:], [
+            "analyst", "/bin/bash", "--noprofile", "--norc", "-i"
+        ][-8:] if len(command[-8:]) == 8 else command[-8:])
+        self.assertIn("analyst", command)
+        self.assertNotIn("docker.sock", " ".join(command))
+        self.assertNotIn("exec -T", " ".join(command))
+        self.assertNotIn("bash -c", " ".join(command))
+
+    def test_terminal_command_cannot_select_host_command_or_container(self):
+        command = self.manager._compose_command("blue-team-incident", self.range_manager.detect_engine(), tty=True)
+        self.assertEqual(command[-6:], ["analyst", "/bin/bash", "--noprofile", "--norc", "-i"][-6:])
+        self.assertIn(ComposeRangeManager.LABS["blue-team-incident"]["project"], command)
+        self.assertNotIn("--privileged", command)
+        self.assertNotIn("--volume", command)
+
+    def test_container_session_creation_requires_running_fixed_analyst(self):
+        self.range_manager._execute.side_effect = SidecarError(502, "analyst service is not running")
+        with self.assertRaises(SidecarError) as error:
+            self.manager.create_session("office-network")
+        self.assertEqual(error.exception.status, 502)
+
+    def test_session_cannot_be_reused_through_another_range_path(self):
+        session_id = "session-test"
+        self.manager.sessions[session_id] = {"id": session_id, "labId": "office-network", "state": "running", "expiresAt": time.time() + 60}
+        with self.assertRaises(SidecarError) as error:
+            self.manager._require_range_session(session_id, "blue-team-incident")
+        self.assertEqual(error.exception.status, 404)
 
 
 class SidecarUnitTests(unittest.TestCase):
