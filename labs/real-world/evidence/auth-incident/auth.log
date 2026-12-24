@@ -1,0 +1,12 @@
+Dec 18 08:02:11 edge-01 sshd[2140]: Failed password for invalid user oracle from 192.0.2.44 port 51102 ssh2
+Dec 18 08:02:14 edge-01 sshd[2141]: Failed password for invalid user admin from 192.0.2.44 port 51103 ssh2
+Dec 18 08:02:18 edge-01 sshd[2142]: Failed password for analyst from 192.0.2.44 port 51104 ssh2
+Dec 18 08:02:21 edge-01 sshd[2143]: Failed password for analyst from 192.0.2.44 port 51105 ssh2
+Dec 18 08:04:09 edge-01 sshd[2190]: Failed password for root from 198.51.100.27 port 42011 ssh2
+Dec 18 08:04:15 edge-01 sshd[2191]: Failed password for root from 198.51.100.27 port 42012 ssh2
+Dec 18 08:04:22 edge-01 sshd[2192]: Failed password for root from 198.51.100.27 port 42013 ssh2
+Dec 18 08:06:40 edge-01 sshd[2250]: Accepted publickey for analyst from 203.0.113.18 port 53001 ssh2: ED25519 SHA256:TRAININGKEYFINGERPRINT
+Dec 18 08:07:03 edge-01 sshd[2251]: pam_unix(sshd:session): session opened for user analyst(uid=1001) by (uid=0)
+Dec 18 08:18:51 edge-01 sshd[2390]: Failed password for invalid user test from 192.0.2.44 port 51190 ssh2
+Dec 18 08:19:07 edge-01 sshd[2391]: Failed password for invalid user guest from 192.0.2.44 port 51191 ssh2
+Dec 18 08:25:32 edge-01 sshd[2500]: Connection closed by authenticating user analyst 203.0.113.77 port 60110 [preauth]

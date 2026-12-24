@@ -180,8 +180,6 @@ class PythonLabManager:
             self.bwrap,
             "--die-with-parent",
             "--unshare-all",
-            "--hostname",
-            "cq-linux-lab",
             "--cap-drop",
             "ALL",
             "--ro-bind",
@@ -216,36 +214,22 @@ class PythonLabManager:
                 "--dir",
                 "/home/cyberquest",
                 "--dir",
-                "/etc",
-                "--ro-bind",
-                str(self._seed_system_etc(workspace)),
-                "/etc",
-                "--dir",
                 "/workspace",
                 "--bind",
                 str(workspace),
                 "/workspace",
+                "--ro-bind",
+                str(workspace / "evidence" / "IR-2026-014"),
+                "/workspace/evidence/IR-2026-014",
+                "--ro-bind",
+                str(workspace / "tools"),
+                "/workspace/tools",
                 "--chdir",
                 "/workspace",
                 "--clearenv",
                 "--setenv",
                 "HOME",
                 "/home/cyberquest",
-                "--setenv",
-                "USER",
-                "cq-sandbox",
-                "--setenv",
-                "LOGNAME",
-                "cq-sandbox",
-                "--setenv",
-                "HOSTNAME",
-                "cq-linux-lab",
-                "--setenv",
-                "SHELL",
-                "/usr/bin/bash",
-                "--setenv",
-                "LANG",
-                "C.UTF-8",
                 "--setenv",
                 "PATH",
                 "/usr/bin:/bin",
@@ -655,8 +639,8 @@ class TerminalLabManager:
         (workspace / "README.txt").write_text(
             (workspace / "README.txt").read_text(encoding="utf-8")
             + "\nProfessional synthetic case: evidence/IR-2026-014/\n"
-            + "Analysis scripts: tools/ (run shell scripts with bash tools/name.sh).\\n"
-            + "Nmap and TShark are provided in the analyst container, not guaranteed in this minimal host sandbox.\\n",
+            + "Analysis scripts: tools/ (run shell scripts with bash tools/name.sh).\n"
+            + "Nmap and TShark are provided in the analyst container, not guaranteed in this minimal host sandbox.\n",
             encoding="utf-8",
         )
 
@@ -692,6 +676,8 @@ class TerminalLabManager:
             self.bwrap,
             "--die-with-parent",
             "--unshare-all",
+            "--hostname",
+            "cq-linux-lab",
             "--cap-drop",
             "ALL",
             "--ro-bind",
@@ -714,16 +700,39 @@ class TerminalLabManager:
                 "--dir",
                 "/home/cyberquest",
                 "--dir",
+                "/etc",
+                "--ro-bind",
+                str(self._seed_system_etc(workspace)),
+                "/etc",
+                "--dir",
                 "/workspace",
                 "--bind",
                 str(workspace),
                 "/workspace",
+                "--ro-bind",
+                str(workspace / "evidence" / "IR-2026-014"),
+                "/workspace/evidence/IR-2026-014",
+                "--ro-bind",
+                str(workspace / "tools"),
+                "/workspace/tools",
                 "--chdir",
                 "/workspace",
                 "--clearenv",
                 "--setenv",
                 "HOME",
                 "/home/cyberquest",
+                "--setenv",
+                "USER",
+                "cq-sandbox",
+                "--setenv",
+                "LOGNAME",
+                "cq-sandbox",
+                "--setenv",
+                "SHELL",
+                "/usr/bin/bash",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
                 "--setenv",
                 "PATH",
                 "/usr/bin:/bin",
@@ -733,9 +742,6 @@ class TerminalLabManager:
                 "--setenv",
                 "PS1",
                 "cyberquest$ ",
-                "--setenv",
-                "LC_ALL",
-                "C.UTF-8",
                 "--setenv",
                 "CQ_PROCESS_LIMIT",
                 str(PythonLabManager._process_limit() + 64),
@@ -800,12 +806,19 @@ class TerminalLabManager:
     def _probe(self) -> bool:
         if not self.bwrap or not self.bash or not self.python or resource is None or not sys.platform.startswith("linux"):
             return False
+        workspace = None
+        process = None
+        master_fd = None
         try:
             with tempfile.TemporaryDirectory(prefix="cq-terminal-probe-") as directory:
-                process, master_fd = self._launch(Path(directory))
-                output = bytearray()
+                workspace = Path(directory)
+                # The probe must use the same workspace shape as a real session because
+                # the evidence and tools mounts are nested read-only binds.
+                self._seed_terminal_workspace(workspace)
                 try:
-                    os.write(master_fd, b"printf 'terminal-ready\\n'\nexit\n")
+                    process, master_fd = self._launch(workspace)
+                    output = bytearray()
+                    os.write(master_fd, b"whoami; id; getent passwd cq-sandbox; hostname; printf 'terminal-ready\\n'\nexit\n")
                     deadline = time.monotonic() + 3
                     while time.monotonic() < deadline:
                         readable, _, _ = select.select([master_fd], [], [], 0.1)
@@ -819,18 +832,28 @@ class TerminalLabManager:
                         elif process.poll() is not None:
                             break
                     process.wait(timeout=0.5)
+                    return (
+                        b"terminal-ready" in output
+                        and b"cq-sandbox" in output
+                        and b"cq-linux-lab" in output
+                    )
                 finally:
-                    if process.poll() is None:
+                    if process is not None and process.poll() is None:
                         try:
                             os.killpg(process.pid, signal.SIGKILL)
                         except ProcessLookupError:
                             pass
                         process.wait(timeout=1)
-                    os.close(master_fd)
-                    shutil.rmtree(self._system_etc_path(Path(directory)), ignore_errors=True)
-                return b"terminal-ready" in output
+                    if master_fd is not None:
+                        try:
+                            os.close(master_fd)
+                        except OSError:
+                            pass
         except (OSError, subprocess.SubprocessError, SidecarError):
             return False
+        finally:
+            if workspace is not None:
+                shutil.rmtree(self._system_etc_path(workspace), ignore_errors=True)
 
     def available(self) -> bool:
         if self._available is None:
@@ -1130,6 +1153,7 @@ class TerminalLabManager:
             timer.cancel()
         self._terminate(session)
         shutil.rmtree(session["workspace"], ignore_errors=True)
+        shutil.rmtree(self._system_etc_path(session["workspace"]), ignore_errors=True)
         return {"id": session_id, "state": "destroyed"}
 
     def close(self) -> None:

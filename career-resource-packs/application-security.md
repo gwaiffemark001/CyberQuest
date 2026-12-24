@@ -68,7 +68,7 @@ Combine code review, static analysis, dependency review, dynamic testing and man
 
 1. Open `labs/web-security-lab/README.md` and run the lab on loopback or through the internal Compose range.
 2. Compare `/lab/sql` with `/fixed/sql`; retain the request, returned synthetic rows and source-code difference.
-3. Compare `/lab/profile` with `/fixed/profile`; document that the query-string actor is only an educational stand-in, not real authentication.
+3. Compare `/lab/profile` with `/fixed/profile`; the vulnerable route omits ownership checks, while the protected route obtains the actor from a server-issued expiring session and checks the record owner. Log in with the local training student/admin accounts in `labs/web-security-lab/README.md`; changing an `actor` query parameter must not change the authenticated identity.
 4. Compare the sandboxed reflection route with the escaped route; explain why this is a safe context demonstration and not an unrestricted XSS payload runner.
 5. Compare debug output with the fixed generic response.
 6. Write a finding and a regression test for each behavior.

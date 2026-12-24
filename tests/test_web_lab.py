@@ -3,7 +3,9 @@ import pathlib
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
-from urllib.request import urlopen
+from http.cookiejar import CookieJar
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
+from urllib.parse import urlencode
 from urllib.error import HTTPError
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -28,9 +30,36 @@ class WebTrainingLabTests(unittest.TestCase):
         cls.thread.join(timeout=2)
         lab.DB.close()
 
+    def setUp(self):
+        lab.SESSIONS.clear()
+
     def get(self, path):
         with urlopen(self.base + path, timeout=3) as response:
             return response.status, response.headers, response.read().decode("utf-8", "replace")
+
+    def opener(self):
+        jar = CookieJar()
+        client = build_opener(HTTPCookieProcessor(jar))
+        client.cookiejar = jar
+        return client
+
+    def login(self, client, username, password):
+        request = Request(
+            self.base + "/training/login",
+            data=urlencode({"username": username, "password": password}).encode("utf-8"),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        with client.open(request, timeout=3) as response:
+            self.assertEqual(response.status, 200)  # follows the local 303 redirect
+        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.cookiejar))
+
+    def get_status(self, client, path):
+        try:
+            with client.open(self.base + path, timeout=3) as response:
+                return response.status, response.read().decode("utf-8", "replace")
+        except HTTPError as error:
+            return error.code, error.read().decode("utf-8", "replace")
 
     def test_health_and_loopback_mode(self):
         self.assertEqual(lab.HOST, "127.0.0.1")
@@ -45,16 +74,29 @@ class WebTrainingLabTests(unittest.TestCase):
         self.assertIn("riley", vulnerable)
         self.assertNotIn('"username": "riley"', fixed)
 
-    def test_object_access_pair_and_limitation(self):
+    def test_object_access_pair_uses_server_authenticated_identity(self):
         _, _, vulnerable = self.get("/lab/profile?id=2")
         self.assertIn("restricted training record", vulnerable)
-        with self.assertRaises(HTTPError) as error:
-            self.get("/fixed/profile?id=2&actor=student")
-        self.assertEqual(error.exception.code, 403)
-        error.exception.close()
-        _, _, fixed = self.get("/fixed/profile?id=2&actor=admin")
-        self.assertIn("restricted training record", fixed)
-        self.assertIn("educational stand-in", fixed)
+
+        # The corrected route rejects anonymous users even when the URL claims admin.
+        status, _ = self.get_status(self.opener(), "/fixed/profile?id=2&actor=admin")
+        self.assertEqual(status, 401)
+
+        student = self.opener()
+        self.login(student, "student", "student-training-only")
+        status, body = self.get_status(student, "/fixed/profile?id=2")
+        self.assertEqual(status, 403)
+        self.assertIn("Access denied", body)
+        status, body = self.get_status(student, "/fixed/profile?id=2&actor=admin")
+        self.assertEqual(status, 403)
+        self.assertIn("authenticated session", body.lower())
+
+        admin = self.opener()
+        self.login(admin, "admin", "admin-training-only")
+        status, body = self.get_status(admin, "/fixed/profile?id=2")
+        self.assertEqual(status, 200)
+        self.assertIn("restricted training record", body)
+        self.assertIn("Authenticated server-side actor", body)
 
     def test_reflection_is_sandboxed_and_fixed_route_escapes(self):
         _, _, body = self.get("/lab/reflect?name=%3Cb%3Etraining%3C%2Fb%3E")
