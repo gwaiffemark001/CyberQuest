@@ -1675,14 +1675,14 @@ async function performPythonAction(action) {
       output.textContent = parts.join("\n");
       setPythonStatus(`Finished with exit code ${result.exitCode} in ${result.durationMs} ms${result.timedOut ? " (time limit reached)" : ""}.`);
     } else if (action === "stop") {
-      await pythonSidecarRequest(isolatedTerminalActionPath("stop"), { method: "POST", body: {} });
+      await pythonSidecarRequest(`${endpoint}/stop`, { method: "POST", body: {} });
       setPythonStatus("Stop requested. The isolated process was terminated.");
     } else if (action === "reset") {
-      await pythonSidecarRequest(isolatedTerminalActionPath("reset"), { method: "POST", body: {} });
+      await pythonSidecarRequest(`${endpoint}/reset`, { method: "POST", body: {} });
       output.textContent = "Workspace reset. Files created in this session were removed.";
       setPythonStatus("Sandbox workspace reset.");
     } else if (action === "destroy") {
-      await pythonSidecarRequest(isolatedTerminalActionPath("destroy"), { method: "POST", body: {} });
+      await pythonSidecarRequest(`${endpoint}/destroy`, { method: "POST", body: {} });
       pythonSandbox.sessionId = "";
       pythonSandbox.token = "";
       output.textContent = "Session destroyed. Its private workspace was deleted.";

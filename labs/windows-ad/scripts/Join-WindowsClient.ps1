@@ -8,6 +8,8 @@ param(
 $ErrorActionPreference = "Stop"
 $adapter = Get-NetAdapter -Name $InterfaceAlias -ErrorAction Stop
 # Use only the private lab domain controller for DNS.
+Get-NetRoute -InterfaceIndex $adapter.ifIndex -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue |
+    Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
 Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses $DomainControllerAddress
 $domainDn = (($DomainName -split '\.') | ForEach-Object { "DC=$_" }) -join ","
 $workstationOu = "OU=Workstations,OU=CyberQuest,$domainDn"

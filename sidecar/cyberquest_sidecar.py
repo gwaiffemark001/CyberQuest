@@ -1538,7 +1538,7 @@ class AnalystContainerTerminalManager(TerminalLabManager):
             "TERM": "xterm-256color",
             "LANG": "C.UTF-8",
         }
-        for name in ("XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_CONFIG", "DOCKER_CONTEXT", "DOCKER_HOST"):
+        for name in ("XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_CONFIG", "DOCKER_CONTEXT", "DOCKER_HOST", "CONTAINER_HOST"):
             value = os.environ.get(name)
             if value:
                 environment[name] = value

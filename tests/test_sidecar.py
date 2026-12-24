@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from unittest.mock import patch
 import urllib.error
 import urllib.request
@@ -25,6 +26,7 @@ from sidecar.cyberquest_sidecar import (  # noqa: E402
     SidecarError,
     SidecarServer,
     TerminalLabManager,
+    ComposeRangeManager,
     AnalystContainerTerminalManager,
 )
 

@@ -21,6 +21,8 @@ if (-not (Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 
     Where-Object { $_.IPAddress -eq $DomainControllerAddress })) {
     New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress $DomainControllerAddress -PrefixLength 24 | Out-Null
 }
+Get-NetRoute -InterfaceIndex $adapter.ifIndex -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue |
+    Remove-NetRoute -Confirm:$false -ErrorAction SilentlyContinue
 Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses $DomainControllerAddress
 Install-WindowsFeature -Name AD-Domain-Services -IncludeManagementTools | Out-Null
 $dsrmPassword = Read-Host "Create a unique Directory Services Restore Mode password" -AsSecureString
