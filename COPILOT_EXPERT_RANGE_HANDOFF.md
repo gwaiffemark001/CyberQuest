@@ -2,6 +2,27 @@
 
 This document is for VS Code Copilot Agent after CyberQuest has been extracted and opened as a workspace. It is deliberately separate from learner instructions.
 
+## PR #2 follow-up — professional Bash and analyst workstation
+
+As of 24 December 2026, the source branch professional-real-world-labs contains a follow-up change set in PR #2. Review this before continuing the remaining milestones below.
+
+### New branch changes
+
+- The genuine Bash PTY is the primary Command Laboratory environment; the JS in-memory command simulator is explicitly optional and collapsed.
+- The PTY seeds the synthetic IR-2026-014 case and analysis scripts. Evidence/tools are nested read-only mounts. A minimal synthetic /etc supports identity commands without mounting the host's real account database.
+- Both Compose ranges build a shared Debian analyst workstation with Bash, GNU tools, jq, Nmap, TShark, tcpdump, Python and supporting utilities.
+- IR-2026-014 adds synthetic OpenSSH, Nginx, JSONL application, DNS, inventory and Ethernet PCAP evidence plus correlation/hash/summary scripts. Nmap is fixed to internal service aliases and uses TCP connect scanning. TShark reads a saved PCAP; no live-capture capability is granted.
+- The web lab's protected profile route now derives identity from an expiring server-side session and checks ownership. It ignores actor values in the URL; the vulnerable route remains as a comparison.
+- Offline cache, learner guides, Ubuntu/Kali host guidance, security docs and regression tests were updated.
+
+### Verification status for PR #2
+
+Do not confuse historical v6 runtime results below with the new Debian analyst workstation. The new workstation image and modified Compose contexts have not yet been built/run on a learner host. The PR's GitHub Actions jobs ended before assigning a runner (runner_id 0, empty steps and no logs), so the checks did not execute. Equivalent local test/Compose validation is required. The new base image still uses debian:bookworm-slim without an immutable digest/package snapshot; pin it before producing a release/offline image archive.
+
+The analyst container is currently entered from a separate host terminal, e.g. docker compose ... exec analyst bash or podman compose ... exec analyst bash. The in-app xterm.js terminal still connects only to the Bubblewrap Bash PTY; it is not yet attached to the Compose analyst container.
+
+Use Ubuntu as the primary CyberQuest host. Kali is optional; the Debian analyst container already supplies the professional toolset. See HOST_OS_GUIDE.md and DOCKER_SETUP.md.
+
 ## Current implemented baseline
 
 Inspect the workspace before changing it. The current package includes:
@@ -13,7 +34,7 @@ Inspect the workspace before changing it. The current package includes:
 - A local vulnerable web training app in `labs/web-security-lab/`.
 - Two fixed Compose manifests: Office Network under `labs/ranges/office-network/` and Blue-team Incident under `labs/ranges/blue-team-incident/`.
 - Fixed allow-listed sidecar range endpoints. Do not expose arbitrary Docker commands or accept user-provided Compose paths.
-- Rootless Podman 4.9.3 with `podman-compose` 1.0.6 was exercised on the current Linux host. Because that provider ignores Compose `pids_limit`, the sidecar applies `podman update --pids-limit`, verifies live cgroup values, and waits for lab connectivity before reporting success. Docker and recipient-host runtimes remain unverified.
+- Historical v6 check: rootless Podman 4.9.3 with `podman-compose` 1.0.6 exercised the earlier analyst images. Because that provider ignores Compose `pids_limit`, the sidecar applies `podman update --pids-limit`, verifies live cgroup values, and waits for lab connectivity before reporting success. This does not verify PR #2's shared Debian analyst image. Docker and recipient-host runtimes remain unverified.
 
 Some capabilities depend on the host and cannot be verified from a static source checkout. Do not label them operational until you run them on the learner's machine.
 

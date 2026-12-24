@@ -134,55 +134,135 @@ The local service worker does not require an external CDN. A first local visit i
 
 If the page still shows the old v5.0 interface after an update, keep the launcher running and open `http://127.0.0.1:8000/refresh-cache.html`. Select **Refresh application files**. This removes only CyberQuest's offline cache and service-worker registration; it does not delete progress or notes. The page then reloads the current app and rebuilds its offline cache. Use the exact port printed by the launcher if you chose a different web port. Avoid the browser's general “clear site data” control unless you have exported a progress backup first.
 
-## 4. Command-line practice: simulator first
+## 4. Real command-line practice: genuine Bash first
 
-A **terminal** is the text interface. A **shell** is the program that interprets commands. Bash is one common shell.
+A terminal is the input/output interface. A shell is the program that interprets commands. Bash is a real shell. GNU grep, GNU Awk, findutils, coreutils and Nmap are separate programs that Bash launches. They are not CyberQuest-defined words.
 
-Start with **Labs & practice > Command laboratory > Virtual command simulator**. It uses a fictional in-memory filesystem and a safe subset of commands. It is not Bash, does not open your personal files and cannot change your computer. Try `pwd`, `ls`, `cd`, `mkdir`, `touch` and `cat`, then read the challenge explanations.
+### Start the genuine isolated Bash PTY
 
-A **PTY** (pseudo-terminal) is the software connection that lets Bash receive typed input and send its output to the browser. **Bubblewrap** (`bwrap`) is the Linux tool that gives the Bash process a restricted view of the system. The **sidecar** is CyberQuest's small local Python service; it creates and controls the sandbox but does not provide an unrestricted host shell. The real session has no network access, mounts the system runtime read-only and exposes only its disposable `/workspace` as writable.
+Open **Labs & practice → Command laboratory**. The first terminal is the real Bash PTY, not the browser simulator. On a supported Linux host, CyberQuest's local sidecar starts the Bash process inside Bubblewrap. This gives you normal Bash parsing, pipelines, quoting, redirection, shell expansion and real Linux executables while keeping the host's personal files and network outside the session.
 
-### Optional genuine Linux Bash
+The session includes:
+- a disposable /workspace directory;
+- the professional synthetic evidence under evidence/IR-2026-014;
+- the supplied analysis scripts under tools/;
+- a synthetic minimal /etc/passwd, /etc/group, /etc/hosts, /etc/hostname and /etc/os-release so identity and host-inspection commands behave coherently without exposing the laptop's real /etc;
+- no host home directory, no host container socket and no network interface.
 
-The separate real Bash mode runs a genuine Bash process connected through a PTY (a software terminal connection) inside a Bubblewrap Linux sandbox. It is optional and requires:
+The account name is cq-sandbox. Its UID is mapped inside the unprivileged user namespace; it is not your laptop's administrator account. Files in /workspace are disposable. Reset, destroy, timeout or sidecar shutdown removes the workspace.
 
-- Native Linux and Python 3.10 or newer.
-- Bash and Bubblewrap (`bwrap`).
-- Working unprivileged Linux user and network namespaces.
-- A successful sidecar isolation probe.
+Run these actual commands first:
 
-Windows native Bash isolation is not included. WSL has not been verified as a supported sandbox provider. macOS does not provide the Bubblewrap sidecar.
+~~~bash
+pwd
+whoami
+id
+getent passwd cq-sandbox
+hostname
+uname -a
+ls -la
+find . -maxdepth 3 -type f -printf '%M %u:%g %s %p\n' | sort
+file evidence/IR-2026-014/logs/auth.log
+~~~
 
-On Linux, the normal launcher starts the website and sidecar together. To inspect basic host prerequisites, use:
+Do not begin by memorizing simulator answers. Read the output and understand what each command is reporting.
 
-```bash
-python3 --version
-bash --version
-bwrap --version
-```
+### Investigate the supplied evidence in real Bash
 
-If Bubblewrap is missing on Ubuntu/Debian, an administrator may install it after reviewing and approving the system change:
+The case files are fictional, but the formats and commands are genuine. Begin by inventorying and hashing them:
 
-```bash
-sudo apt update
-sudo apt install bubblewrap
-```
+~~~bash
+CASE=evidence/IR-2026-014
+OUT=reports/IR-2026-014
+mkdir -p "$OUT"
+find "$CASE" -type f -printf '%P\t%s bytes\n' | LC_ALL=C sort | tee "$OUT/file-inventory.tsv"
+file "$CASE"/logs/* "$CASE"/network/IR-2026-014.pcap
+bash tools/hash-evidence.sh create "$CASE" "$OUT/SHA256SUMS"
+~~~
 
-Do not disable AppArmor, SELinux, namespace restrictions or other host protections if the isolation probe fails. Continue with the browser simulator instead.
+Summarize OpenSSH authentication events:
 
-Once connected, the real Bash workspace is temporary. Start with `pwd`, `whoami`, `ls -la`, `mkdir`, `cd`, `printf`, `cat` and `wc`. Do not store important work there. Stop or destroy the session when finished; reset and expiry remove its workspace. Never use the lab for malware or attacks against external systems.
+~~~bash
+grep -nE 'sshd\[[0-9]+\]: (Failed password|Accepted (password|publickey))' "$CASE/logs/auth.log"
+bash tools/ssh-auth-summary.sh "$CASE/logs/auth.log" "$OUT"
+~~~
 
-| Command | Meaning | What to check |
-| --- | --- | --- |
-| `pwd` | Print the current directory. | It should identify the isolated `/workspace`, not a personal folder. |
-| `whoami` | Print the current sandbox user. | It shows the identity available inside this session. |
-| `ls -la` | List files, including hidden entries. | A new workspace should be nearly empty. |
-| `mkdir first-lab` | Create a practice directory. | The change is confined to the temporary workspace. |
-| `cd first-lab` | Enter that directory. | Run `pwd` again and compare the path. |
-| `printf 'Hello from my lab\\n' > notes.txt` | Write one line to a file. | `>` can overwrite a file; check the destination before using it. |
-| `cat notes.txt` | Display the text file. | It should show the greeting you wrote. |
-| `wc -l notes.txt` | Count the lines in the file. | The result should be `1`. |
-| `exit` | End the Bash process. | Use the page controls to destroy the temporary session when finished. |
+Summarize Nginx access records:
+
+~~~bash
+grep -nE '"(GET|POST|HEAD) ' "$CASE/logs/nginx_access.log" | head -n 20
+awk '{
+  source=$1
+  time_end=index($0, "] \"")
+  if (!time_end) next
+  request=substr($0, time_end + 3)
+  request_end=index(request, "\" ")
+  if (!request_end) next
+  request_line=substr(request, 1, request_end - 1)
+  split(request_line, fields, " ")
+  response=substr(request, request_end + 2)
+  split(response, status_fields, " ")
+  if (status_fields[1] == "401" || status_fields[1] == "403")
+    print source, fields[1], fields[2], status_fields[1]
+}' "$CASE/logs/nginx_access.log"
+bash tools/nginx-access-summary.sh "$CASE/logs/nginx_access.log" "$OUT"
+~~~
+
+Correlate SSH, HTTP and application telemetry:
+
+~~~bash
+python3 tools/correlate-incident.py --evidence "$CASE" --year 2026 --window-minutes 10 --output-dir "$OUT/correlation"
+~~~
+
+The case syslog entries omit year and timezone; its README explicitly defines them as 2026 UTC. Never silently infer missing time metadata in a real investigation.
+
+The minimal Bubblewrap Bash environment uses the host's read-only /usr runtime. Nmap, TShark and other optional packages are not guaranteed to be installed there. Do not treat a missing binary as a reason to disable isolation.
+
+### Use the real analyst workstation for Nmap and TShark
+
+For the full toolset, start **Office Network** in **Labs & practice**. It includes a separate non-root Debian analyst container with Bash, GNU core utilities, GNU grep/Awk/sed, findutils, jq, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace and binutils.
+
+Open a separate terminal on the project computer from the repository root.
+
+Docker Engine:
+
+~~~bash
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+Rootless Podman:
+
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+Inside that shell, the case is at /lab/evidence/IR-2026-014 and scripts are at /lab-tools. Reports should go under /tmp/reports. Example:
+
+~~~bash
+CASE=/lab/evidence/IR-2026-014
+OUT=/tmp/reports/IR-2026-014
+mkdir -p "$OUT"
+bash /lab-tools/hash-evidence.sh create "$CASE" "$OUT/SHA256SUMS"
+bash /lab-tools/ssh-auth-summary.sh "$CASE/logs/auth.log" "$OUT"
+bash /lab-tools/nginx-access-summary.sh "$CASE/logs/nginx_access.log" "$OUT"
+python3 /lab-tools/correlate-incident.py --evidence "$CASE" --year 2026 --window-minutes 10 --output-dir "$OUT/correlation"
+bash /lab-tools/pcap-summary.sh "$CASE/network/IR-2026-014.pcap" "$OUT"
+bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"
+~~~
+
+The Nmap script checks only the fixed Compose aliases web and records, on the internal-only Office Network. It uses TCP connect scanning (-sT), not raw-packet SYN scanning. The TShark script reads the saved PCAP with -r; the container is not given live packet-capture capabilities. Do not change the targets or attach an external network.
+
+For the complete step-by-step case, algorithm explanation, expected observations and reporting rubric, open **Guides & documents → Professional real-world labs** or read labs/PROFESSIONAL_REAL_WORLD_LABS.md.
+
+### Optional browser command simulator
+
+At the bottom of the Command laboratory, the collapsed beginner simulator is only a small JavaScript in-memory filesystem. It is useful for a first look at directory and file concepts, but it is not Bash, does not execute GNU/Linux utilities and cannot prove command competence. Use the genuine Bash PTY or analyst workstation for practical command work. When the simulator says that a command is unsupported, that limitation belongs to the simulator, not to Linux.
+
+### Host requirements and safety
+
+The genuine Bash PTY requires native Linux, Python 3.10+, Bash, Bubblewrap and working unprivileged user/network namespaces. The analyst container requires Docker or Podman with Compose. Windows browser mode does not provide native Bash isolation; WSL has not been verified for this Bubblewrap setup.
+
+Do not disable AppArmor, SELinux, namespace restrictions or firewall protections to make a lab start. Do not bind the project services to 0.0.0.0. Do not use the labs against hosts outside the explicitly packaged range.
 
 ## 5. Python practice
 
@@ -209,7 +289,7 @@ The exercise explanations, expected outputs and sample-data details remain in `l
 
 ## 6. Local web security workshop
 
-The Web Security Lab is a genuine local application with intentionally vulnerable and corrected comparisons using synthetic, in-memory records. It demonstrates read-only SQL injection, object-level access checks, reflected HTML handling and debug disclosure. The object-access `actor` value is a teaching stand-in, not real authentication. The reflected preview blocks scripts, forms, navigation and external network resources.
+The Web Security Lab is a genuine local application with intentionally vulnerable and corrected comparisons using synthetic, in-memory records. It demonstrates read-only SQL injection, object-level access checks, reflected HTML handling and debug disclosure. The vulnerable profile route omits object-level authorization. The corrected route now requires a server-issued, expiring session cookie and ignores any actor supplied in the URL. The local training login has disclosed demo credentials and is not a production identity provider. The reflected preview blocks scripts, forms, navigation and external network resources.
 
 The browser academy does not automatically start this standalone workshop. To run the no-Docker version, open a terminal in `labs/web-security-lab`:
 
@@ -217,23 +297,33 @@ The browser academy does not automatically start this standalone workshop. To ru
 python3 app.py
 ```
 
-On Windows, use `py app.py`. Open `http://127.0.0.1:8088/` and stop the process with `Ctrl+C`. It binds to loopback and resets its fictional records when restarted. Do not change the bind address or enter personal or customer data.
+On Windows, use `py app.py`. Open `http://127.0.0.1:8088/` and stop the process with `Ctrl+C`. It binds to loopback and resets its fictional records and sessions when restarted. For the protected profile exercise, log in at `/training/login`: `student / student-training-only` receives 403 for the admin-owned sample profile, while `admin / admin-training-only` can access it. These intentionally disclosed accounts are for local training only. Do not change the bind address or enter personal or customer data.
 
-## 7. Optional container ranges
+## 7. Optional container ranges and real analyst workstation
 
-The package includes two fixed three-container Docker/Podman Compose ranges. **Office Network** has a vulnerable training web target, private synthetic records service and analyst workstation; **Blue-team Incident** has a dashboard, fixed synthetic identity events and analyst workstation. Each network is internal-only; only the web target (`127.0.0.1:8088`) or dashboard (`127.0.0.1:8090`) is published. The sidecar allows only these packaged ranges and their fixed lifecycle actions.
+The package includes two fixed three-container Docker/Podman Compose ranges. **Office Network** has a vulnerable training web target, private synthetic records service and the professional analyst workstation; **Blue-team Incident** has a dashboard, fixed synthetic identity events and the same real workstation image. Each network is internal-only; only the web target (127.0.0.1:8088) or dashboard (127.0.0.1:8090) is published. The sidecar allows only these packaged ranges and fixed lifecycle actions.
 
-Running the range requires a local Docker Engine or Podman installation, compatible Compose support, permission to use the engine and sufficient disk/memory. A first build needs the `python:3.12-alpine` base image. CyberQuest does not install Docker/Podman, modify groups or firewall rules, or grant administrative access.
+The analyst workstation is a Debian-based Linux environment, not a JavaScript command emulator. It includes genuine Bash and GNU tools plus Nmap and TShark. It runs as UID/GID 65532, with no added capabilities, a read-only container root filesystem, bounded tmpfs and resource limits. No host filesystem mounts or Docker socket are present. The saved case evidence is baked into the image as read-only data; write reports under /tmp.
 
-Before setting up an engine, read [`DOCKER_SETUP.md`](./DOCKER_SETUP.md) and the selected range's README. The packaged Python base image is pinned to an x86_64 digest. For offline hosts, build and import the trusted image archive using the corresponding guide. When using Podman, start either range from the in-app **Labs & practice → Local container lab manager** controls: the sidecar applies and verifies process limits, then waits for fixed-service connectivity. Podman Compose 1.0.6 does not apply `pids_limit` by itself. For manual Office Network terminal startup, use the explicit update-and-verify commands in `DOCKER_SETUP.md`. Docker Compose can use the ordinary Office Network commands below:
+Start the selected range from CyberQuest's **Labs & practice → Local container lab manager** controls. For Podman, use the in-app controls so the sidecar applies and verifies the process limits before reporting success. A plain Podman Compose command on providers where pids_limit is ignored is not sufficient.
 
-```bash
-docker compose -f labs/ranges/office-network/compose.yaml config
-docker compose -f labs/ranges/office-network/compose.yaml up --build -d
-docker compose -f labs/ranges/office-network/compose.yaml ps
-```
+To open the genuine workstation shell from a host terminal at the project root:
 
-For Blue-team Incident, open [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) for the fictional event workflow, analyst commands, loopback URL and offline image steps. Stop either range with its documented Compose `down` command. Runtime isolation must be checked on the actual engine and host; passing static manifest tests does not prove runtime isolation. Do not expose the container-engine socket to the browser or add host mounts, privileged mode, external networks or arbitrary targets.
+~~~bash
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+For rootless Podman:
+
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+For the Blue-team Incident workstation, replace the manifest path with labs/ranges/blue-team-incident/compose.yaml. Do not run Docker/Podman commands inside the analyst container; the local engine is managed by the host/sidecar, not exposed to the learner.
+
+The first image build needs network access to retrieve the Debian base image and package repositories. For fully offline operation, build the images while connected, export them with Docker/Podman image-save, transfer the trusted archive, verify its SHA-256 digest and load it on the offline computer. Read DOCKER_SETUP.md and labs/analyst-workstation/README.md for the exact image names and steps.
+
+Runtime isolation must be checked on the actual engine and host; passing static manifest tests does not prove runtime isolation. Do not expose the container-engine socket to the browser or add host mounts, privileged mode, external networks or arbitrary targets.
 
 ## 8. What is not supplied as a working provider
 

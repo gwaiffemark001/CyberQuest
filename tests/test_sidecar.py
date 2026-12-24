@@ -304,7 +304,7 @@ class SidecarUnitTests(unittest.TestCase):
             self.assertNotEqual((etc_workspace / "passwd").read_text(encoding="utf-8"), Path("/etc/passwd").read_text(encoding="utf-8"))
             initial = manager.poll(session_id, {"cursor": 0, "waitMs": 250})
             self.assertIn("cyberquest$ ", initial["output"])
-            manager.send_input(session_id, {"text": "whoami; id; getent passwd cq-sandbox; hostname; cat /etc/os-release; echo identity-check-done\n"})
+            manager.send_input(session_id, {"text": "whoami; id; getent passwd cq-sandbox; hostname; cat /etc/os-release; if test -w evidence/IR-2026-014/logs/auth.log; then echo evidence-writable; else echo evidence-readonly; fi; if test -w tools/correlate-incident.py; then echo tools-writable; else echo tools-readonly; fi; echo identity-check-done\n"})
             identity_output = ""
             identity_cursor = initial["cursor"]
             identity_deadline = time.monotonic() + 3
@@ -315,6 +315,8 @@ class SidecarUnitTests(unittest.TestCase):
             self.assertIn("cq-sandbox", identity_output)
             self.assertIn("CyberQuest Training Sandbox", identity_output)
             self.assertIn("cq-linux-lab", identity_output)
+            self.assertIn("evidence-readonly", identity_output)
+            self.assertIn("tools-readonly", identity_output)
             resized = manager.resize(session_id, {"columns": 100, "rows": 30})
             self.assertEqual((resized["columns"], resized["rows"]), (100, 30))
 

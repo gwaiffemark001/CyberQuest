@@ -1,5 +1,30 @@
 # CyberQuest v6 — laptop-dependent setup checklist
 
+## Current source-branch update (24 December 2026)
+
+The follow-up branch professional-real-world-labs is available in PR #2 (https://github.com/gwaiffemark001/CyberQuest/pull/2). It adds the genuine Debian analyst workstation, IR-2026-014 synthetic evidence and workflows, a server-session-protected IDOR example, a synthetic /etc for the Bash PTY, and updated offline/documentation assets. These source changes are not yet merged into main.
+
+**Use Ubuntu as the CyberQuest host; Kali is not required.** The analyst workstation is a Debian container with the professional Linux tools already installed. The integrated in-app terminal remains a separate Bubblewrap Bash PTY. See HOST_OS_GUIDE.md for rootless Podman/Docker and setup checks.
+
+To enter the full analyst workstation after the Office Network range has been built and started, open a separate host terminal at the project root:
+
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+For Docker:
+
+~~~bash
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+For Blue-team Incident, use labs/ranges/blue-team-incident/compose.yaml. Inside the container verify id, bash --version, nmap --version and tshark --version. Write reports under /tmp/reports; the IR-2026-014 evidence in /lab/evidence is read-only.
+
+### Verification boundary for this follow-up
+
+The older v6 checks below are historical results for the earlier images and source snapshot. They do not verify the shared Debian analyst Dockerfile or the latest sidecar changes in PR #2. Actions jobs for PR #2 ended before runner assignment (runner_id 0, no steps or logs), so neither the CI test suite nor live Compose image tests completed. Do not merge while these checks are unresolved. The new Debian base tag also needs a pinned digest and package snapshot before a reproducible release image is produced.
+
+
 This is the current setup checklist for the v6 package. For the complete developer implementation details, open `COPILOT_EXPERT_RANGE_HANDOFF.md` in VS Code and use Copilot Agent mode. Do not follow historical v5 checklists that ask you to recreate the Expert Track, Pyodide, local web workshop or the first Compose range; those are already in this package.
 
 ## What is already included
@@ -9,14 +34,14 @@ This is the current setup checklist for the v6 package. For the complete develop
 - Integrated Expert Track with 20 original modules across five levels, four explanation depths per module, assessments and local completion tracking.
 - Prerequisite-ordered Study sequence for 12 shared foundations and all eight prerequisite-complete career routes. Career selection and Expert Track access are gated by prior checkpoints, while completed modules remain reviewable.
 - Five-step Setup & readiness wizard that verifies local offline assets, guides optional authenticated sidecar/container checks, and identifies unavailable VM/desktop features. It does not install software or change system settings.
-- 122 distinct visible command-simulator challenges.
+- 122 distinct visible command-simulator challenges; the real Bash PTY is the primary command-practice mode and the browser simulator is optional.
 - Bundled Pyodide 0.29.3 browser Python runtime and xterm.js terminal UI assets.
 - Existing authenticated Linux sidecar with Bubblewrap-backed Bash PTY and native Python support when host prerequisites are satisfied.
 - Loopback-only vulnerable web workshop using synthetic data.
 - Two allow-listed three-container Compose scenarios: Office Network and Blue-team Incident.
 - Searchable offline project documentation, with the consolidated `LEARNER_HANDBOOK.md` opened by default, plus SQLite sidecar progress infrastructure and local progress backup/restore.
 
-## Verification on the current Linux computer
+## Historical v6 verification on the original development host (not PR #2)
 
 - `npm run check:js`, `npm run check:python`, Rust formatting/build checks and the full `npm test` pass.
 - All 47 Python tests pass on this host, including graceful sidecar SIGTERM cleanup, Bubblewrap Bash PTY lifecycle, native Python isolation and container-sidecar process-limit/readiness tests.
@@ -56,7 +81,7 @@ On Windows use `py app.py`. Open `http://127.0.0.1:8088/`. This app contains int
 
 ### 3. Optional Compose ranges
 
-Read `DOCKER_SETUP.md` and the selected range README before starting a range. Office Network practices web/service relationships; Blue-team Incident practices evidence-based synthetic identity-event triage. A local Docker Engine or Podman installation with compatible Compose support is required. The packaged Python Alpine base digest is pinned for x86_64; prepare and import the range's offline image archive before using a fully offline host. With Podman, use the in-app range controls so the sidecar applies and verifies cgroup process limits; the tested provider does not apply `pids_limit` on its own.
+Read `DOCKER_SETUP.md` and the selected range README before starting a range. Office Network practices web/service relationships; Blue-team Incident practices evidence-based synthetic identity-event triage. A local Docker Engine or Podman installation with compatible Compose support is required. The web/records base digests remain pinned, but PR #2's shared Debian analyst base is not yet digest-pinned; rebuild and export matching analyst images before using the new workstation fully offline. With Podman, use the in-app range controls so the sidecar applies and verifies cgroup process limits; the tested provider does not apply `pids_limit` on its own.
 
 Do not grant unnecessary administrator privileges, expose the training network externally, add host mounts, use privileged mode or mount the container-engine socket into a lab. Verify live startup, internal network isolation, stop and reset on every recipient computer.
 

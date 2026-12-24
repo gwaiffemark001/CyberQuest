@@ -14,11 +14,12 @@ This release integrates the Expert Track into the application and expands the of
 
 - **20 Expert modules across five levels**, with career mapping for all eight installed careers. Each module includes simple, technical, professional and advanced explanations, a workflow, lab topology/reset/boundary, evidence checklist, pass criteria and a reasoning-based knowledge check. Open **Expert Track** in the app navigation.
 - **Eight expanded offline career handbooks** in `career-resource-packs/`: SOC, penetration testing, DFIR, application security, cloud security, GRC, security engineering and vulnerability management. Each includes a progression sequence, practical assignments, portfolio evidence and competency guidance.
-- **Local web security workshop** in `labs/web-security-lab/`. It contains synthetic data and vulnerable/fixed comparisons for read-only SQL injection, object-level access checks, reflected HTML context and debug disclosure. Its reflection preview is sandboxed with scripts/network disabled. The standalone server binds only to `127.0.0.1`; the Compose target is published on loopback.
-- **Two fixed three-container Compose ranges**: Office Network (`127.0.0.1:8088`) and Blue-team Incident (`127.0.0.1:8090`). Each has an internal-only network, non-root services, fixed training data and an analyst workstation. The local sidecar accepts only the two reviewed lab IDs and start/stop/reset/status operations; it does not provide arbitrary Docker access.
+- **Local web security workshop** in `labs/web-security-lab/`. It contains synthetic data and vulnerable/fixed comparisons for read-only SQL injection, object-level access checks, reflected HTML context and debug disclosure. The protected profile route now uses a server-issued, expiring HttpOnly session and ignores any actor in the URL; the intentionally vulnerable route remains available for comparison. The local demo accounts are disclosed and must not be reused. Its reflection preview is sandboxed with scripts/network disabled. The standalone server binds only to `127.0.0.1`; the Compose target is published on loopback.
+- **Two fixed three-container Compose ranges**: Office Network (`127.0.0.1:8088`) and Blue-team Incident (`127.0.0.1:8090`). Each has an internal-only network, non-root services, fixed training data and a shared Debian analyst workstation with real Bash, GNU utilities, Nmap, TShark and Python. The local sidecar accepts only the two reviewed lab IDs and start/stop/reset/status operations; it does not provide arbitrary Docker access.
 - **Offline cache updated** for Expert Track content, all career packs, lab source and range manifests. A service-worker update reloads newly controlled pages; if an older v5 page remains open, the launcher prints a progress-preserving refresh-page link.
+- **Professional real-world practice update on this branch:** the genuine Bash PTY is now seeded with the IR-2026-014 case and helper scripts; the new analyst workstation image is used by both Compose ranges; shell/Awk/hash/correlation scripts and regression tests are included; the browser simulator is optional and collapsed; the new evidence, workstation files and guides are included in the v21-r27 service-worker cache.
 
-**Important runtime boundary:** both fixed Compose ranges were built and exercised with rootless Podman 4.9.3 and `podman-compose` 1.0.6 on the development x86_64 Linux host. Their internal services, loopback-only dashboard/web ports, non-root users, read-only roots, effective cgroup PID limits and analyst connectivity were verified. Podman Compose on this host does not apply `pids_limit` itself, so use CyberQuest's in-app range controls. Docker Engine 29.1.3 built and ran the Office Network containers with the expected internal connectivity and isolation, but this host did not install the requested loopback port mapping; the Docker range therefore did not pass full live acceptance. The Tauri Linux/amd64 package now bundles and starts its authenticated sidecar, but the rebuilt app must still pass desktop runtime tests. Windows/Active Directory VMs and recipient-machine installs remain unverified; a Windows MSI CI workflow is provided but has not been run.
+**Important runtime boundary:** the earlier v6 analyst images were exercised with rootless Podman on the original development host. The updated shared Debian analyst workstation Dockerfile and the Compose manifests in this feature branch have not yet been built and runtime-verified on a host. Treat them as implemented source, not as a passed runtime test, until you build both ranges and verify their service connectivity and isolation on your own engine. The original Docker host port-publishing issue remains a separate item to retest. The Linux Bash PTY code now seeds the professional evidence and synthetic /etc, but it also requires a successful Bubblewrap capability probe on your host. Windows/Active Directory VMs, integrated xterm.js-to-analyst-container access, and recipient-machine installs remain unverified.
 
 ## What is included
 
@@ -43,16 +44,30 @@ An unsigned Windows MSI build workflow is at `.github/workflows/build-windows-in
 
 This is a substantial beginner-first foundation, not a claim that every specialist topic in the full specification has already been authored to textbook depth. The implementation handoff explains how Copilot should continue filling those gaps.
 
-### Command laboratory
+### Command laboratory — genuine practice first
 
-The command laboratory presents 122 distinct progressively ordered challenges (from a larger authored challenge bank after duplicate entries are removed). It teaches navigation, identity, file operations, file inspection, searching, text processing, pipelines, redirection and safe system-context concepts. Challenges include an objective, background, steps, expected outcome, three graduated hints, solution reasoning and extra practice.
+The original 122-command challenge bank remains a **browser-only introductory simulator**. It uses a JavaScript in-memory filesystem and a limited subset of command behavior; it is not Bash, does not execute GNU tools, and must not be treated as proof of Linux command competence. The simulator is now collapsed and explicitly optional.
 
-There are two clearly different modes:
+The real command path is:
 
-- **Mode 1 — Virtual command simulator:** available immediately in the browser. It uses an in-memory fictional filesystem and a safe subset of commands. It is not Bash and cannot touch your computer. Start here.
-- **Mode 2 — Real isolated Linux Bash:** implemented through the local Python sidecar, a genuine Bash process and a PTY inside a Bubblewrap sandbox. It is optional and requires a supported Linux host with Python 3, Bash, Bubblewrap and working unprivileged namespaces. It is not a native Windows feature, and the namespace probe must pass before a session can start. The UI bundles xterm.js and its fit addon locally for offline terminal display, input and resize; full-screen terminal applications still need additional target-browser verification.
+1. **Real isolated Linux Bash PTY:** xterm.js connects to a genuine Bash process launched by the Python sidecar through Bubblewrap. It uses real Bash parsing and the commands available in the isolated runtime. The workspace is disposable and now contains the professional synthetic IR-2026-014 evidence and the shell/Python analysis scripts. The sidecar creates a small synthetic /etc identity database for whoami, id, getent and hostname; it does not mount the laptop's real /etc, home directory or network.
+2. **Real analyst workstation container:** for Nmap, TShark, jq and the complete investigation toolset, start Office Network from **Labs & practice → Local container lab manager**, then open a separate terminal from the repository root:
 
-Do not guess how to enable Mode 2. Follow the Bash section in [`LEARNER_HANDBOOK.md`](./LEARNER_HANDBOOK.md). It defines the terminology, explains setup and token handling, demonstrates first commands, and shows how to stop/reset the environment. The included launcher starts the local website and sidecar together on loopback. It recommends the [Ubuntu command-line beginner tutorial](https://ubuntu.com/desktop/docs/en/latest/tutorial/the-linux-command-line-for-beginners/) for learning from zero.
+~~~bash
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+With rootless Podman:
+
+~~~bash
+podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+~~~
+
+The analyst container is a Debian-based real Linux environment with Bash, GNU core utilities, grep, GNU Awk, sed, findutils, jq, procps, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace and binutils. It runs non-root, with dropped capabilities, a read-only root filesystem, bounded temporary storage, no host mounts, no container socket, and access only to the internal training network. The Compose workstation is currently entered from a separate host terminal; a dedicated in-app xterm.js-to-analyst-container session is not yet implemented.
+
+The supplied **IR-2026-014** case contains synthetic OpenSSH authentication, Nginx access, application JSONL, DNS and asset-inventory evidence plus a nine-frame Ethernet PCAP. The actual Bash/Awk/hash/correlation scripts preserve originals and create derived reports. TShark reads the saved PCAP with -r; it does not capture live traffic. Nmap uses fixed internal service aliases and TCP connect scans only. All addresses are RFC 5737 documentation ranges and are not real targets.
+
+Read labs/PROFESSIONAL_REAL_WORLD_LABS.md for command-by-command explanation, algorithms, evidence handling and reporting. Read HOST_OS_GUIDE.md for the Ubuntu/Kali decision and local runtime setup. The browser-only simulator remains available for a gentle introduction, but it is not the professional practice path.
 
 ### Python practice
 
