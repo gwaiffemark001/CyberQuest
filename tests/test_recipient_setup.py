@@ -54,7 +54,7 @@ class RecipientVerificationPolicyTests(unittest.TestCase):
     def test_sidecar_and_user_guides_no_longer_claim_analyst_terminal_is_unimplemented(self):
         architecture = (ROOT / "TERMINAL_ARCHITECTURE.md").read_text(encoding="utf-8")
         handbook = (ROOT / "LEARNER_HANDBOOK.md").read_text(encoding="utf-8")
-        self.assertIn("in-app analyst-container Bash PTY", architecture.lower())
+        self.assertIn("in-app analyst-container Bash PTY".lower(), architecture.lower())
         self.assertIn("Terminal environment", handbook)
         self.assertNotIn("a dedicated in-app xterm.js-to-analyst-container session is not yet implemented", handbook.lower())
 
