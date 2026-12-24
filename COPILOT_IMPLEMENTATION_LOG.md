@@ -13,6 +13,10 @@
 - Updated the terminal and learner guides, both range READMEs, Docker/Podman setup, architecture/security docs, Ubuntu/Kali host guide, package manifest, documentation index, service-worker cache and Copilot continuation notes.
 - Added tests for evidence/PCAP/correlation, shell summaries/hash, evidence-write rejection, Compose security policy, web sessions and Bash PTY identity/evidence mounts. Added GitHub Actions quality and container-range workflow.
 
+- Updated the older web-lab regression test so the protected endpoint is tested with actual student/admin cookie sessions; synchronized the Office Network duplicate web-app file and added a regression assertion that the two copies remain identical.
+- Removed the obsolete per-range analyst Dockerfiles so they cannot recreate the previous minimal Python-only shell. The shared workstation Dockerfile is now the single analyst image build definition.
+- Updated the Office offline-preparation script to export analyst image v2 and produce a SHA-256 archive manifest.
+
 ### Local smoke checks performed
 
 - Confirmed the saved PCAP header is valid Ethernet PCAP and contains nine complete frames.
