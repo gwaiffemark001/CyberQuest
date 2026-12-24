@@ -38,7 +38,8 @@
       "../labs/professional-evidence/": "labs/professional-evidence/",
       "../labs/professional-scripts/": "labs/professional-scripts/",
       "../labs/real-world/evidence/auth-incident/": "labs/real-world/evidence/auth-incident/",
-      "../labs/real-world/scripts/": "labs/real-world/scripts/"
+      "../labs/real-world/scripts/": "labs/real-world/scripts/",
+      "../labs/windows-ad/": "labs/windows-ad/"
     },
     "icon": [
       "icons/32x32.png",

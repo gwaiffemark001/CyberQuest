@@ -49,6 +49,20 @@ class ComposeIsolationPolicyTests(unittest.TestCase):
         ):
             self.assertIn(source, dockerfile)
 
+
+    def test_windows_ad_network_is_private_and_has_no_forwarding(self):
+        import xml.etree.ElementTree as ET
+        network = ET.parse(ROOT / "labs/windows-ad/network.xml").getroot()
+        self.assertEqual(network.findtext("name"), "cyberquest-ad-isolated")
+        self.assertIsNotNone(network.find("bridge[@name='virbr-cqad']"))
+        self.assertIsNone(network.find("forward"))
+        self.assertEqual(network.findtext("ip"), "10.77.0.1")
+        script = (ROOT / "labs/windows-ad/scripts/cyberquest-ad-lab.sh").read_text(encoding="utf-8")
+        self.assertIn("grep -Eiq '<forward", script)
+        self.assertIn('network=$NETWORK_NAME,model=e1000', script)
+        self.assertNotIn("network=default", script)
+        self.assertNotIn("network=host", script)
+
     def test_superseded_per_range_analyst_dockerfiles_are_removed(self):
         self.assertFalse((ROOT / "labs/ranges/office-network/analyst/Dockerfile").exists())
         self.assertFalse((ROOT / "labs/ranges/blue-team-incident/analyst/Dockerfile").exists())

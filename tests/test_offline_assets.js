@@ -20,7 +20,7 @@ const assets = [...list[1].matchAll(/"(\.\/[^"]+)"/g)].map((match) => match[1]);
 assert.equal(new Set(assets).size, assets.length, "Cache.addAll paths must be unique");
 const missing = assets.filter((asset) => !fs.existsSync(path.join(root, asset.replace(/^\.\//, ""))));
 assert.deepEqual(missing, [], `Cached assets missing from package: ${missing.join(", ")}`);
-assert.match(worker, /cyberquest-offline-academy-v21-r29/);
+assert.match(worker, /cyberquest-offline-academy-v21-r30/);
 assert.match(worker, /new Request\(new URL\(file, self\.registration\.scope\), \{ cache: "reload" \}\)/, "Service-worker updates should bypass stale browser HTTP cache entries.");
 assert.ok(assets.includes("./documentation.js"));
 assert.ok(assets.includes("./expert-track.js"));
@@ -79,4 +79,14 @@ assert.ok(assets.includes("./labs/professional-evidence/vulnerability-management
 assert.ok(assets.includes("./labs/professional-evidence/IR-2026-014/rules/README.md"));
 assert.ok(assets.includes("./labs/professional-evidence/IR-2026-014/rules/training-marker.yar"));
 assert.ok(assets.includes("./labs/professional-evidence/IR-2026-014/host/training-artifact.txt"));
+for (const file of [
+  "./labs/windows-ad/README.md",
+  "./labs/windows-ad/EXERCISES.md",
+  "./labs/windows-ad/network.xml",
+  "./labs/windows-ad/scripts/cyberquest-ad-lab.sh",
+  "./labs/windows-ad/scripts/Configure-DomainController.ps1",
+  "./labs/windows-ad/scripts/Seed-DemoDirectory.ps1",
+  "./labs/windows-ad/scripts/Join-WindowsClient.ps1",
+  "./labs/windows-ad/scripts/Audit-Directory.ps1"
+]) assert.ok(assets.includes(file), `Offline Windows/AD asset missing: ${file}`);
 console.log(`Offline asset checks passed: dependency order and ${assets.length} cached paths verified.`);
