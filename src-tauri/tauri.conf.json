@@ -1,0 +1,51 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "CyberQuest",
+  "version": "6.0.0",
+  "identifier": "org.cyberquest.academy",
+  "build": {
+    "frontendDist": "../dist-desktop",
+    "beforeDevCommand": "npm run build:desktop-assets",
+    "beforeBuildCommand": "npm run build:desktop-assets"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CyberQuest - Offline Cybersecurity Academy",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 620,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:8765 http://localhost:8765"
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb"],
+    "resources": {
+      "../sidecar/": "sidecar/",
+      "../labs/ranges/": "labs/ranges/"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": ["python3", "bubblewrap"]
+      }
+    },
+    "category": "Education",
+    "shortDescription": "Offline-first cybersecurity academy",
+    "longDescription": "A guided, offline-first cybersecurity academy with lessons, simulated practice, local Python exercises, and optional isolated local labs."
+  }
+}

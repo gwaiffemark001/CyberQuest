@@ -1,0 +1,136 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="server-sent-events">Server-Sent Events</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-20</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p><a href="https://html.spec.whatwg.org/multipage/server-sent-events.html">Server-Sent Events</a> (SSE) let a server push a stream of events to the browser over a long-lived HTTP response with the <code>text/event-stream</code> content type. Browsers read the stream with the <code>EventSource</code> API, and many applications also read it with <code>fetch()</code>, for example to stream responses from a large language model. SSE is commonly used for notifications, live dashboards, chat, progress updates and log tailing.</p>
+<p>Unlike <a href="09-WebSockets.html">WebSockets</a>, SSE is ordinary HTTP. The stream is a <code>GET</code> request when it is opened with <code>EventSource</code>, it is subject to the same-origin policy and CORS, and the browser reconnects automatically when the connection drops. Each event is a group of <code>field: value</code> lines ended by a blank line, where the fields are <code>data</code>, <code>event</code>, <code>id</code> and <code>retry</code>, and lines that start with <code>:</code> are comments:</p>
+<pre><code class="language-text">event: notification
+id: 1042
+data: {&quot;from&quot;:&quot;alice&quot;,&quot;text&quot;:&quot;Build finished&quot;}
+
+</code></pre>
+<p>Weaknesses in this area include:</p>
+<ul>
+<li>Streams that authenticate with cookies or with a token in the URL, and that can be read cross-origin or leak the token.</li>
+<li>Missing authorization on channels, topics or object IDs in the stream URL, and streams that keep sending private events after logout or a permission change.</li>
+<li>Event stream injection, where user-controlled data containing line breaks is written into the stream and adds fields or whole events.</li>
+<li>Replay of past events through the <code>Last-Event-ID</code> header without checking whether the user may see them.</li>
+<li>Event data inserted into the page unsafely, caching of private streams, and missing limits on long-lived connections.</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify the use of Server-Sent Events and how each stream is authenticated.</li>
+<li>Determine whether a stream can be read from another origin or by another user.</li>
+<li>Verify that authorization is enforced when the stream is opened, for every event it sends, and after the user's access changes.</li>
+<li>Assess whether user-controlled data can inject fields or events into the stream, or script into the page that consumes it.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Use two tester-owned accounts with different roles or object membership, and a site on a different origin that the tester controls.</p>
+<h3 id="identify-server-sent-events">Identify Server-Sent Events</h3>
+<ul>
+<li>Search the client-side code for <code>EventSource</code>, <code>text/event-stream</code>, and helper libraries that wrap <code>fetch()</code> for SSE.</li>
+<li>In the browser developer tools, look for long-running requests with a <code>text/event-stream</code> response. Chromium-based browsers show the parsed events of an <code>EventSource</code> request in an EventStream tab.</li>
+<li>Look for endpoints with names such as <code>/stream</code>, <code>/events</code>, <code>/sse</code>, <code>/subscribe</code> or <code>/notifications</code>, and for API documentation that describes streaming responses.</li>
+</ul>
+<p>A stream can be read outside the browser with curl. The <code>-N</code> option turns off output buffering so events are shown as they arrive:</p>
+<pre><code class="language-bash">curl -N -H &quot;Accept: text/event-stream&quot; -H &quot;Cookie: session=...&quot; &quot;https://target.example/api/stream&quot;
+</code></pre>
+<h3 id="test-authentication-of-the-stream">Test Authentication of the Stream</h3>
+<p><code>EventSource</code> cannot send custom request headers, so applications that use it usually authenticate the stream with cookies or with a token in the query string. Applications that use <code>fetch()</code> can send an <code>Authorization</code> header instead.</p>
+<ul>
+<li>Open the stream without credentials, with an expired session, and with a token from another account, and check that each request is rejected.</li>
+<li>If the token is in the URL, check whether it is a long-lived session or API token, whether it appears in server, proxy or analytics logs, and whether it expires with the session. A short-lived token issued only for the stream reduces the impact of it being logged.</li>
+<li>Log out, change the password, or remove the user's role in another tab, and check whether the open stream is closed. The browser reconnects automatically, so also check that the reconnection is rejected. A server can stop an <code>EventSource</code> from reconnecting by answering with <code>204 No Content</code>.</li>
+</ul>
+<h3 id="test-cross-origin-access">Test Cross-Origin Access</h3>
+<p>A cross-origin <code>EventSource</code> uses CORS. Without <code>withCredentials</code>, the browser does not send cookies to another origin. With <code>withCredentials: true</code>, it sends them, but only lets the page read the stream if the response has an <code>Access-Control-Allow-Origin</code> header with the page's exact origin and <code>Access-Control-Allow-Credentials: true</code>.</p>
+<p>While signed in to the target in a browser, open a page on a tester-controlled origin that runs:</p>
+<pre><code class="language-javascript">const es = new EventSource(&quot;https://target.example/api/stream&quot;, { withCredentials: true });
+es.onmessage = (e) =&gt; console.log(&quot;message&quot;, e.data);
+es.addEventListener(&quot;notification&quot;, (e) =&gt; console.log(&quot;notification&quot;, e.data));
+es.onerror = () =&gt; console.log(&quot;error&quot;, es.readyState);
+</code></pre>
+<p><code>onmessage</code> only receives events without an <code>event</code> field, so add a listener for each event type seen in the stream. If the page receives the victim's events, the stream's CORS policy trusts the tester's origin. Test the origins described in <a href="07-Cross_Origin_Resource_Sharing.html">Cross Origin Resource Sharing</a>, such as reflected origins, loose prefix or suffix matching, and <code>null</code>.</p>
+<p>With <code>withCredentials: true</code>, the browser sends the request with the user's cookies even when the page is not allowed to read the response, unless the <code>SameSite</code> attribute of the cookies prevents it. Note that <code>SameSite</code> works on the site, not the origin, so two different origins of the same site, such as <code>app.example.com</code> and <code>api.example.com</code>, can still send each other cookies. It is not a replacement for CORS. If opening a stream has side effects, such as subscribing the user to a channel or starting a job, test it as described in <a href="../10-Session_Management/05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery</a>.</p>
+<h3 id="test-authorization-of-channels-and-events">Test Authorization of Channels and Events</h3>
+<ol>
+<li>Open a stream as account A and note every identifier in the URL or query string, such as user, tenant, channel, room, conversation, job or document IDs.</li>
+<li>Open the same stream as account B with A's identifiers, and check whether B receives A's events. Check events sent later, not only the first ones. A server that checks the first snapshot but then broadcasts every event on a shared channel still leaks data.</li>
+<li>Remove A's access to a channel while A's stream is open, and check whether A keeps receiving its events.</li>
+<li>If the same events are also available through a polling API or a WebSocket, compare the authorization decisions across them.</li>
+</ol>
+<h3 id="test-event-replay">Test Event Replay</h3>
+<p>When the browser reconnects, it sends the <code>id</code> of the last event it received in the <code>Last-Event-ID</code> request header, and many servers use it to send the events the client missed. A non-browser client can send any value:</p>
+<pre><code class="language-bash">curl -N -H &quot;Accept: text/event-stream&quot; -H &quot;Cookie: session=...&quot; -H &quot;Last-Event-ID: 0&quot; &quot;https://target.example/api/stream&quot;
+</code></pre>
+<ul>
+<li>Check whether a low or old value returns events from before the user had access, events of other users, or events of other tenants when IDs are global.</li>
+<li><code>Last-Event-ID</code> is user-controlled input. Test it like any other header, for example for SQL injection if it is used in a query to load the missed events.</li>
+</ul>
+<h3 id="test-event-stream-injection">Test Event Stream Injection</h3>
+<p>In the event stream format a line can end with a line feed (LF), a carriage return (CR) or both. If the server writes user-controlled data into a <code>data:</code> line without removing or encoding line breaks, the data can add fields or whole events. Sanitizers that only remove LF often miss a lone CR.</p>
+<p>For example, if a chat message is written as <code>data: &lt;message&gt;</code> and the tester sends a message with the value below, where <code>\r</code> is a carriage return:</p>
+<pre><code class="language-text">hi\r\revent: admin\rdata: {&quot;action&quot;:&quot;logout&quot;}
+</code></pre>
+<p>Every other user on the channel receives two events, the original message and an <code>admin</code> event chosen by the tester:</p>
+<pre><code class="language-text">data: hi
+
+event: admin
+data: {&quot;action&quot;:&quot;logout&quot;}
+
+</code></pre>
+<p>To test, send values that contain <code>%0d</code>, <code>%0a</code> and <code>%0d%0a</code> through every input that is reflected in a stream, such as messages, usernames, filenames and job names, and read the raw stream with curl. Look for new events, and for injected fields:</p>
+<ul>
+<li><code>event:</code> can trigger client handlers for other event types, which may have more privileged behavior.</li>
+<li><code>id:</code> changes the value the browser sends in <code>Last-Event-ID</code> on its next reconnection.</li>
+<li><code>retry:</code> changes how long the browser waits before reconnecting.</li>
+</ul>
+<p>Data serialized as JSON on a single <code>data:</code> line is safe from this, because JSON encodes line breaks inside strings.</p>
+<h3 id="test-client-side-handling-of-events">Test Client-Side Handling of Events</h3>
+<p>Review the handlers that process events. If event data is written to the page with <code>innerHTML</code>, <code>insertAdjacentHTML</code>, a template engine without escaping, or a Markdown renderer that allows HTML, test it as described in <a href="01.3-DOM-based_Cross_Site_Scripting.html">DOM-Based Cross Site Scripting</a>. This is common in applications that render streamed language model output as Markdown. Also check whether handlers act on event data without checking it, for example by following a URL from an event as in <a href="04-Client-side_URL_Redirect.html">Client-side URL Redirect</a>.</p>
+<h3 id="test-caching-and-resource-limits">Test Caching and Resource Limits</h3>
+<ul>
+<li>Check that private streams are sent with <code>Cache-Control: no-store</code>, and that a shared cache or CDN does not serve one user's stream to another. See <a href="../08-Authentication/05-Browser_Cache_Weaknesses.html">Browser Cache Weaknesses</a>.</li>
+<li>Check that streams are only served over HTTPS. A page served over HTTPS cannot open an <code>http://</code> stream, but the stream URL may still be reachable over HTTP.</li>
+<li>Open many streams with one account and check whether the server limits them per user and closes idle connections. Long-lived connections use server resources even when no events are sent. See <a href="../16-API_Testing/06-Rate_Limiting_and_Resource_Consumption.html">API Rate Limiting and Resource Consumption</a>.</li>
+</ul>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="09-WebSockets.html">WebSockets</a></li>
+<li><a href="07-Cross_Origin_Resource_Sharing.html">Cross Origin Resource Sharing</a></li>
+<li><a href="01.3-DOM-based_Cross_Site_Scripting.html">DOM-Based Cross Site Scripting</a></li>
+<li><a href="../10-Session_Management/06-Logout_Functionality.html">Logout Functionality</a></li>
+<li><a href="../11-Injection/19-HTTP_Response_Splitting.html">HTTP Response Splitting</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Authenticate streams with cookies that have <code>SameSite=Lax</code> or <code>SameSite=Strict</code> (not <code>None</code>), or with short-lived tokens issued only for the stream, and do not put long-lived tokens in the URL. Cookie attributes do not replace authorization checks or a strict CORS policy on the stream.</li>
+<li>Authorize every channel and object when the stream is opened and every event before it is sent, and close streams when the session ends or the user's access changes.</li>
+<li>Only replay events through <code>Last-Event-ID</code> that the current user may see, and treat the header as untrusted input.</li>
+<li>Do not write raw user input into the stream. Serialize event data as JSON on a single <code>data:</code> line, or remove CR and LF characters from every field.</li>
+<li>Treat event data as untrusted in the client, and insert it with <code>textContent</code> or a sanitizer.</li>
+<li>Use an exact CORS allowlist for credentialed streams, send private streams with <code>Cache-Control: no-store</code>, and limit the number and lifetime of streams per user.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Browser developer tools, which show the events of <code>EventSource</code> requests</li>
+<li><a href="https://curl.se/">curl</a>, with the <code>-N</code> option to read a stream as it arrives</li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a> or <a href="https://www.zaproxy.org/">ZAP</a>, to intercept and replay the request that opens the stream</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://html.spec.whatwg.org/multipage/server-sent-events.html">WHATWG HTML Standard: Server-sent events</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events">MDN: Using server-sent events</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html">OWASP HTML5 Security Cheat Sheet</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/93.html">CWE-93: Improper Neutralization of CRLF Sequences</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

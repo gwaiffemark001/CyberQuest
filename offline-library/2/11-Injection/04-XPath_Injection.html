@@ -1,0 +1,60 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="xpath-injection">XPath Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-04</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>XPath is a language that has been designed and developed primarily to address parts of an XML document. XPath injection testing checks if it is possible to inject XPath syntax into a request interpreted by the application, allowing an attacker to execute user-controlled XPath queries. When successfully exploited, this vulnerability may allow an attacker to bypass authentication mechanisms or access information without proper authorization.</p>
+<p>Web applications heavily use databases to store and access the data they need for their operations. Historically, relational databases have been by far the most common technology for data storage, but, in recent years there has been an increasing popularity for databases that organize data using the XML language. Just like relational databases are accessed via SQL language, XML databases use XPath as their standard query language.</p>
+<p>Since, from a conceptual point of view, XPath is very similar to SQL in its purpose and applications, an interesting result is that XPath injection attacks follow the same logic as <a href="https://owasp.org/www-community/attacks/SQL_Injection">SQL Injection</a> attacks. In some aspects, XPath is even more powerful than standard SQL, as its whole power is already present in its specifications, whereas a large number of the techniques that can be used in a SQL Injection attack depend on the characteristics of the SQL dialect used by the target database. This means that XPath injection attacks can be much more adaptable and ubiquitous. Another advantage of an XPath injection attack is that, unlike SQL, no ACLs are enforced, as the query can access every part of the XML document.</p>
+<p>The examples in this chapter use XPath 1.0, which is still what many built-in XML libraries implement. Some applications use processors that implement XPath 2.0 or later (for example Saxon), which add functions such as <code>matches()</code> (regular expressions) and <code>doc()</code> (document access). Where the processor version can be identified, test for these additional functions, as they can widen what an injection can extract or reach. See the <a href="https://www.w3.org/TR/xpath-31/">XPath 3.1 specification</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify XPATH injection points.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>The <a href="https://dl.packetstormsecurity.net/papers/bypass/Blind_XPath_Injection_20040518.pdf">XPath attack pattern was first published by Amit Klein</a> and is very similar to the usual SQL Injection. In order to get a first grasp of the problem, imagine a login page that manages the authentication to an application in which the user must enter their username and password. Assume that the database is represented by the following XML file:</p>
+<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;ISO-8859-1&quot;?&gt;
+&lt;users&gt;
+    &lt;user&gt;
+        &lt;username&gt;gandalf&lt;/username&gt;
+        &lt;password&gt;!c3&lt;/password&gt;
+        &lt;account&gt;admin&lt;/account&gt;
+    &lt;/user&gt;
+    &lt;user&gt;
+        &lt;username&gt;Stefan0&lt;/username&gt;
+        &lt;password&gt;w1s3c&lt;/password&gt;
+        &lt;account&gt;guest&lt;/account&gt;
+    &lt;/user&gt;
+    &lt;user&gt;
+        &lt;username&gt;tony&lt;/username&gt;
+        &lt;password&gt;Un6R34kb!e&lt;/password&gt;
+        &lt;account&gt;guest&lt;/account&gt;
+    &lt;/user&gt;
+&lt;/users&gt;
+</code></pre>
+<p>An XPath query that returns the account whose username is <code>gandalf</code> and the password is <code>!c3</code> would be the following:</p>
+<p><code>string(//user[username/text()='gandalf' and password/text()='!c3']/account/text())</code></p>
+<p>If the application does not properly filter user input, the tester will be able to inject XPath code and interfere with the query result. For instance, the tester could input the following values:</p>
+<pre><code class="language-text">Username: ' or '1' = '1
+Password: ' or '1' = '1
+</code></pre>
+<p>Using these parameters, the query becomes:</p>
+<p><code>string(//user[username/text()='' or '1' = '1' and password/text()='' or '1' = '1']/account/text())</code></p>
+<p>As in a common SQL Injection attack, this creates a query that always evaluates to true, which means that the application will authenticate the user even if a username or a password have not been provided. And as in a common SQL Injection attack, with XPath injection, the first step is to insert a single quote (<code>'</code>) in the field to be tested, introducing a syntax error in the query, and to check whether the application returns an error message.</p>
+<p>If there is no knowledge about the XML data internal details and if the application does not provide useful error messages that help reconstruct its internal logic, it is possible to perform a <a href="https://owasp.org/www-community/attacks/Blind_XPath_Injection">Blind XPath Injection</a> attack, whose goal is to reconstruct the whole data structure. The technique is similar to inference based SQL Injection, as the approach is to inject code that creates a query that returns one bit of information. <a href="https://owasp.org/www-community/attacks/Blind_XPath_Injection">Blind XPath Injection</a> is explained in more detail by Amit Klein in the referenced paper.</p>
+<h2 id="references">References</h2>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://dl.packetstormsecurity.net/papers/bypass/Blind_XPath_Injection_20040518.pdf">Amit Klein: "Blind XPath Injection"</a></li>
+<li><a href="https://www.w3.org/TR/1999/REC-xpath-19991116/">XPath 1.0 specifications</a></li>
+<li><a href="https://www.w3.org/TR/xpath-31/">XPath 3.1 specifications</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

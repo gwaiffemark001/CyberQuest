@@ -1,0 +1,201 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="contents">Contents</h1>
+<h2 id="0-foreword">0. <a href="00-Foreword/README.html">Foreword</a></h2>
+<h2 id="1-about">1. <a href="01-About/">About</a></h2>
+<h2 id="2-introduction">2. <a href="02-Introduction/">Introduction</a></h2>
+<h3 id="21-purpose-and-scope">2.1 <a href="02-Introduction/README.html#purpose-and-scope">Purpose and Scope</a></h3>
+<h3 id="22-why-web-application-security-testing-matters">2.2 <a href="02-Introduction/README.html#why-web-application-security-testing-matters">Why Web Application Security Testing Matters</a></h3>
+<h3 id="23-who-should-use-this-guide">2.3 <a href="02-Introduction/README.html#who-should-use-this-guide">Who Should Use This Guide</a></h3>
+<h3 id="24-core-principles-of-effective-security-testing">2.4 <a href="02-Introduction/README.html#core-principles-of-effective-security-testing">Core Principles of Effective Security Testing</a></h3>
+<h3 id="25-how-the-guide-is-organized">2.5 <a href="02-Introduction/README.html#how-the-guide-is-organized">How the Guide Is Organized</a></h3>
+<h3 id="26-how-to-reference-wstg-scenarios">2.6 <a href="02-Introduction/README.html#how-to-reference-wstg-scenarios">How to Reference WSTG Scenarios</a></h3>
+<h3 id="27-feedback-and-comments">2.7 <a href="02-Introduction/README.html#feedback-and-comments">Feedback and Comments</a></h3>
+<h3 id="28-related-owasp-projects">2.8 <a href="02-Introduction/README.html#related-owasp-projects">Related OWASP Projects</a></h3>
+<h2 id="3-the-owasp-testing-framework">3. <a href="03-The_OWASP_Testing_Framework/">The OWASP Testing Framework</a></h2>
+<h3 id="31-the-web-security-testing-framework">3.1 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html">The Web Security Testing Framework</a></h3>
+<h3 id="32-testing-activities">3.2 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#testing-activities">Testing Activities</a></h3>
+<h3 id="33-requirements-and-policy-review">3.3 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#requirements-and-policy-review">Requirements and Policy Review</a></h3>
+<h3 id="34-design-architecture-and-threat-modeling">3.4 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#design-architecture-and-threat-modeling">Design, Architecture, and Threat Modeling</a></h3>
+<h3 id="35-code-level-review-and-analysis">3.5 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#code-level-review-and-analysis">Code-Level Review and Analysis</a></h3>
+<h3 id="36-dynamic-and-penetration-testing">3.6 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#dynamic-and-penetration-testing">Dynamic and Penetration Testing</a></h3>
+<h3 id="37-continuous-integration-pipeline-testing">3.7 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#continuous-integration-pipeline-testing">Continuous Integration Pipeline Testing</a></h3>
+<h3 id="38-continuous-and-crowd-sourced-testing">3.8 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#continuous-and-crowd-sourced-testing">Continuous and Crowd-Sourced Testing</a></h3>
+<h3 id="39-matching-activity-to-cadence">3.9 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#matching-activity-to-cadence">Matching Activity to Cadence</a></h3>
+<h3 id="310-where-to-start">3.10 <a href="03-The_OWASP_Testing_Framework/0-The_Web_Security_Testing_Framework.html#where-to-start">Where to Start</a></h3>
+<h3 id="311-bug-bounty-programs-as-a-testing-technique">3.11 <a href="03-The_OWASP_Testing_Framework/1-Bug_Bounty_Programs.html">Bug Bounty Programs as a Testing Technique</a></h3>
+<h3 id="312-human-ai-collaborative-testing">3.12 <a href="03-The_OWASP_Testing_Framework/2-Human-AI_Collaborative_Testing.html">Human-AI Collaborative Testing</a></h3>
+<h2 id="4-introduction-and-objectives">4. <a href="04-Introduction_and_Objectives/README.html">Introduction and Objectives</a></h2>
+<h2 id="5-information-gathering">5. <a href="05-Information_Gathering/README.html">Information Gathering</a></h2>
+<h3 id="50-information-gathering-overview">5.0 <a href="05-Information_Gathering/00-Information_Gathering_Overview.html">Information Gathering Overview</a></h3>
+<h3 id="51-conduct-search-engine-reconnaissance-for-information-leakage">5.1 <a href="05-Information_Gathering/01-Conduct_Search_Engine_Reconnaissance_for_Information_Leakage.html">Conduct Search Engine Reconnaissance for Information Leakage</a></h3>
+<h3 id="52-fingerprint-web-server">5.2 <a href="05-Information_Gathering/02-Fingerprint_Web_Server.html">Fingerprint Web Server</a></h3>
+<h3 id="53-review-webserver-metafiles-for-information-leakage">5.3 <a href="05-Information_Gathering/03-Review_Webserver_Metafiles_for_Information_Leakage.html">Review Webserver Metafiles for Information Leakage</a></h3>
+<h3 id="54-attack-surface-identification">5.4 <a href="05-Information_Gathering/04-Attack_Surface_Identification.html">Attack Surface Identification</a></h3>
+<h3 id="55-review-web-page-content-for-information-leakage">5.5 <a href="05-Information_Gathering/05-Review_Web_Page_Content_for_Information_Leakage.html">Review Web Page Content for Information Leakage</a></h3>
+<h3 id="56-identify-application-entry-points">5.6 <a href="05-Information_Gathering/06-Identify_Application_Entry_Points.html">Identify Application Entry Points</a></h3>
+<h3 id="57-map-execution-paths-through-application">5.7 <a href="05-Information_Gathering/07-Map_Execution_Paths_Through_Application.html">Map Execution Paths Through Application</a></h3>
+<h3 id="58-fingerprint-web-application-framework">5.8 <a href="05-Information_Gathering/08-Fingerprint_Web_Application_Framework.html">Fingerprint Web Application Framework</a></h3>
+<h3 id="59-map-application-architecture">5.9 <a href="05-Information_Gathering/09-Map_Application_Architecture.html">Map Application Architecture</a></h3>
+<h2 id="6-configuration-and-deployment-management">6. <a href="06-Configuration_and_Deployment_Management/README.html">Configuration and Deployment Management</a></h2>
+<h3 id="61-network-infrastructure-configuration">6.1 <a href="06-Configuration_and_Deployment_Management/01-Network_Infrastructure_Configuration.html">Network Infrastructure Configuration</a></h3>
+<h3 id="62-application-platform-configuration">6.2 <a href="06-Configuration_and_Deployment_Management/02-Application_Platform_Configuration.html">Application Platform Configuration</a></h3>
+<h3 id="63-review-old-backup-and-unreferenced-files-for-sensitive-information">6.3 <a href="06-Configuration_and_Deployment_Management/03-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information.html">Review Old Backup and Unreferenced Files for Sensitive Information</a></h3>
+<h3 id="64-enumerate-infrastructure-and-application-admin-interfaces">6.4 <a href="06-Configuration_and_Deployment_Management/04-Enumerate_Infrastructure_and_Application_Admin_Interfaces.html">Enumerate Infrastructure and Application Admin Interfaces</a></h3>
+<h3 id="65-http-methods">6.5 <a href="06-Configuration_and_Deployment_Management/05-HTTP_Methods.html">HTTP Methods</a></h3>
+<h3 id="66-http-strict-transport-security">6.6 <a href="06-Configuration_and_Deployment_Management/06-HTTP_Strict_Transport_Security.html">HTTP Strict Transport Security</a></h3>
+<h3 id="67-file-permissions">6.7 <a href="06-Configuration_and_Deployment_Management/07-File_Permissions.html">File Permissions</a></h3>
+<h3 id="68-subdomain-takeover">6.8 <a href="06-Configuration_and_Deployment_Management/08-Subdomain_Takeover.html">Subdomain Takeover</a></h3>
+<h3 id="69-cloud-storage">6.9 <a href="06-Configuration_and_Deployment_Management/09-Cloud_Storage.html">Cloud Storage</a></h3>
+<h3 id="610-content-security-policy">6.10 <a href="06-Configuration_and_Deployment_Management/10-Content_Security_Policy.html">Content Security Policy</a></h3>
+<h3 id="611-path-confusion">6.11 <a href="06-Configuration_and_Deployment_Management/11-Path_Confusion.html">Path Confusion</a></h3>
+<h3 id="612-additional-browser-security-controls">6.12 <a href="06-Configuration_and_Deployment_Management/12-Additional_Browser_Security_Controls.html">Additional Browser Security Controls</a></h3>
+<h3 id="613-feature-flag-security-bypass">6.13 <a href="06-Configuration_and_Deployment_Management/13-Feature_Flag_Security_Bypass.html">Feature Flag Security Bypass</a></h3>
+<h3 id="614-web-cache-poisoning">6.14 <a href="06-Configuration_and_Deployment_Management/14-Web_Cache_Poisoning.html">Web Cache Poisoning</a></h3>
+<h2 id="7-identity-management">7. <a href="07-Identity_Management/README.html">Identity Management</a></h2>
+<h3 id="71-role-definitions">7.1 <a href="07-Identity_Management/01-Role_Definitions.html">Role Definitions</a></h3>
+<h3 id="72-user-registration-process">7.2 <a href="07-Identity_Management/02-User_Registration_Process.html">User Registration Process</a></h3>
+<h3 id="73-account-provisioning-process">7.3 <a href="07-Identity_Management/03-Account_Provisioning_Process.html">Account Provisioning Process</a></h3>
+<h3 id="74-account-enumeration-and-guessable-user-account">7.4 <a href="07-Identity_Management/04-Account_Enumeration_and_Guessable_User_Account.html">Account Enumeration and Guessable User Account</a></h3>
+<h3 id="75-email-address-verification">7.5 <a href="07-Identity_Management/05-Email_Address_Verification.html">Email Address Verification</a></h3>
+<h2 id="8-authentication">8. <a href="08-Authentication/README.html">Authentication</a></h2>
+<h3 id="81-default-credentials">8.1 <a href="08-Authentication/01-Default_Credentials.html">Default Credentials</a></h3>
+<h3 id="82-weak-lock-out-mechanism">8.2 <a href="08-Authentication/02-Weak_Lock_Out_Mechanism.html">Weak Lock Out Mechanism</a></h3>
+<h3 id="83-bypassing-authentication-schema">8.3 <a href="08-Authentication/03-Bypassing_Authentication_Schema.html">Bypassing Authentication Schema</a></h3>
+<h3 id="84-vulnerable-remember-password">8.4 <a href="08-Authentication/04-Vulnerable_Remember_Password.html">Vulnerable Remember Password</a></h3>
+<h3 id="85-browser-cache-weaknesses">8.5 <a href="08-Authentication/05-Browser_Cache_Weaknesses.html">Browser Cache Weaknesses</a></h3>
+<h3 id="86-weak-authentication-methods">8.6 <a href="08-Authentication/06-Weak_Authentication_Methods.html">Weak Authentication Methods</a></h3>
+<h3 id="87-weak-security-question-answer">8.7 <a href="08-Authentication/07-Weak_Security_Question_Answer.html">Weak Security Question Answer</a></h3>
+<h3 id="88-weak-password-change-or-reset-functionalities">8.8 <a href="08-Authentication/08-Weak_Password_Change_or_Reset_Functionalities.html">Weak Password Change or Reset Functionalities</a></h3>
+<h3 id="89-weaker-authentication-in-alternative-channel">8.9 <a href="08-Authentication/09-Weaker_Authentication_in_Alternative_Channel.html">Weaker Authentication in Alternative Channel</a></h3>
+<h3 id="810-multi-factor-authentication-mfa">8.10 <a href="08-Authentication/10-Multi-Factor_Authentication.html">Multi-Factor Authentication (MFA)</a></h3>
+<h3 id="811-saml-authentication">8.11 <a href="08-Authentication/11-SAML_Authentication.html">SAML Authentication</a></h3>
+<h3 id="812-passkeys-and-webauthn">8.12 <a href="08-Authentication/12-Passkeys_and_WebAuthn.html">Passkeys and WebAuthn</a></h3>
+<h3 id="813-openid-connect-relying-party">8.13 <a href="08-Authentication/13-OpenID_Connect_Relying_Party.html">OpenID Connect Relying Party</a></h3>
+<h2 id="9-authorization">9. <a href="09-Authorization/README.html">Authorization</a></h2>
+<h3 id="91-directory-traversal-and-file-include">9.1 <a href="09-Authorization/01-Directory_Traversal_File_Include.html">Directory Traversal and File Include</a></h3>
+<h3 id="92-bypassing-authorization-schema">9.2 <a href="09-Authorization/02-Bypassing_Authorization_Schema.html">Bypassing Authorization Schema</a></h3>
+<h3 id="93-privilege-escalation">9.3 <a href="09-Authorization/03-Privilege_Escalation.html">Privilege Escalation</a></h3>
+<h3 id="94-insecure-direct-object-references">9.4 <a href="09-Authorization/04-Insecure_Direct_Object_References.html">Insecure Direct Object References</a></h3>
+<h3 id="95-oauth-weaknesses">9.5 <a href="09-Authorization/05-OAuth_Weaknesses.html">OAuth Weaknesses</a></h3>
+<h4 id="951-oauth-authorization-server-weaknesses">9.5.1 <a href="09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html">OAuth Authorization Server Weaknesses</a></h4>
+<h4 id="952-oauth-client-weaknesses">9.5.2 <a href="09-Authorization/05.2-OAuth_Client_Weaknesses.html">OAuth Client Weaknesses</a></h4>
+<h2 id="10-session-management">10. <a href="10-Session_Management/README.html">Session Management</a></h2>
+<h3 id="101-session-management-schema">10.1 <a href="10-Session_Management/01-Session_Management_Schema.html">Session Management Schema</a></h3>
+<h3 id="102-cookies-attributes">10.2 <a href="10-Session_Management/02-Cookies_Attributes.html">Cookies Attributes</a></h3>
+<h3 id="103-session-fixation">10.3 <a href="10-Session_Management/03-Session_Fixation.html">Session Fixation</a></h3>
+<h3 id="104-exposed-session-variables">10.4 <a href="10-Session_Management/04-Exposed_Session_Variables.html">Exposed Session Variables</a></h3>
+<h3 id="105-cross-site-request-forgery">10.5 <a href="10-Session_Management/05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery</a></h3>
+<h3 id="106-logout-functionality">10.6 <a href="10-Session_Management/06-Logout_Functionality.html">Logout Functionality</a></h3>
+<h3 id="107-session-timeout">10.7 <a href="10-Session_Management/07-Session_Timeout.html">Session Timeout</a></h3>
+<h3 id="108-session-puzzling">10.8 <a href="10-Session_Management/08-Session_Puzzling.html">Session Puzzling</a></h3>
+<h3 id="109-session-hijacking">10.9 <a href="10-Session_Management/09-Session_Hijacking.html">Session Hijacking</a></h3>
+<h3 id="1010-json-web-tokens">10.10 <a href="10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a></h3>
+<h3 id="1011-concurrent-sessions">10.11 <a href="10-Session_Management/11-Concurrent_Sessions.html">Concurrent Sessions</a></h3>
+<h2 id="11-injection">11. <a href="11-Injection/README.html">Injection</a></h2>
+<h3 id="111-sql-injection">11.1 <a href="11-Injection/01-SQL_Injection.html">SQL Injection</a></h3>
+<h4 id="1111-oracle">11.1.1 <a href="11-Injection/01.1-Oracle.html">Oracle</a></h4>
+<h4 id="1112-mysql">11.1.2 <a href="11-Injection/01.2-MySQL.html">MySQL</a></h4>
+<h4 id="1113-sql-server">11.1.3 <a href="11-Injection/01.3-SQL_Server.html">SQL Server</a></h4>
+<h4 id="1114-postgresql">11.1.4 <a href="11-Injection/01.4-PostgreSQL.html">PostgreSQL</a></h4>
+<h4 id="1115-ms-access">11.1.5 <a href="11-Injection/01.5-MS_Access.html">MS Access</a></h4>
+<h4 id="1116-orm-injection">11.1.6 <a href="11-Injection/01.6-ORM_Injection.html">ORM Injection</a></h4>
+<h3 id="112-nosql-injection">11.2 <a href="11-Injection/02-NoSQL_Injection.html">NoSQL Injection</a></h3>
+<h3 id="113-ldap-injection">11.3 <a href="11-Injection/03-LDAP_Injection.html">LDAP Injection</a></h3>
+<h3 id="114-xpath-injection">11.4 <a href="11-Injection/04-XPath_Injection.html">XPath Injection</a></h3>
+<h3 id="115-code-injection">11.5 <a href="11-Injection/05-Code_Injection.html">Code Injection</a></h3>
+<h4 id="1151-file-inclusion">11.5.1 <a href="11-Injection/05.1-File_Inclusion.html">File Inclusion</a></h4>
+<h3 id="116-command-injection">11.6 <a href="11-Injection/06-Command_Injection.html">Command Injection</a></h3>
+<h3 id="117-server-side-template-injection">11.7 <a href="11-Injection/07-Server-side_Template_Injection.html">Server-side Template Injection</a></h3>
+<h3 id="118-ssi-injection">11.8 <a href="11-Injection/08-SSI_Injection.html">SSI Injection</a></h3>
+<h3 id="119-format-string-injection">11.9 <a href="11-Injection/09-Format_String_Injection.html">Format String Injection</a></h3>
+<h3 id="1110-xml-injection">11.10 <a href="11-Injection/10-XML_Injection.html">XML Injection</a></h3>
+<h3 id="1111-json-parser-differentials">11.11 <a href="11-Injection/11-JSON_Parser_Differentials.html">JSON Parser Differentials</a></h3>
+<h3 id="1112-csv-injection">11.12 <a href="11-Injection/12-CSV_Injection.html">CSV Injection</a></h3>
+<h3 id="1113-insecure-deserialization">11.13 <a href="11-Injection/13-Insecure_Deserialization.html">Insecure Deserialization</a></h3>
+<h3 id="1114-server-side-document-rendering-injection">11.14 <a href="11-Injection/14-Server-side_Document_Rendering_Injection.html">Server-side Document Rendering Injection</a></h3>
+<h3 id="1115-prototype-pollution">11.15 <a href="11-Injection/15-Prototype_Pollution.html">Prototype Pollution</a></h3>
+<h3 id="1116-mass-assignment">11.16 <a href="11-Injection/16-Mass_Assignment.html">Mass Assignment</a></h3>
+<h3 id="1117-unicode-normalization-and-case-mapping">11.17 <a href="11-Injection/17-Unicode_Normalization_and_Case_Mapping.html">Unicode Normalization and Case Mapping</a></h3>
+<h3 id="1118-http-parameter-pollution">11.18 <a href="11-Injection/18-HTTP_Parameter_Pollution.html">HTTP Parameter Pollution</a></h3>
+<h3 id="1119-http-response-splitting">11.19 <a href="11-Injection/19-HTTP_Response_Splitting.html">HTTP Response Splitting</a></h3>
+<h3 id="1120-http-request-smuggling">11.20 <a href="11-Injection/20-HTTP_Request_Smuggling.html">HTTP Request Smuggling</a></h3>
+<h3 id="1121-host-header-injection">11.21 <a href="11-Injection/21-Host_Header_Injection.html">Host Header Injection</a></h3>
+<h3 id="1122-imap-smtp-injection">11.22 <a href="11-Injection/22-IMAP_SMTP_Injection.html">IMAP SMTP Injection</a></h3>
+<h3 id="1123-server-side-request-forgery">11.23 <a href="11-Injection/23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a></h3>
+<h3 id="1124-server-side-url-redirect">11.24 <a href="11-Injection/24-Server-side_URL_Redirect.html">Server-side URL Redirect</a></h3>
+<h3 id="1125-regular-expression-denial-of-service">11.25 <a href="11-Injection/25-Regular_Expression_Denial_of_Service.html">Regular Expression Denial of Service</a></h3>
+<h2 id="12-error-handling">12. <a href="12-Error_Handling/README.html">Error Handling</a></h2>
+<h3 id="121-improper-error-handling">12.1 <a href="12-Error_Handling/01-Improper_Error_Handling.html">Improper Error Handling</a></h3>
+<h2 id="13-weak-cryptography">13. <a href="13-Weak_Cryptography/README.html">Weak Cryptography</a></h2>
+<h3 id="131-weak-transport-layer-security">13.1 <a href="13-Weak_Cryptography/01-Weak_Transport_Layer_Security.html">Weak Transport Layer Security</a></h3>
+<h3 id="132-padding-oracle">13.2 <a href="13-Weak_Cryptography/02-Padding_Oracle.html">Padding Oracle</a></h3>
+<h3 id="133-sensitive-information-sent-via-unencrypted-channels">13.3 <a href="13-Weak_Cryptography/03-Sensitive_Information_Sent_via_Unencrypted_Channels.html">Sensitive Information Sent via Unencrypted Channels</a></h3>
+<h3 id="134-weak-cryptographic-primitives">13.4 <a href="13-Weak_Cryptography/04-Weak_Cryptographic_Primitives.html">Weak Cryptographic Primitives</a></h3>
+<h2 id="14-business-logic">14. <a href="14-Business_Logic/README.html">Business Logic</a></h2>
+<h3 id="140-introduction-to-business-logic">14.0 <a href="14-Business_Logic/00-Introduction_to_Business_Logic.html">Introduction to Business Logic</a></h3>
+<h3 id="141-business-logic-data-validation">14.1 <a href="14-Business_Logic/01-Business_Logic_Data_Validation.html">Business Logic Data Validation</a></h3>
+<h3 id="142-ability-to-forge-requests">14.2 <a href="14-Business_Logic/02-Ability_to_Forge_Requests.html">Ability to Forge Requests</a></h3>
+<h3 id="143-integrity-checks">14.3 <a href="14-Business_Logic/03-Integrity_Checks.html">Integrity Checks</a></h3>
+<h3 id="144-process-timing">14.4 <a href="14-Business_Logic/04-Process_Timing.html">Process Timing</a></h3>
+<h3 id="145-number-of-times-a-function-can-be-used-limits">14.5 <a href="14-Business_Logic/05-Number_of_Times_a_Function_Can_Be_Used_Limits.html">Number of Times a Function Can Be Used Limits</a></h3>
+<h3 id="146-circumvention-of-work-flows">14.6 <a href="14-Business_Logic/06-Circumvention_of_Work_Flows.html">Circumvention of Work Flows</a></h3>
+<h3 id="147-defenses-against-application-misuse">14.7 <a href="14-Business_Logic/07-Defenses_Against_Application_Misuse.html">Defenses Against Application Misuse</a></h3>
+<h3 id="148-upload-of-unexpected-file-types">14.8 <a href="14-Business_Logic/08-Upload_of_Unexpected_File_Types.html">Upload of Unexpected File Types</a></h3>
+<h3 id="149-upload-of-malicious-files">14.9 <a href="14-Business_Logic/09-Upload_of_Malicious_Files.html">Upload of Malicious Files</a></h3>
+<h3 id="1410-payment-functionality">14.10 <a href="14-Business_Logic/10-Payment_Functionality.html">Payment Functionality</a></h3>
+<h3 id="1411-denial-of-inventory">14.11 <a href="14-Business_Logic/11-Denial_of_Inventory.html">Denial of Inventory</a></h3>
+<h2 id="15-client-side">15. <a href="15-Client-side/README.html">Client-side</a></h2>
+<h3 id="151-cross-site-scripting">15.1 <a href="15-Client-side/01-Cross_Site_Scripting.html">Cross Site Scripting</a></h3>
+<h4 id="1511-reflected-cross-site-scripting">15.1.1 <a href="15-Client-side/01.1-Reflected_Cross_Site_Scripting.html">Reflected Cross Site Scripting</a></h4>
+<h4 id="1512-stored-cross-site-scripting">15.1.2 <a href="15-Client-side/01.2-Stored_Cross_Site_Scripting.html">Stored Cross Site Scripting</a></h4>
+<h4 id="1513-dom-based-cross-site-scripting">15.1.3 <a href="15-Client-side/01.3-DOM-based_Cross_Site_Scripting.html">DOM-Based Cross Site Scripting</a></h4>
+<h4 id="1514-self-dom-based-cross-site-scripting">15.1.4 <a href="15-Client-side/01.4-Self_DOM_Based_Cross_Site_Scripting.html">Self DOM Based Cross Site Scripting</a></h4>
+<h3 id="152-javascript-execution">15.2 <a href="15-Client-side/02-JavaScript_Execution.html">JavaScript Execution</a></h3>
+<h3 id="153-html-injection">15.3 <a href="15-Client-side/03-HTML_Injection.html">HTML Injection</a></h3>
+<h3 id="154-client-side-url-redirect">15.4 <a href="15-Client-side/04-Client-side_URL_Redirect.html">Client-side URL Redirect</a></h3>
+<h3 id="155-css-injection">15.5 <a href="15-Client-side/05-CSS_Injection.html">CSS Injection</a></h3>
+<h3 id="156-client-side-resource-manipulation">15.6 <a href="15-Client-side/06-Client-side_Resource_Manipulation.html">Client-side Resource Manipulation</a></h3>
+<h3 id="157-cross-origin-resource-sharing">15.7 <a href="15-Client-side/07-Cross_Origin_Resource_Sharing.html">Cross Origin Resource Sharing</a></h3>
+<h3 id="158-clickjacking">15.8 <a href="15-Client-side/08-Clickjacking.html">Clickjacking</a></h3>
+<h3 id="159-websockets">15.9 <a href="15-Client-side/09-WebSockets.html">WebSockets</a></h3>
+<h3 id="1510-web-messaging">15.10 <a href="15-Client-side/10-Web_Messaging.html">Web Messaging</a></h3>
+<h3 id="1511-browser-storage">15.11 <a href="15-Client-side/11-Browser_Storage.html">Browser Storage</a></h3>
+<h3 id="1512-cross-site-script-inclusion">15.12 <a href="15-Client-side/12-Cross_Site_Script_Inclusion.html">Cross Site Script Inclusion</a></h3>
+<h3 id="1513-reverse-tabnabbing">15.13 <a href="15-Client-side/13-Reverse_Tabnabbing.html">Reverse Tabnabbing</a></h3>
+<h3 id="1514-client-side-template-injection">15.14 <a href="15-Client-side/14-Client-Side_Template_Injection.html">Client-side Template Injection</a></h3>
+<h3 id="1515-dom-clobbering">15.15 <a href="15-Client-side/15-DOM_Clobbering.html">DOM Clobbering</a></h3>
+<h3 id="1516-cross-site-leaks">15.16 <a href="15-Client-side/16-Cross_Site_Leaks.html">Cross-Site Leaks</a></h3>
+<h3 id="1517-client-side-path-traversal">15.17 <a href="15-Client-side/17-Client-side_Path_Traversal.html">Client-side Path Traversal</a></h3>
+<h3 id="1518-service-workers">15.18 <a href="15-Client-side/18-Service_Workers.html">Service Workers</a></h3>
+<h3 id="1519-dns-rebinding">15.19 <a href="15-Client-side/19-DNS_Rebinding.html">DNS Rebinding</a></h3>
+<h3 id="1520-server-sent-events">15.20 <a href="15-Client-side/20-Server-Sent_Events.html">Server-Sent Events</a></h3>
+<h2 id="16-api-testing">16. <a href="16-API_Testing/README.html">API Testing</a></h2>
+<h3 id="160-api-testing-overview">16.0 <a href="16-API_Testing/00-API_Testing_Overview.html">API Testing Overview</a></h3>
+<h3 id="161-api-reconnaissance">16.1 <a href="16-API_Testing/01-Reconnaissance.html">API Reconnaissance</a></h3>
+<h3 id="162-api-broken-object-level-authorization">16.2 <a href="16-API_Testing/02-Broken_Object_Level_Authorization.html">API Broken Object Level Authorization</a></h3>
+<h3 id="163-excessive-data-exposure">16.3 <a href="16-API_Testing/03-Excessive_Data_Exposure.html">Excessive Data Exposure</a></h3>
+<h3 id="164-api-broken-function-level-authorization">16.4 <a href="16-API_Testing/04-Broken_Function_Level_Authorization.html">API Broken Function Level Authorization</a></h3>
+<h3 id="165-testing-api-authentication-mechanisms">16.5 <a href="16-API_Testing/05-Authentication_Mechanisms.html">Testing API Authentication Mechanisms</a></h3>
+<h3 id="166-api-rate-limiting-and-resource-consumption">16.6 <a href="16-API_Testing/06-Rate_Limiting_and_Resource_Consumption.html">API Rate Limiting and Resource Consumption</a></h3>
+<h3 id="167-api-mass-assignment">16.7 <a href="16-API_Testing/07-Mass_Assignment.html">API Mass Assignment</a></h3>
+<h3 id="168-graphql">16.8 <a href="16-API_Testing/08-GraphQL.html">GraphQL</a></h3>
+<h3 id="169-inbound-webhooks">16.9 <a href="16-API_Testing/09-Inbound_Webhooks.html">Inbound Webhooks</a></h3>
+<h3 id="1610-grpc">16.10 <a href="16-API_Testing/10-gRPC.html">gRPC</a></h3>
+<h3 id="1611-unsafe-consumption-of-apis">16.11 <a href="16-API_Testing/11-Unsafe_Consumption_of_APIs.html">Unsafe Consumption of APIs</a></h3>
+<h2 id="17-webassembly-testing">17. <a href="17-WebAssembly_Testing/README.html">WebAssembly Testing</a></h2>
+<h3 id="170-webassembly-testing-overview">17.0 <a href="17-WebAssembly_Testing/00-WebAssembly_Testing_Overview.html">WebAssembly Testing Overview</a></h3>
+<h3 id="171-webassembly-reconnaissance">17.1 <a href="17-WebAssembly_Testing/01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance</a></h3>
+<h3 id="172-webassembly-static-analysis">17.2 <a href="17-WebAssembly_Testing/02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a></h3>
+<h3 id="173-webassembly-dynamic-analysis">17.3 <a href="17-WebAssembly_Testing/03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a></h3>
+<h3 id="174-webassembly-memory-corruption">17.4 <a href="17-WebAssembly_Testing/04-WebAssembly_Memory_Corruption.html">WebAssembly Memory Corruption</a></h3>
+<h3 id="175-webassembly-host-boundary-and-wasi-misconfigurations">17.5 <a href="17-WebAssembly_Testing/05-WebAssembly_Host_Boundary_and_WASI_Misconfigurations.html">WebAssembly Host Boundary and WASI Misconfigurations</a></h3>
+<h3 id="176-webassembly-resource-exhaustion-and-concurrency">17.6 <a href="17-WebAssembly_Testing/06-WebAssembly_Resource_Exhaustion_and_Concurrency.html">WebAssembly Resource Exhaustion and Concurrency</a></h3>
+<h2 id="18-reporting">18. <a href="18-Reporting/README.html">Reporting</a></h2>
+<h3 id="181-reporting-structure">18.1 <a href="18-Reporting/01-Reporting_Structure.html">Reporting Structure</a></h3>
+<h3 id="182-vulnerability-naming-schemes">18.2 <a href="18-Reporting/02-Naming_Schemes.html">Vulnerability Naming Schemes</a></h3>
+<h2 id="appendix-a-history">Appendix A. <a href="19-Appendix/A-History.html">History</a></h2>
+<h2 id="appendix-b-testing-tools-resource">Appendix B. <a href="19-Appendix/B-Testing_Tools_Resource.html">Testing Tools Resource</a></h2>
+<h2 id="appendix-c-suggested-reading">Appendix C. <a href="19-Appendix/C-Suggested_Reading.html">Suggested Reading</a></h2>
+<h2 id="appendix-d-fuzzing">Appendix D. <a href="19-Appendix/D-Fuzzing.html">Fuzzing</a></h2>
+<h2 id="appendix-e-encoded-injection">Appendix E. <a href="19-Appendix/E-Encoded_Injection.html">Encoded Injection</a></h2>
+<h2 id="appendix-f-leveraging-dev-tools">Appendix F. <a href="19-Appendix/F-Leveraging_Dev_Tools.html">Leveraging Dev Tools</a></h2>
+<h2 id="appendix-g-penetration-testing-methodologies">Appendix G. <a href="19-Appendix/G-Penetration_Testing_Methodologies.html">Penetration Testing Methodologies</a></h2><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

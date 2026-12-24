@@ -1,0 +1,105 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="host-header-injection">Host Header Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-21</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>A web server commonly hosts several web applications on the same IP address, referring to each application via the virtual host. In an incoming HTTP request, web servers often dispatch the request to the target virtual host based on the value supplied in the Host header. Without proper validation of the header value, the attacker can supply invalid input to cause the web server to:</p>
+<ul>
+<li>Dispatch requests to the first virtual host on the list.</li>
+<li>Perform a redirect to an attacker-controlled domain.</li>
+<li>Perform web cache poisoning.</li>
+<li>Manipulate password reset functionality.</li>
+<li>Allow access to virtual hosts that were not intended to be externally accessible.</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Assess if the Host header is being parsed dynamically in the application.</li>
+<li>Bypass security controls that rely on the header.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Initial testing is as simple as supplying another domain (i.e. <code>attacker.com</code>) into the Host header field. It is how the web server processes the header value that dictates the impact. The attack is valid when the web server processes the input to send the request to an attacker-controlled host that resides at the supplied domain, and not to an internal virtual host that resides on the web server.</p>
+<pre><code class="language-http">GET / HTTP/1.1
+Host: www.attacker.com
+[...]
+</code></pre>
+<p>In the simplest case, this may cause a 302 redirect to the supplied domain.</p>
+<pre><code class="language-http">HTTP/1.1 302 Found
+[...]
+Location: https://www.attacker.com/login.php
+
+</code></pre>
+<p>Alternatively, the web server may send the request to the first virtual host on the list.</p>
+<h3 id="x-forwarded-host-header-bypass">X-Forwarded Host Header Bypass</h3>
+<p>In the event that Host header injection is mitigated by checking for invalid input injected via the Host header, you can supply the value to the <code>X-Forwarded-Host</code> header.</p>
+<pre><code class="language-http">GET / HTTP/1.1
+Host: www.example.com
+X-Forwarded-Host: www.attacker.com
+[...]
+</code></pre>
+<p>Potentially producing client-side output such as:</p>
+<pre><code class="language-html">[...]
+&lt;link src=&quot;https://www.attacker.com/link&quot; /&gt;
+[...]
+</code></pre>
+<p>Once again, this depends on how the web server processes the header value.</p>
+<h3 id="web-cache-poisoning">Web Cache Poisoning</h3>
+<p>Using this technique, an attacker can manipulate a web-cache to serve poisoned content to anyone who requests it. This relies on the ability to poison the caching proxy run by the application itself, CDNs, or other downstream providers. As a result, the victim will have no control over receiving the malicious content when requesting the vulnerable application.</p>
+<pre><code class="language-http">GET / HTTP/1.1
+Host: www.attacker.com
+[...]
+</code></pre>
+<p>The following will be served from the web cache, when a victim visits the vulnerable application.</p>
+<pre><code class="language-html">[...]
+&lt;link src=&quot;https://www.attacker.com/link&quot; /&gt;
+[...]
+</code></pre>
+<h3 id="password-reset-poisoning">Password Reset Poisoning</h3>
+<p>It is common for password reset functionality to include the Host header value when creating password reset links that use a generated secret token. If the application processes an attacker-controlled domain to create a password reset link, the victim may click on the link in the email and allow the attacker to obtain the reset token, thus resetting the victim's password.</p>
+<p>The example below shows a password reset link that is generated in PHP using the value of <code>$_SERVER['HTTP_HOST']</code>, which is set based on the contents of the HTTP Host header:</p>
+<pre><code class="language-php">$reset_url = &quot;https://&quot; . $_SERVER['HTTP_HOST'] . &quot;/reset.php?token=&quot; .$token;
+send_reset_email($email,$rset_url);
+</code></pre>
+<p>By making an HTTP request to the password reset page with a tampered Host header, you can modify where the URL points:</p>
+<pre><code class="language-http">POST /request_password_reset.php HTTP/1.1
+Host: www.attacker.com
+[...]
+
+email=user@example.org
+</code></pre>
+<p>The specified domain (<code>www.attacker.com</code>) will then be used in the reset link, which is emailed to the user. When the user clicks this link, the attacker can steal the token and compromise their account.</p>
+<pre><code class="language-text">... Email snippet ...
+
+Click on the following link to reset your password:
+
+https://www.attacker.com/reset.php?token=12345
+
+... Email snippet ...
+</code></pre>
+<h3 id="accessing-private-virtual-hosts">Accessing Private Virtual Hosts</h3>
+<p>In some cases a server may have virtual hosts that are not intended to be externally accessible. This is most common with a <a href="https://en.wikipedia.org/wiki/Split-horizon_DNS">split-horizon</a> DNS setup (where internal and external DNS servers return different records for the same domain).</p>
+<p>For example, an organization may have a single webserver on their internal network, which hosts both their public website (on <code>www.example.org</code>) and their internal Intranet (on <code>intranet.example.org</code>, but that record only exists on the internal DNS server). Although it would not be possible to browse directly to <code>intranet.example.org</code> from outside the network (as the domain would not resolve), it may be possible to access to Intranet by making a request from outside with the following <code>Host</code> header:</p>
+<pre><code class="language-http">Host: intranet.example.org
+</code></pre>
+<p>This could also be achieved by adding an entry for <code>intranet.example.org</code> to your hosts file with the public IP address of <code>www.example.org</code>, or by overriding DNS resolution in your testing tool.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp">Burp Suite</a> and <a href="https://www.zaproxy.org/">ZAP</a>, to send requests with altered <code>Host</code>, <code>X-Forwarded-Host</code>, and absolute-URL request lines</li>
+<li><a href="https://github.com/PortSwigger/param-miner">Param Miner</a>, a Burp Suite extension that guesses unkeyed headers such as <code>X-Forwarded-Host</code></li>
+<li><a href="https://github.com/PortSwigger/collaborator-everywhere">Collaborator Everywhere</a>, a Burp Suite extension that adds out-of-band payloads to headers to reveal servers that fetch them</li>
+<li><a href="https://github.com/ffuf/ffuf">ffuf</a>, to discover virtual hosts by fuzzing the <code>Host</code> header</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.acunetix.com/blog/articles/automated-detection-of-host-header-attacks/">What is a Host Header Attack?</a></li>
+<li><a href="https://www.briskinfosec.com/blogs/blogsdetail/Host-Header-Attack">Host Header Attack</a></li>
+<li><a href="https://portswigger.net/web-security/host-header">HTTP Host header attacks</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

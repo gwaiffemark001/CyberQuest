@@ -1,0 +1,458 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="cloud-architecture-security-cheat-sheet">Cloud Architecture Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This cheat sheet will discuss common and necessary security patterns to follow when creating and reviewing cloud architectures. Each section will cover a specific security guideline or cloud design decision to consider. This sheet is written for a medium to large scale enterprise system, so additional overhead elements will be discussed, which may be unnecessary for smaller organizations.</p>
+<h2 id="risk-analysis-threat-modeling-and-attack-surface-assessments">Risk Analysis, Threat Modeling, and Attack Surface Assessments</h2>
+<p>See the <a href="Secure_Product_Design_Cheat_Sheet.html">Secure Product Design Cheat Sheet</a> for application design guidance.</p>
+<p>With any application architecture, understanding the risks and threats is extremely important for proper security. No one can spend their entire budget or bandwidth focused on security, so properly allocating security resources is necessary.
+Therefore, enterprises must perform risk assessments, threat modeling activities, and attack surface assessments to identify the following:</p>
+<ul>
+<li>What threats an application might face</li>
+<li>The likelihood of those threats actualizing as attacks</li>
+<li>The attack surface with which those attacks could be targeted</li>
+<li>The business impact of losing data or functionality due to said attack</li>
+</ul>
+<p>This is all necessary to properly scope the security of an architecture. However, these are subjects that can/should be discussed in greater detail. Use the resources link below to investigate further as part of a healthy secure architecture conversation.</p>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html">Threat Modeling Cheat Sheet</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html">Attack Surface Analysis Cheat Sheet</a></li>
+<li><a href="https://www.cisa.gov/sites/default/files/2023-02/22_1201_safecom_guide_to_cybersecurity_risk_assessment_508-r1.pdf">CISA Cyber Risk Assessment</a></li>
+</ul>
+<h2 id="public-and-private-components">Public and Private Components</h2>
+<h3 id="secure-object-storage">Secure Object Storage</h3>
+<p>Object storage usually has the following options for accessing data:</p>
+<ul>
+<li>Accessing resources using built-in Identity and Access Management policies</li>
+<li>Using cryptographically signed URLs and HTTP requests</li>
+<li>Directly accessing with public storage</li>
+</ul>
+<h4 id="iam-access">IAM Access</h4>
+<p>This method involves indirect access on tooling such as a managed or self-managed service running on ephemeral or persistent infrastructure. Authenticate the service with a workload identity or federated role that obtains short-lived credentials, instead of embedding a persistent access key. For example, <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/security-creds.html">AWS recommends temporary credentials from IAM roles or federation</a> for application access. Limit the service's permissions to the required storage operations and resources. The method is best used when the application has other user interfaces or data systems available, when it is important to hide as much of the storage system as possible, or when the information shouldn't/won't be seen by an end user (metadata). It can be used in combination with web authentication and logging to better track and control access to resources. The key security concern for this approach is relying on developed code or policies which could contain weaknesses.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">No direct access to data</td>
+<td style="text-align: center;">Potential use of broad IAM policy</td>
+</tr>
+<tr>
+<td style="text-align: center;">No user visibility to object storage</td>
+<td style="text-align: center;">Stolen credentials expose permitted resources</td>
+</tr>
+<tr>
+<td style="text-align: center;">Identifiable and loggable access</td>
+<td style="text-align: center;">Credentials could be hardcoded</td>
+</tr>
+</tbody>
+</table>
+<p>This approach is acceptable for sensitive user data, but must follow rigorous coding and cloud best practices, in order to properly secure data.</p>
+<h4 id="signed-urls">Signed URLs</h4>
+<p>URL Signing for object storage involves using some method or either statically or dynamically generating URLs, which cryptographically guarantee that an entity can access a resource in storage. This is best used when direct access to specific user files is necessary or preferred, as there is no file transfer overhead. It is advisable to only use this method for user data which is not very sensitive. This method can be secure, but has notable cons. Code injection may still be possible if the method of signed URL generation is custom, dynamic and injectable, and anyone can access the resource anonymously, if given the URL. Developers must also consider if and when the signed URL should expire, adding to the complexity of the approach.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Access to only one resource</td>
+<td style="text-align: center;">Anonymous Access</td>
+</tr>
+<tr>
+<td style="text-align: center;">Minimal user visibility to object storage</td>
+<td style="text-align: center;">Anyone can access with URL</td>
+</tr>
+<tr>
+<td style="text-align: center;">Efficient file transfer</td>
+<td style="text-align: center;">Possibility of injection with custom code</td>
+</tr>
+</tbody>
+</table>
+<h4 id="public-object-storage">Public Object Storage</h4>
+<p><strong>This is not an advisable method for resource storage and distribution</strong>, and should only be used for public, non-sensitive, generic resources. This storage approach will provide threat actors additional reconnaissance into a cloud environment, and any data which is stored in this configuration for any period of time must be considered publicly accessed (leaked to the public).</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Efficient access to many resources</td>
+<td style="text-align: center;">Anyone can access/No privacy</td>
+</tr>
+<tr>
+<td style="text-align: center;">Simple public file share</td>
+<td style="text-align: center;">Unauthenticated access to objects</td>
+</tr>
+<tr>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">Visibility into full file system</td>
+</tr>
+<tr>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">Accidentally leak stored info</td>
+</tr>
+</tbody>
+</table>
+<h3 id="account-and-project-isolation">Account and Project Isolation</h3>
+<p>Virtual Private Clouds (VPCs) isolate network traffic, not the cloud control plane. Because IAM permissions, encryption keys, service quotas, and administrative APIs operate at the account, subscription, or project level, sharing an account across workloads lets a compromised role pivot across VPCs. As outlined in the <a href="https://www.cisa.gov/sites/default/files/publications/Cloud%20Security%20Technical%20Reference%20Architecture.pdf">CISA Cloud Security Technical Reference Architecture</a>, treat the account or project as the primary blast-radius boundary.</p>
+<p>Avoid over-fragmenting into one account per workload before your automation can govern it, as account sprawl and policy drift are hard to consolidate later. Start with a low-overhead baseline and expand incrementally:</p>
+<ul>
+<li>Separate production from non-production and sandbox environments, and isolate centralized audit logs and backup vaults in dedicated security or logging accounts.</li>
+<li>Create additional accounts or projects only when justified by independent ownership, compliance or data-sensitivity boundaries, or critical blast-radius isolation.</li>
+<li>Enforce organization guardrails using <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">AWS Service Control Policies (SCPs)</a>, <a href="https://learn.microsoft.com/en-us/azure/governance/management-groups/overview">Azure Management Groups</a> with <a href="https://learn.microsoft.com/en-us/azure/governance/policy/overview">Azure Policy</a>, or <a href="https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy">Google Cloud Resource Hierarchy</a> with <a href="https://cloud.google.com/resource-manager/docs/organization-policy/overview">Organization Policy</a> so account administrators cannot disable baselines such as region limits, public-storage blocks, audit-trail protection, or root lockdown.</li>
+<li>Keep production and non-production deployment identities separate across accounts.</li>
+</ul>
+<p>See also the <a href="Workload_Identity_Federation_Cheat_Sheet.html">Workload Identity Federation Cheat Sheet</a> and <a href="Infrastructure_as_Code_Security_Cheat_Sheet.html">Infrastructure as Code Security Cheat Sheet</a>.</p>
+<h3 id="vpcs-and-subnets">VPCs and Subnets</h3>
+<p>Virtual Private Clouds (VPC) and public/private network subnets allow an application and its network to be segmented into distinct chunks, adding layers of security within a cloud system. Unlike other private vs public trade-offs, an application will likely incorporate most or all of these components in a mature architecture. Each is explained below.</p>
+<h4 id="vpcs">VPCs</h4>
+<p>VPC's are used to create network boundaries within an application, where-in components can talk to each other, much like a physical network in a data center. The VPC will be made up of some number of subnets, both public and private. VPCs can be used to:</p>
+<ul>
+<li>Segment networks within an account or project (pair VPCs with separate accounts, subscriptions, or projects to isolate production from non-production or distinct administrative domains).</li>
+<li>Separate large components of application into distinct VPCs with isolated networks.</li>
+<li>Create separations between duplicate applications used for different customers or data sets.</li>
+</ul>
+<h4 id="public-subnets">Public Subnets</h4>
+<p>Public subnets house components which will have an internet facing presence. The subnet will contain network routing elements to allow components within the subnet to connect directly to the internet. Some use cases include:</p>
+<ul>
+<li>Public facing resources, like front-end web applications.</li>
+<li>Initial touch points for applications, like load balancers and routers.</li>
+<li>Developer access points, like <a href="https://aws-quickstart.github.io/quickstart-linux-bastion/">bastions</a> (note, these can be very insecure if engineered/deployed incorrectly).</li>
+</ul>
+<h4 id="private-subnets">Private Subnets</h4>
+<p>Private subnets house components which should not have direct internet access. The subnet will likely contain network routing to connect it to public subnets, to receive internet traffic in a structured and protected way. Private subnets are great for:</p>
+<ul>
+<li>Databases and data stores.</li>
+<li>Backend servers and associated file systems.</li>
+<li>Anything deemed too sensitive for direct internet access.</li>
+</ul>
+<h4 id="simple-architecture-example">Simple Architecture Example</h4>
+<p>Consider the simple architecture diagram below. A VPC will house all of the components for the application, but elements will be in a specific subnet depending on its role within the system. The normal flow for interacting with this application might look like:</p>
+<ol>
+<li>Accessing the application through some sort of internet gateway, API gateway or other internet facing component.</li>
+<li>This gateway connects to a load balancer or a web server in a public subnet. Both components provide public facing functions and are secured accordingly.</li>
+<li>These components then interact with their appropriate backend counterparts, a database or backend server, contained in a private VPC. This connections are more limited, preventing extraneous access to the possibly "soft" backend systems.</li>
+</ol>
+<p></p>
+<p><em>Note: This diagram intentionally skips routing and IAM elements for subnet interfacing, for simplicity and to be service provider agnostic.</em></p>
+<p>This architecture prevents less hardened backend components or higher risk services like databases from being exposed to the internet directly. It also provides common, public functionality access to the internet to avoid additional routing overhead. This architecture can be secured more easily by focusing on security at the entry points and separating functionality, putting non-public or sensitive information inside a private subnet where it will be harder to access by external parties.</p>
+<h3 id="security-groups-and-workload-role-scoping">Security Groups and Workload Role Scoping</h3>
+<p>A private subnet stops direct internet routing, but it doesn't make a host safe. If an attacker compromises a web or API server behind your load balancer, they are now inside the VPC. So scope security groups (or cloud firewall rules) by exposure and workload role, not by subnet.</p>
+<p>Watch out for defaults that let internal hosts talk freely to each other: the <a href="https://docs.aws.amazon.com/vpc/latest/userguide/default-security-group.html">AWS default security group</a>, Azure's <a href="https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview#allowvnetinbound"><code>AllowVNetInBound</code></a> rule, and the <a href="https://docs.cloud.google.com/firewall/docs/firewalls#more_rules_default_vpc"><code>default-allow-internal</code></a> rule in Google Cloud's default VPC. With rules like these, one compromised server can reach SSH, RDP, and SMB on every host those rules cover.</p>
+<ul>
+<li>Keep internet-facing tiers in their own groups, separate from databases and admin hosts.</li>
+<li>Don't add self-referencing allow rules to web or API servers that don't need to talk to each other, and override the platform's default internal-allow rules.</li>
+<li>Where you can, allow traffic between tiers by referencing the source security group, tag, or service account rather than broad CIDR ranges.</li>
+<li>Keep production workloads off default groups. In older environments, check flow logs before you tighten rules.</li>
+</ul>
+<p>See also <a href="Network_Segmentation_Cheat_Sheet.html#network-security-policy">network security policies</a> and <a href="#east-west-traffic-inspection-and-tls-decryption">east-west traffic inspection</a>.</p>
+<h3 id="outbound-access-and-centralized-egress">Outbound Access and Centralized Egress</h3>
+<p>Deny outbound traffic by default. A compromised workload without internet access has fewer ways to <a href="https://attack.mitre.org/techniques/T1105/">download tools</a> but can still reach permitted internal services.</p>
+<ul>
+<li>Remove or override allow-all outbound rules for IPv4 and IPv6. Allow only required internal services and approved egress paths.</li>
+<li>Use private endpoints from <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html">AWS PrivateLink</a>, <a href="https://learn.microsoft.com/en-us/azure/private-link/private-link-overview">Azure Private Link</a>, or <a href="https://docs.cloud.google.com/vpc/docs/private-service-connect">Google Cloud Private Service Connect</a> for supported cloud APIs and storage.</li>
+<li>Route required internet traffic through a central application-layer firewall or explicit proxy. Allow only required destinations and protocols. Block bypass routes, restrict DNS to approved resolvers, and log destinations by workload.</li>
+</ul>
+<p>HTTP <code>Host</code> and TLS Server Name Indication (SNI) are client-supplied names. Filtering these names alone <a href="https://learn.microsoft.com/en-us/azure/firewall/premium-features#tls-inspection">cannot reveal HTTPS payloads</a>. Review the <a href="#east-west-traffic-inspection-and-tls-decryption">trade-offs of TLS inspection</a>.</p>
+<p>For <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/stateful-rule-groups-domain-names.html">AWS Network Firewall domain filtering</a>, the rule group's <code>HOME_NET</code> defaults to the firewall VPC's address range. Keep that range and add each spoke VPC's ranges. With strict rule order, explicitly drop unmatched traffic. Test allowed and blocked destinations from each VPC.</p>
+<h3 id="cloud-iam-and-fail-closed-boundaries">Cloud IAM and Fail-Closed Boundaries</h3>
+<p>Positive allow-lists alone fail open as soon as someone attaches a broad managed policy during incident response or rapid setup. Design cloud Identity and Access Management (IAM) so high-risk actions fail closed even when a wide allow policy is added later.</p>
+<p>Watch out for overly broad built-in roles like <code>*FullAccess</code>, <code>Contributor</code>, or <a href="https://docs.cloud.google.com/iam/docs/roles-overview#basic">Google Cloud basic roles</a> (such as <code>Owner</code> and <code>Editor</code>). They bundle routine app access with resource creation, deletion, key administration, or secret reads. Start with high-leverage guardrails before layering on fine-grained custom policies:</p>
+<ul>
+<li>Put explicit deny guardrails (such as explicit <code>Deny</code> statements in IAM or resource policies, <a href="https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deny-action">Azure Policy <code>denyAction</code> effects</a>, or <a href="https://cloud.google.com/iam/docs/deny-overview">Google Cloud IAM deny policies</a>) over deleting critical data stores, backups, audit logs, or encryption keys and editing IAM policies, since <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">explicit deny overrides allow</a>. For delegated or high-privilege roles, add <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html">AWS IAM permissions boundaries</a> to cap the maximum permissions a role can be granted.</li>
+<li>Retire broad roles in production in favor of <a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/best-practices">job-function or task-scoped roles</a> where practical, and keep read-only troubleshooting roles (such as <code>ReadOnlyAccess</code> or <code>Reader</code>) from reading secrets or raw credentials.</li>
+<li>Manage routine infrastructure changes through Infrastructure as Code (IaC) pipelines, and gate destructive (<code>Delete*</code>, <code>Purge*</code>) or IAM changes behind break-glass roles with multi-factor authentication (MFA) and approval.</li>
+<li>Prefer explicit allow-lists over <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_notaction.html"><code>NotAction</code> exclusions</a>, and verify that <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html">policy conditions</a> fail closed when a context key is missing.</li>
+</ul>
+<p>See also the <a href="Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a>, <a href="Workload_Identity_Federation_Cheat_Sheet.html">Workload Identity Federation Cheat Sheet</a>, and <a href="Infrastructure_as_Code_Security_Cheat_Sheet.html">Infrastructure as Code Security Cheat Sheet</a>.</p>
+<h2 id="trust-boundaries">Trust Boundaries</h2>
+<p>Trust boundaries are connections between components within a system where a trust decision has to be made by the components. Another way to phrase it, this boundary is a point where two components with potentially different trust levels meet. These boundaries can range in scale, from the degrees of trust given to users interacting with an application, to trusting or verifying specific claims between code functions or components within a cloud architecture. Do not grant access merely because a component is internal or owned by the same organization. <a href="https://csrc.nist.gov/pubs/sp/800/207/final">NIST SP 800-207</a> requires explicit authentication and authorization for protected resources rather than trust based solely on network location or ownership. Identify these checks between cloud components as well as at connections to end users and other vendors.</p>
+<p>As an example, consider the architecture below. An API gateway connects to a compute instance (ephemeral or persistent), which then accesses a persistent storage resource. Separately, there exists a server which can verify the authentication, authorization and/or identity of the caller. This is a generic representation of an OAuth, IAM or directory system, which controls access to these resources. Additionally, there exists an Ephemeral IAM server which controls access for the stored resources (using an approach like the <a href="#iam-access">IAM Access</a> section above). As shown by the dotted lines, trust boundaries exist between each compute component, the API gateway and the auth/identity server, even though many or all of the elements could be in the same application.</p>
+<p></p>
+<h3 id="exploring-different-levels-of-trust">Exploring Different Levels of Trust</h3>
+<p>Architects have to select a trust configuration between components, using quantitative factors like risk score/tolerance, velocity of project, as well as subjective security goals. Each example below details trust boundary relationships to better explain the implications of trusting a certain resource. The threat level of a specific resource as a color from green (safe) to red (dangerous) will outline which resources shouldn't be trusted.</p>
+<h4 id="1-no-trust-example">1. No trust example</h4>
+<p>As shown in the diagram below, this example outlines a model where no component trusts any other component, regardless of criticality or threat level. This type of trust configuration would likely be used for incredibly high risk applications, where either very personal data or important business data is contained, or where the application as a whole has an extremely high business criticality.</p>
+<p>Notice that both the API gateway and compute components call out to the auth/identity server. This implies that no data passing between these components, even when right next to each other "inside" the application, is considered trusted. The compute instance must then assume an ephemeral identity to access the storage, as the compute instance isn't trusted to a specific resource even if the user is trusted to the instance.</p>
+<p>Also note the lack of trust between the auth/identity server and ephemeral IAM server and each component. While not displayed in the diagram, this would have additional impacts, like more rigorous checks before authentication, and possibly more overhead dedicated to cryptographic operations.</p>
+<p></p>
+<p>This could be a necessary approach for applications found in financial, military or critical infrastructure systems. However, security must be careful when advocating for this model, as it will have significant performance and maintenance drawbacks.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">High assurance of data integrity</td>
+<td style="text-align: center;">Slow and inefficient</td>
+</tr>
+<tr>
+<td style="text-align: center;">Defense in depth</td>
+<td style="text-align: center;">Complicated</td>
+</tr>
+<tr>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">Likely more expensive</td>
+</tr>
+</tbody>
+</table>
+<h4 id="2-high-trust-example">2. High trust example</h4>
+<p>Next, consider the opposite approach, where everything is trusted. In this instance, the "dangerous" user input is trusted and essentially handed directly to a high criticality business component. The auth/identity resource is not used at all. In this instance, there is higher likelihood of a successful attack against the system, because there are no controls in place to prevent it. Additionally, this setup could be considered wasteful, as both the auth/identity and ephemeral IAM servers are not necessarily performing their intended function. <em>(These could be shared corporate resources that aren't being used to their full potential).</em></p>
+<p></p>
+<p>This is an unlikely architecture for all but the simplest and lowest risk applications. <strong>Do not use this trust boundary configuration</strong> unless there is no sensitive content to protect or efficiency is the only metric for success. Trusting user input is never recommended, even in low risk applications.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Efficient</td>
+<td style="text-align: center;">Insecure</td>
+</tr>
+<tr>
+<td style="text-align: center;">Simple</td>
+<td style="text-align: center;">Potentially Wasteful</td>
+</tr>
+<tr>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">High risk of compromise</td>
+</tr>
+</tbody>
+</table>
+<h4 id="3-some-trust-example">3. Some trust example</h4>
+<p>Use risk analysis to place and configure access controls, rather than to omit verification of internal requests. A gateway can perform shared authentication checks, while services enforce authorization that requires resource or business context. See <a href="Microservices_Security_Cheat_Sheet.html#service-level-authorization">gateway and service-level authorization</a>.</p>
+<p>In this example, the compute instance must authenticate the calling gateway, validate propagated user context, and enforce permissions for the requested operation. Prevent direct access that bypasses gateway checks. The instance uses its own least-privileged identity to access storage; an authenticated user does not automatically authorize every storage operation.</p>
+<p></p>
+<p>By nature, this approach limits the pros and cons of both previous examples. This model will likely be used for most applications, unless the benefits of the above examples are necessary to meet business requirements.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Secured based on risk</td>
+<td style="text-align: center;">Known gaps in security</td>
+</tr>
+<tr>
+<td style="text-align: center;">Cost/Efficiency derived from criticality</td>
+<td style="text-align: center;"></td>
+</tr>
+</tbody>
+</table>
+<p><em>Note: This trust methodology diverges from Zero Trust. For a more in depth look at that topic, check out <a href="https://www.cisa.gov/sites/default/files/2023-04/zero_trust_maturity_model_v2_508.pdf">CISA's Zero Trust Maturity Model</a></em>.</p>
+<h2 id="security-tooling">Security Tooling</h2>
+<h3 id="web-application-firewall">Web Application Firewall</h3>
+<p>Web Application Firewalls (WAF) are used to monitor or block common attack payloads (like <a href="https://owasp.org/www-community/attacks/xss/">XSS</a> and <a href="https://owasp.org/www-community/attacks/SQL_Injection">SQLi</a>), or allow only specific request types and patterns. Applications should use them as a first line of defense, attaching them to entry points like load balancers or API gateways, to handle potentially malicious content before it reaches application code. Cloud service providers curate base rule sets which will block or monitor common malicious payloads:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-list.html">AWS Managed Rules</a></li>
+<li><a href="https://cloud.google.com/armor/docs/waf-rules">GCP WAF Rules</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/web-application-firewall/ag/application-gateway-crs-rulegroups-rules?tabs=owasp32">Azure Core Rule Sets</a></li>
+</ul>
+<p>By design these rule sets are generic and will not cover every attack type an application will face. Consider creating custom rules which will fit the application's specific security needs, like:</p>
+<ul>
+<li>Filtering routes to acceptable endpoints (block web scraping)</li>
+<li>Adding specific protections for chosen technologies and key application endpoints</li>
+<li>Rate limiting sensitive APIs</li>
+</ul>
+<h3 id="logging-monitoring">Logging &amp; Monitoring</h3>
+<p>Logging and monitoring is required for a truly secure application. Developers should know exactly what is going on in their environment, making use of alerting mechanisms to warn engineers when systems are not working as expected. Additionally, in the event of a security incident, logging should be verbose enough to track a threat actor through an entire application, and provide enough knowledge for respondents to understand what actions were taken against what resources. Note that proper logging and monitoring can be expensive, and risk/cost trade-offs should be discussed when putting logging in place.</p>
+<h4 id="logging">Logging</h4>
+<p>For proper logging, consider:</p>
+<ul>
+<li>Logging HTTP request outcomes using an allow-listed event schema, such as method, route template, status, correlation ID, and a non-secret actor identifier<ul>
+<li>Exclude credentials, session cookies, access tokens, and sensitive request or response content before collection. <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-11.4">HTTP authentication fields contain credentials</a>; do not capture all headers or bodies by default. Follow the <a href="Logging_Cheat_Sheet.html#data-to-exclude">Logging Cheat Sheet data exclusions</a>.</li>
+</ul>
+</li>
+<li>Logging internal actions with actor and permission information</li>
+<li>Sending trace IDs through the entire request lifecycle to track errors or malicious actions</li>
+<li>Masking or removing sensitive data<ul>
+<li>SSNs, sensitive health information, and other PII should not be stored in logs</li>
+</ul>
+</li>
+</ul>
+<p><em>Legal and compliance representatives should weigh in on log retention times for the specific application.</em></p>
+<h4 id="monitoring">Monitoring</h4>
+<p>For proper monitoring consider adding:</p>
+<ul>
+<li>Anomaly alerts:<ul>
+<li>HTTP 4xx and 5xx errors above a percent of normal</li>
+<li>Memory, storage or CPU usage above/below percent of normal</li>
+<li>Database writes/reads above/below percent of normal</li>
+<li>Serverless compute invocations above percent of normal</li>
+</ul>
+</li>
+<li>Alerting for failed health checks</li>
+<li>Alerting for deployment errors or container on/off cycling</li>
+<li>Alerts or cutoffs for cost limits</li>
+</ul>
+<p>Anomalies by count and type can vary wildly from app to app. A proper understanding of what qualifies as an anomaly requires an environment specific baseline. Therefore, the percentages mentioned above should be chosen based off that baseline, in addition to considerations like risk and team response capacity.</p>
+<p>WAFs can also have monitoring or alerting attached to them for counting malicious payloads or (in some cases) anomalous activity detection.</p>
+<h3 id="ddos-protection">DDoS Protection</h3>
+<p>Cloud service providers offer a range of DDoS protection products, from simple to advanced, depending on application needs. Simple DDoS protection can often be implemented using WAFs with rate limits and route blocking rules. More advanced protection may require specific managed tools offered by the cloud service provider. Examples include:</p>
+<ul>
+<li><a href="https://aws.amazon.com/shield/">AWS Shield</a></li>
+<li><a href="https://cloud.google.com/armor/docs/managed-protection-overview">GCP Cloud Armor Managed Protection</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/ddos-protection/ddos-protection-overview">Azure DDoS Protection</a></li>
+</ul>
+<p>The decision to enable advanced DDoS protections for a specific application should be based off risk and business criticality of application, taking into account mitigating factors and cost (these services can be very inexpensive compared to large company budgets).</p>
+<h3 id="east-west-traffic-inspection-and-tls-decryption">East-West Traffic Inspection and TLS Decryption</h3>
+<p>Multi-VPC and landing-zone architectures often route internal (east-west) traffic through a centralized firewall or Intrusion Prevention System (IPS) between <a href="Network_Segmentation_Cheat_Sheet.html">network segments</a>. Because <a href="https://www.rfc-editor.org/rfc/rfc8446.html#section-1">TLS encrypts application data between endpoints</a> and <a href="https://csrc.nist.gov/pubs/sp/1800/37/final">TLS 1.3 forward secrecy prevents passive decryption</a>, a firewall without active TLS inspection <a href="https://learn.microsoft.com/en-us/azure/firewall/premium-features#tls-inspection">cannot see inside the encrypted tunnel</a>. It enforces Layer 3 and Layer 4 rules on IP addresses and ports, but cannot inspect HTTPS payloads for application-layer lateral movement such as remote code execution or command-and-control traffic.</p>
+<p>Active TLS decryption (terminating and re-encrypting traffic at the firewall) restores Layer 7 visibility, but it is a trade-off rather than a default control. Every participating workload must trust the firewall's <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-configurations.html">inspection Certificate Authority (CA)</a>, so trust-store gaps or rotation mistakes can break internal calls. Decryption also increases latency and compute cost, can impose <a href="https://docs.cloud.google.com/firewall/docs/about-tls-inspection">protocol limitations on HTTP/2 or HTTP/3</a>, and breaks certificate pinning and mutual TLS (mTLS) client authentication (see the <a href="Transport_Layer_Security_Cheat_Sheet.html#client-certificates-and-mutual-tls">Transport Layer Security Cheat Sheet</a>).</p>
+<p>Choose an approach that matches how your environment terminates TLS:</p>
+<ul>
+<li>Enable firewall TLS decryption selectively at high-risk cross-zone or cross-account boundaries where mTLS and certificate pinning are not used, and maintain explicit bypass rules for incompatible flows.</li>
+<li>Where mTLS, latency, or CA management rules out firewall decryption, treat the firewall strictly as a Layer 3/4 <a href="Network_Segmentation_Cheat_Sheet.html#network-security-policy">network segmentation policy</a> control and rely on workload-level telemetry and <a href="https://csrc.nist.gov/pubs/sp/800/94/final">host-based intrusion detection and prevention systems (IDPS)</a> to detect lateral movement on the host.</li>
+<li>If the architecture already terminates TLS at internal API gateways or service-mesh proxies, enforce Layer 7 inspection and authorization at those endpoints instead of decrypting traffic again at a middlebox (see the <a href="Microservices_Security_Cheat_Sheet.html#service-to-service-authentication">Microservices Security Cheat Sheet</a>).</li>
+</ul>
+<h2 id="shared-responsibility-model">Shared Responsibility Model</h2>
+<p>The Shared Responsibility Model is a framework for cloud service providers (CSPs) and those selling cloud based services to properly identify and segment the responsibilities of the developer and the provider. This is broken down into different levels of control, corresponding to different elements/layers of the technology stack. Generally, components like physical computing devices and data center space are the responsibility of the CSP. Depending on the level of <a href="#self-managed-tooling">management</a>, the developer could be responsible for the entire stack from operating system on up, or only for some ancillary functionality, code or administration.</p>
+<p>This responsibility model is often categorized into three levels of service called:</p>
+<ul>
+<li>Infrastructure as a Service (<a href="#iaas">IaaS</a>)</li>
+<li>Platform as a Service (<a href="#paas">PaaS</a>)</li>
+<li>Software as a Service (<a href="#saas">SaaS</a>)</li>
+</ul>
+<p><em>Many other service classifications exist, but aren't listed for simplicity and brevity.</em></p>
+<p>As each name indicates, the level of responsibility the CSP assumes is the level of "service" they provide. Each level provides its own set of pros and cons, discussed below.</p>
+<h3 id="iaas">IaaS</h3>
+<p>In the case of IaaS, the infrastructure is maintained by the CSP, while everything else is maintained by the developer. This includes:</p>
+<ul>
+<li>Authentication and authorization</li>
+<li>Data storage, access and management</li>
+<li>Certain networking tasks (ports, NACLs, etc)</li>
+<li>Application software</li>
+</ul>
+<p>This model favors developer configurability and flexibility, while being more complex and generally higher cost than other service models. It also most closely resembles on premise models which are waning in favor with large companies. Because of this, it may be easier to migrate certain applications to cloud IaaS, than to re-architect with a more cloud native architecture.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Control over most components</td>
+<td style="text-align: center;">Highest cost</td>
+</tr>
+<tr>
+<td style="text-align: center;">High level of flexilibity</td>
+<td style="text-align: center;">More required maintenance</td>
+</tr>
+<tr>
+<td style="text-align: center;">Easy transition from on-prem</td>
+<td style="text-align: center;">High level of complexity</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Responsibility is held almost exclusively by the developer, and must be secured as such</strong>. Everything, from network access control, operating system vulnerabilities, application vulnerabilities, data access, and authentication/authorization must be considered when developing an IaaS security strategy. Like described above, this offers a high level of control across almost everything in the technology stack, but can be very difficult to maintain without adequate resources going to tasks like version upgrades or end of life migrations. <em>(<a href="#update-strategy-for-self-managed-services">Self-managed security updates</a> are discussed in greater detail below.)</em></p>
+<h3 id="paas">PaaS</h3>
+<p>Platform as a Service is in the middle between IaaS and SaaS. The developer controls:</p>
+<ul>
+<li>Application authentication and authorization</li>
+<li>Application software</li>
+<li>External data storage</li>
+</ul>
+<p>It provides neatly packaged code hosting and containerized options, which allow smaller development teams or less experienced developers a way to get started with their applications while ignoring more complex or superfluous computing tasks. It is generally less expensive than IaaS, while still retaining some control over elements that a SaaS system does not provide. However, developers could have problems with the specific limitations of the offering used, or issues with compatibility, as the code must work with the correct container, framework or language version.</p>
+<p>Also, while scalability is very dependent on provider and setup, PaaS usually provides higher scalability due to containerization options and common, repeatable base OS systems. Compared to IaaS, where scalability must be built by the developer, and SaaS, where the performance is very platform specific.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Easier to onboard and maintain</td>
+<td style="text-align: center;">Potential compatibility issues</td>
+</tr>
+<tr>
+<td style="text-align: center;">Better scalability</td>
+<td style="text-align: center;">Offering specific limitations</td>
+</tr>
+</tbody>
+</table>
+<p>Manual security in PaaS solutions is similarly less extensive (compared to IaaS). Application specific authentication and authorization must still be handled by the developer, along with any access to external data systems. However, the CSP is responsible for securing containerized instances, operating systems, ephemeral files systems, and certain networking controls.</p>
+<h3 id="saas">SaaS</h3>
+<p>The Software as a Service model is identified by a nearly complete product, where the end user only has to configure or customize small details in order to meet their needs. The user generally controls:</p>
+<ul>
+<li>Configuration, administration and/or code within the product's boundaries</li>
+<li>Some user access, such as designating administrators</li>
+<li>High level connections to other products, through permissions or integrations</li>
+</ul>
+<p>The entire technology stack is controlled by the provider (cloud service or other software company), and the developer will only make relatively small tweaks to meet custom needs. This limits cost and maintenance, and problems can typically be solved with a provider's customer support, as opposed to needing technical knowledge to troubleshoot the whole tech stack.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Pros</th>
+<th style="text-align: center;">Cons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">Low maintenance</td>
+<td style="text-align: center;">Restricted by provider constraints</td>
+</tr>
+<tr>
+<td style="text-align: center;">Inexpensive</td>
+<td style="text-align: center;">Minimal control</td>
+</tr>
+<tr>
+<td style="text-align: center;">Customer support/troubleshooting</td>
+<td style="text-align: center;">Minimal insight/oversight</td>
+</tr>
+</tbody>
+</table>
+<p>Security with SaaS is simultaneously the easiest and most difficult, due to the lack of control expressed above. A developer will only have to manage a small set of security functions, like some access controls, the data trust/sharing relationship with integrations, and any security implications of customizations. All other layers of security are controlled by the provider. This means that any security fixes will be out of the developer's hands, and therefore could be handled in a untimely manner, or not to a satisfactory level of security for an end user (depending on security needs). However, such fixes won't require end user involvement and resources, making them easier from the perspective of cost and maintenance burden.</p>
+<p><em>Note: When looking for SaaS solutions, consider asking for a company's attestation records and proof of compliance to standards like <a href="https://www.iso.org/standard/27001">ISO 27001</a>. Listed below are links to each of the major CSPs' attestation sites for additional understanding.</em></p>
+<ul>
+<li><a href="https://cloud.google.com/security/compliance/offerings">GCP</a></li>
+<li><a href="https://aws.amazon.com/compliance/programs/">AWS</a></li>
+<li><a href="https://servicetrust.microsoft.com/ViewPage/HomePageVNext">Azure</a></li>
+</ul>
+<h3 id="self-managed-tooling">Self-managed tooling</h3>
+<p>Another way to describe this shared responsibility model more generically is by categorizing cloud tooling on a spectrum of "management". Fully managed services leave very little for the end developer to handle besides some coding or administrative functionality (SaaS), while self-managed systems require much more overhead to maintain (IaaS).</p>
+<p>AWS provides an excellent example of this difference in management, identifying where some of their different products fall onto different points in the spectrum.</p>
+<p></p>
+<p><em>Note: It is hard to indicate exactly which offerings are considered what type of service (Ex: IaaS vs PaaS). Developers should look to understand the model which applies to the specific tool they are using.</em></p>
+<h4 id="update-strategy-for-self-managed-services">Update Strategy for Self-managed Services</h4>
+<p>Self-managed tooling will require additional overhead by developers and support engineers. Depending on the tool, basic version updates, upgrades to images like <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AMIs.html">AMIs</a> or <a href="https://cloud.google.com/compute/docs/images">Compute Images</a>, or other operating system level maintenance will be required. Use automation to regularly update minor versions or <a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-tutorial-update-patch-golden-ami.html">images</a>, and schedule time in development cycles for refreshing stale resources.</p>
+<h4 id="avoid-gaps-in-managed-service-security">Avoid Gaps in Managed Service Security</h4>
+<p>Managed services will offer some level of security, like updating and securing the underlying hardware which runs application code. However, the development team are still responsible for many aspects of security in the system. Ensure developers understand what security will be their responsibility based on tool selection. Likely the following will be partially or wholly the responsibility of the developer:</p>
+<ul>
+<li>Authentication and authorization</li>
+<li>Logging and monitoring</li>
+<li>Code security (<a href="https://owasp.org/www-project-top-ten/">OWASP Top 10</a>)</li>
+<li>Third-party library patching</li>
+</ul>
+<p>Refer to the documentation provided by the cloud service provider to understand which aspects of security are the responsibility of each party, based on the selected service. For example, in the case of serverless functions:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-security.html">AWS Lambda</a></li>
+<li><a href="https://cloud.google.com/functions/docs/securing">GCP Cloud Functions</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/architecture/serverless-quest/functions-app-security">Azure Functions</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.cisa.gov/sites/default/files/publications/Cloud%20Security%20Technical%20Reference%20Architecture.pdf">CISA: Cloud Security Technical Reference Architecture</a></li>
+<li><a href="https://www.cisa.gov/sites/default/files/2023-04/zero_trust_maturity_model_v2_508.pdf">CISA: Zero Trust Maturity Model Version 2.0</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/1800/37/final">NIST SP 1800-37: Addressing Visibility Challenges with TLS 1.3 within the Enterprise</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,274 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="deserialization-cheat-sheet">Deserialization Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This article is focused on providing clear, actionable guidance for safely deserializing untrusted data in your applications.</p>
+<h2 id="what-is-deserialization">What is Deserialization</h2>
+<p><strong>Serialization</strong> is the process of turning some object into a data format that can be restored later. People often serialize objects in order to save them for storage, or to send as part of communications.</p>
+<p><strong>Deserialization</strong> is the reverse of that process, taking data structured in some format, and rebuilding it into an object. Today, the most popular data format for serializing data is JSON. Before that, it was XML.</p>
+<p>However, many programming languages have native ways to serialize objects. These native formats usually offer more features than JSON or XML, including customization of the serialization process.</p>
+<p>Unfortunately, the features of these native deserialization mechanisms can sometimes be repurposed for malicious effect when operating on untrusted data. Attacks against deserializers have been found to allow denial-of-service, access control, or remote code execution (RCE) attacks.</p>
+<h2 id="guidance-on-deserializing-objects-safely">Guidance on Deserializing Objects Safely</h2>
+<p>The following language-specific guidance attempts to enumerate safe methodologies for deserializing data that can't be trusted.</p>
+<h3 id="php">PHP</h3>
+<h4 id="clear-box-review">Clear-box Review</h4>
+<p>Check the use of <a href="https://www.php.net/manual/en/function.unserialize.php"><code>unserialize()</code></a> function and review how the external parameters are accepted. Use a safe, standard data interchange format such as JSON (via <code>json_decode()</code> and <code>json_encode()</code>) if you need to pass serialized data to the user.</p>
+<h3 id="python">Python</h3>
+<h4 id="opaque-box-review">Opaque-box Review</h4>
+<p>If the traffic data contains the symbol dot <code>.</code> at the end, it's very likely that the data was sent in serialization. It will be only true if the data is not being encoded using Base64 or Hexadecimal schemas. If the data is being encoded, then it's best to check if the serialization is likely happening or not by looking at the starting characters of the parameter value. For example if data is Base64 encoded, then it will most likely start with <code>gASV</code>.</p>
+<h4 id="clear-box-review_1">Clear-box Review</h4>
+<p>Review the following APIs for untrusted input:</p>
+<ol>
+<li>
+<p>Uses of <a href="https://docs.python.org/3/library/pickle.html#pickle.loads"><code>pickle.load()</code> or <code>pickle.loads()</code></a>. Unpickling can execute arbitrary code; never unpickle untrusted data. <code>pickle.loads()</code> expects bytes-like input, not a Python 3 string.</p>
+</li>
+<li>
+<p>Uses of <a href="https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/__init__.py#L74-L156">PyYAML's unsafe loaders</a>, such as <code>yaml.unsafe_load()</code> or <code>yaml.load()</code> with <code>Loader=yaml.Loader</code> or <code>Loader=yaml.UnsafeLoader</code>. For untrusted YAML, use <a href="https://pyyaml.org/wiki/PyYAMLDocumentation#the-yaml-package"><code>yaml.safe_load()</code></a>, and do not register custom constructors that allow arbitrary object creation. Current PyYAML requires an explicit <code>Loader</code> argument for <code>yaml.load()</code>.</p>
+</li>
+<li>
+<p>Uses of <a href="https://jsonpickle.readthedocs.io/en/latest/api.html#jsonpickle.decode"><code>jsonpickle.decode()</code></a> with untrusted input.</p>
+</li>
+</ol>
+<h4 id="when-pickle-cannot-be-removed-yet">When pickle cannot be removed yet</h4>
+<p>Moving to a data-only format such as JSON remains the preferred fix. Never unpickle untrusted data. If a legacy application must continue using pickle with data from a trusted source, the following measures can reduce risk as defense in depth:</p>
+<ul>
+<li><strong>Restrict global resolution:</strong> Load pickles only through an <code>Unpickler</code> subclass that overrides <code>find_class()</code> to allow a short, explicit list of expected types and raises <code>pickle.UnpicklingError</code> for everything else. See Python's <a href="https://docs.python.org/3/library/pickle.html#restricting-globals">Restricting Globals</a> guidance. Review the allow-list carefully; this restriction reduces risk but does not make untrusted pickle data safe.</li>
+<li><strong>Audit class and function resolution:</strong> On Python 3.8 and later, register a hook with <a href="https://docs.python.org/3/library/sys.html#sys.addaudithook"><code>sys.addaudithook()</code></a> to record the <code>pickle.find_class</code> audit event, which includes the module and name being resolved. These events can help inventory the application's class and function lookups before introducing a restricted <code>find_class()</code> override. However, an override that returns allowed objects directly bypasses the default implementation and does not emit this audit event. If monitoring is required after introducing such an override, explicitly record the resolution and rejection decisions inside it. Audit hooks are intended primarily for monitoring and are not a security boundary or sandbox; do not rely on them to make untrusted pickle data safe.</li>
+</ul>
+<p>Treat these measures as defense in depth alongside authenticating the data before deserialization (see <a href="#only-deserialize-signed-data">Only Deserialize Signed Data</a>), not as a reason to accept pickles from untrusted sources.</p>
+<h3 id="java">Java</h3>
+<p>For historical research on Java deserialization and defensive allowlisting, see <a href="../assets/Deserialization_Cheat_Sheet_GOD16Deserialization.pdf">Java Deserialization Attacks — German OWASP Day 2016</a>.</p>
+<p>The following techniques can reduce risks when using <a href="https://docs.oracle.com/javase/7/docs/api/java/io/Serializable.html">Java's Serializable format</a>.</p>
+<p>Implementation advice:</p>
+<ul>
+<li>Configure <a href="https://docs.oracle.com/en/java/javase/17/core/serialization-filtering1.html">serialization filters</a> with an application-specific class allowlist and resource limits before reading objects.</li>
+<li>If maintaining a <code>resolveClass()</code> override, account for its <a href="#harden-your-own-javaioobjectinputstream">limitations below</a>; class checks alone do not bound resource consumption.</li>
+<li>On Java 17 and later, use a <a href="https://openjdk.org/jeps/415">JEP 415 context-specific filter factory</a> when multiple components or third-party libraries create deserialization streams.</li>
+</ul>
+<h4 id="clear-box-review_2">Clear-box Review</h4>
+<p>Be aware of the following Java API uses for potential serialization vulnerability.</p>
+<p>1. <code>XMLdecoder</code> with external user defined parameters</p>
+<p>2. <code>XStream</code> with <code>fromXML</code> method (xstream version &lt;= v1.4.6 is vulnerable to the serialization issue)</p>
+<p>3. <code>ObjectInputStream</code> with <code>readObject</code></p>
+<p>4. Uses of <code>readObject</code>, <code>readObjectNoData</code>, <code>readResolve</code> or <code>readExternal</code></p>
+<p>5. <code>ObjectInputStream.readUnshared</code></p>
+<p>6. <code>Serializable</code></p>
+<h4 id="opaque-box-review_1">Opaque-box Review</h4>
+<p>If the captured traffic data includes the following patterns, it may suggest that the data was sent in Java serialization streams:</p>
+<ul>
+<li><code>AC ED 00 05</code> in Hex</li>
+<li><code>rO0</code> in Base64</li>
+<li><code>Content-type</code> header of an HTTP response set to <code>application/x-java-serialized-object</code></li>
+</ul>
+<h4 id="prevent-data-leakage-and-trusted-field-clobbering">Prevent Data Leakage and Trusted Field Clobbering</h4>
+<p>If there are data members of an object that should never be controlled by end users during deserialization or exposed to users during serialization, they should be declared as <a href="https://docs.oracle.com/javase/7/docs/platform/serialization/spec/serial-arch.html#7231">the <code>transient</code> keyword</a> (section <em>Protecting Sensitive Information</em>).</p>
+<p>For a class that defined as Serializable, the sensitive information variable should be declared as <code>private transient</code>.</p>
+<p>For example, the class <code>myAccount</code>, the variables 'profit' and 'margin' were declared as transient to prevent them from being serialized.</p>
+<pre><code class="language-java">public class myAccount implements Serializable
+{
+    private transient double profit; // declared transient
+
+    private transient double margin; // declared transient
+    ....
+</code></pre>
+<h4 id="prevent-deserialization-of-domain-objects">Prevent Deserialization of Domain Objects</h4>
+<p>Some of your application objects may be forced to implement <code>Serializable</code> due to their hierarchy. To guarantee that your application objects can't be deserialized, a <code>readObject()</code> method should be declared (with a <code>final</code> modifier) which always throws an exception:</p>
+<pre><code class="language-java">private final void readObject(ObjectInputStream in) throws java.io.IOException {
+    throw new java.io.IOException(&quot;Cannot be deserialized&quot;);
+}
+</code></pre>
+<h4 id="harden-your-own-javaioobjectinputstream">Harden Your Own java.io.ObjectInputStream</h4>
+<p>The <code>java.io.ObjectInputStream</code> class is used to deserialize objects. A custom class-resolution allowlist may be useful if:</p>
+<ul>
+<li>you can change the code that does the deserialization;</li>
+<li>you know what classes you expect to deserialize.</li>
+</ul>
+<p>The general idea is to override <code>ObjectInputStream.resolveClass()</code> to restrict ordinary class resolution during deserialization.</p>
+<p>This does not check every object: the <a href="https://docs.oracle.com/en/java/javase/17/docs/specs/serialization/input.html#the-objectinputstream-class">serialization specification</a> handles strings separately and resolves dynamic proxy class descriptors through <code>resolveProxyClass()</code>.</p>
+<p>The following example allows only <code>Bicycle</code> through <code>resolveClass()</code>. It is an illustrative class check, not a complete deserialization defense:</p>
+<pre><code class="language-java">public class LookAheadObjectInputStream extends ObjectInputStream {
+
+    public LookAheadObjectInputStream(InputStream inputStream) throws IOException {
+        super(inputStream);
+    }
+
+    /**
+    * Restrict ordinary class resolution to our expected Bicycle class
+    */
+    @Override
+    protected Class&lt;?&gt; resolveClass(ObjectStreamClass desc) throws IOException, ClassNotFoundException {
+        if (!desc.getName().equals(Bicycle.class.getName())) {
+            throw new InvalidClassException(&quot;Unauthorized deserialization attempt&quot;, desc.getName());
+        }
+        return super.resolveClass(desc);
+    }
+}
+</code></pre>
+<p>Use <a href="https://docs.oracle.com/en/java/javase/17/core/serialization-filtering1.html">serialization filtering</a> to combine a class allowlist with limits on graph depth, references, array lengths, and stream bytes. Also bound the serialized input size separately: filters are not called for concretely encoded strings or primitives. Filtering does not make arbitrary untrusted deserialization safe.</p>
+<p>If you maintain legacy <code>ObjectInputStream</code> subclassing code, <a href="https://commons.apache.org/proper/commons-io/javadocs/api-2.5/org/apache/commons/io/serialization/ValidatingObjectInputStream.html">Apache Commons IO <code>ValidatingObjectInputStream</code></a> provides a <code>resolveClass()</code>-based allowlist wrapper, though built-in <a href="https://docs.oracle.com/en/java/javase/21/core/serialization-filtering1.html">JDK serialization filtering</a> is preferred.</p>
+<h4 id="use-jdk-serialization-filtering-jep-290-and-jep-415">Use JDK Serialization Filtering (JEP 290 and JEP 415)</h4>
+<p>Rather than subclassing every stream or relying on reactive gadget-class denylists, configure built-in JDK serialization filtering. Reactive denylists are insufficient as a primary defense because any serializable class on the application, dependency, or JDK classpath whose deserialization triggers side effects can form a new gadget chain.</p>
+<ul>
+<li><strong>Use JEP 290 (<code>ObjectInputFilter</code>) for allowlists and resource limits:</strong> <a href="https://openjdk.org/jeps/290">JEP 290</a> introduced <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/ObjectInputFilter.html"><code>ObjectInputFilter</code></a> for both per-stream filtering (<code>ObjectInputStream.setObjectInputFilter</code>) and static JVM-wide filtering (<code>-Djdk.serialFilter</code>, <code>conf/security/java.security</code>, or <code>ObjectInputFilter.Config.setSerialFilter</code>). Prefer application-specific <a href="https://docs.oracle.com/en/java/javase/21/core/allow-lists-and-reject-lists.html">allowlists</a> paired with resource limits (<code>maxdepth</code>, <code>maxrefs</code>, <code>maxbytes</code>, and <code>maxarray</code>), which are evaluated before class patterns. Explicitly reject unmatched classes because pattern filters leave them <code>UNDECIDED</code> (allowed by default): on Java 9–16, end pattern filters with <code>!*</code> or write a custom filter that explicitly returns <code>Status.REJECTED</code> for unmatched classes; on Java 17+, <code>ObjectInputFilter.rejectUndecidedClass()</code> can wrap a filter to map <code>UNDECIDED</code> class results to <code>REJECTED</code>.</li>
+<li><strong>Use JEP 415 filter factories (Java 17+) for context-specific policies:</strong> A single static global allowlist does not scale cleanly to multi-library applications (often becoming overly permissive or breaking legitimate callers), and per-stream calls do not cover <code>ObjectInputStream</code> instances opened inside third-party libraries. <a href="https://openjdk.org/jeps/415">JEP 415</a> adds JVM-wide filter factories (<code>-Djdk.serialFilterFactory</code> or <code>ObjectInputFilter.Config.setSerialFilterFactory</code>) invoked whenever any stream is constructed or updated. Filter factories provide a selection and composition mechanism, not secure default policies. Note that <code>ObjectInputFilter.merge()</code> (Java 17+) is not an intersection of allowlists: <code>REJECTED</code> from either filter yields <code>REJECTED</code>, otherwise <code>ALLOWED</code> from either filter yields <code>ALLOWED</code>, and otherwise the result is <code>UNDECIDED</code>. Consequently, an <code>ALLOWED</code> result from a context-specific filter overrides an <code>UNDECIDED</code> result from another filter. Calling <code>merge()</code> alone does not guarantee secure composition—design the filter factory deliberately so mandatory restrictions cannot be bypassed by a more permissive context-specific or stream-specific filter.</li>
+<li><strong>Check Java version compatibility:</strong> The standard <code>java.io.ObjectInputFilter</code> API applies from <strong>Java 9+</strong>, while JEP 415 filter factories and helper methods such as <code>ObjectInputFilter.merge()</code> and <code>ObjectInputFilter.rejectUndecidedClass()</code> require <strong>Java 17+</strong>. Java 8 (<code>8u121+</code>) received a backport supporting <code>jdk.serialFilter</code> and an internal <code>sun.misc.ObjectInputFilter</code> API documented in the <a href="https://docs.oracle.com/javase/8/docs/technotes/guides/serialization/filters/serialization-filtering.html">Java SE 8 Serialization Filtering guide</a>; do not imply or assume that standard Java 9+ APIs or Java 17 JEP 415 capabilities are available on Java 8.</li>
+<li><strong>Account for filter limitations:</strong><ul>
+<li>Application-specific serialization filtering is <strong>not enabled by default</strong> (the JDK enables built-in starting-point filters only for RMI Registry, RMI Distributed Garbage Collector, and JMX).</li>
+<li>Filtering does <strong>not</strong> make deserializing arbitrary untrusted Java data safe; allowed classes can still contain unsafe deserialization callbacks, such as <code>readObject()</code> or <code>readResolve()</code>.</li>
+<li>Primitives and concretely encoded <code>String</code> values do not trigger class filtering (though arrays trigger checks with array type and length), and subsequent instances of an already-checked class are not necessarily rechecked by class.</li>
+<li><a href="https://docs.oracle.com/en/java/javase/21/core/creating-pattern-based-filters.html">Pattern-based filters</a> are stateless, cannot vary <code>maxarray</code> per element type, treat whitespace as significant, and do not match interfaces implemented by deserialized classes unless those interfaces are explicitly referenced in the stream.</li>
+<li>Global filters and filter factories are configured once per JVM lifetime; <code>System.setProperty</code> after <code>ObjectInputFilter.Config</code> initialization has no effect, and invalid configuration causes <code>IllegalStateException</code> on stream creation.</li>
+</ul>
+</li>
+</ul>
+<h4 id="other-deserialization-libraries-and-formats">Other Deserialization Libraries and Formats</h4>
+<p>While the advice above is focused on <a href="https://docs.oracle.com/javase/7/docs/api/java/io/Serializable.html">Java's Serializable format</a>, there are a number of other libraries
+that use other formats for deserialization. Many of these libraries may have similar security
+issues if not configured correctly. This section lists some of these libraries and
+recommended configuration options to avoid security issues when deserializing untrusted data:</p>
+<p><strong>Can be used safely with default configuration:</strong></p>
+<p>The following libraries can be used safely with default configuration:</p>
+<ul>
+<li><strong><a href="https://github.com/alibaba/fastjson2">fastjson2</a></strong> (JSON) - can be used safely as long as
+the <a href="https://github.com/alibaba/fastjson2/wiki/fastjson2_autotype_cn"><strong>autotype</strong></a> option is not turned on</li>
+<li><strong><a href="https://github.com/FasterXML/jackson-databind">jackson-databind</a></strong> (JSON) - can be used safely as long
+as polymorphism is not used (<a href="https://cowtowncoder.medium.com/on-jackson-cves-dont-panic-here-is-what-you-need-to-know-54cd0d6e8062">see blog post</a>)</li>
+<li><strong><a href="https://github.com/EsotericSoftware/kryo">Kryo v5.0.0+</a></strong> (custom format) - can be used safely
+as long as class registration is not turned <strong>off</strong> (<a href="https://github.com/EsotericSoftware/kryo#optional-registration">see documentation</a>
+and <a href="https://github.com/EsotericSoftware/kryo/issues/929">this issue</a>)</li>
+<li><strong><a href="https://github.com/EsotericSoftware/yamlbeans">YamlBeans v1.16+</a></strong> (YAML) - can be used safely
+as long as the <strong>UnsafeYamlConfig</strong> class isn't used (see <a href="https://github.com/EsotericSoftware/yamlbeans/commit/b1122588e7610ae4e0d516c50d08c94ee87946e6">this commit</a>)<ul>
+<li><em>NOTE: because these versions are not available in Maven Central,
+<a href="https://github.com/Contrast-Security-OSS/yamlbeans">a fork exists</a> that can be used instead.</em></li>
+</ul>
+</li>
+<li><strong><a href="https://x-stream.github.io/">XStream v1.4.17+</a></strong> (JSON and XML) - can be used safely
+as long as the allowlist and other security controls are not relaxed (<a href="https://x-stream.github.io/security.html">see documentation</a>)</li>
+</ul>
+<p><strong>Requires configuration before can be used safely:</strong></p>
+<p>The following libraries require configuration options to be set before they can be used safely:</p>
+<ul>
+<li><strong><a href="https://github.com/alibaba/fastjson">fastjson v1.2.68+</a></strong> (JSON) - cannot be used safely unless
+the <a href="https://github.com/alibaba/fastjson/wiki/fastjson_safemode_en"><strong>safemode</strong></a> option is turned on, which disables
+deserialization of any class (<a href="https://github.com/alibaba/fastjson/wiki/enable_autotype">see documentation</a>).
+Previous versions are not safe.</li>
+<li><strong><a href="https://github.com/jdereg/json-io">json-io</a></strong> (JSON) - cannot be used safely since the use of <strong>@type</strong> property in
+JSON allows deserialization of any class. Can only be used safely in following situations:<ul>
+<li>In <a href="https://github.com/jdereg/json-io/blob/master/user-guide.md#non-typed-usage">non-typed mode</a> using the <strong>JsonReader.USE_MAPS</strong> setting which turns off generic object deserialization</li>
+<li><a href="https://github.com/jdereg/json-io/blob/master/user-guide.md#customization-technique-4-custom-serializer">With a custom deserializer</a> controlling which classes get deserialized</li>
+</ul>
+</li>
+<li><strong><a href="https://github.com/EsotericSoftware/kryo">Kryo &lt; v5.0.0</a></strong> (custom format) - cannot be used safely unless class registration is turned <strong>on</strong>,
+which disables deserialization of any class (<a href="https://github.com/EsotericSoftware/kryo#optional-registration">see documentation</a>
+and <a href="https://github.com/EsotericSoftware/kryo/issues/929">this issue</a>)<ul>
+<li><em>NOTE: other wrappers exist around Kryo such as <a href="https://github.com/twitter/chill">Chill</a>, which may also have class registration
+not required by default regardless of the underlying version of Kryo being used</em></li>
+</ul>
+</li>
+<li><strong><a href="https://bitbucket.org/snakeyaml/snakeyaml/src">SnakeYAML</a></strong> (YAML) - cannot be used safely unless
+the <strong>org.yaml.snakeyaml.constructor.SafeConstructor</strong> class is used, which disables
+deserialization of any class (<a href="https://bitbucket.org/snakeyaml/snakeyaml/wiki/CVE-2022-1471">see docs</a>)</li>
+</ul>
+<p><strong>Cannot be used safely:</strong></p>
+<p>The following libraries are either no longer maintained or cannot be used safely with untrusted input:</p>
+<ul>
+<li><strong><a href="https://github.com/castor-data-binding/castor">Castor</a></strong> (XML) - appears to be abandoned with no commits since 2016</li>
+<li><strong><a href="https://github.com/alibaba/fastjson">fastjson &lt; v1.2.68</a></strong> (JSON) - these versions allows deserialization of any class
+(<a href="https://github.com/alibaba/fastjson/wiki/enable_autotype">see documentation</a>)</li>
+<li><strong><a href="https://docs.oracle.com/javase/8/docs/api/java/beans/XMLDecoder.html">XMLDecoder in the JDK</a></strong> (XML) - <em>"close to impossible to securely deserialize Java objects in this format from untrusted inputs"</em>
+("Red Hat Defensive Coding Guide", <a href="https://redhat-crypto.gitlab.io/defensive-coding-guide/#sect-Defensive_Coding-Tasks-Serialization-XML">end of section 2.6.5</a>)</li>
+<li><strong><a href="https://x-stream.github.io/">XStream &lt; v1.4.17</a></strong> (JSON and XML) - these versions allows deserialization of any class (see <a href="https://x-stream.github.io/security.html#explicit">documentation</a>)</li>
+<li><strong><a href="https://github.com/EsotericSoftware/yamlbeans">YamlBeans &lt; v1.16</a></strong> (YAML) - these versions allows deserialization of any class
+(see <a href="https://github.com/Contrast-Security-OSS/yamlbeans/blob/main/SECURITY.md">this document</a>)</li>
+</ul>
+<h3 id="net-csharp">.Net CSharp</h3>
+<h4 id="clear-box-review_3">Clear-box Review</h4>
+<p>Search the source code for the following terms:</p>
+<ol>
+<li><code>TypeNameHandling</code></li>
+<li><code>JavaScriptTypeResolver</code></li>
+</ol>
+<p>Look for any serializers where the type is set by a user controlled variable.</p>
+<h4 id="opaque-box-review_2">Opaque-box Review</h4>
+<p>Search for the following base64 encoded content that starts with:</p>
+<pre><code class="language-text">AAEAAAD/////
+</code></pre>
+<p>Search for content with the following text:</p>
+<ol>
+<li><code>TypeObject</code></li>
+<li><code>$type:</code></li>
+</ol>
+<h4 id="general-precautions">General Precautions</h4>
+<p>Microsoft has stated that the <code>BinaryFormatter</code> type is dangerous and cannot be secured. As such, it should not be used. Full details are in the <a href="https://docs.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide">BinaryFormatter security guide</a>.</p>
+<p>Don't allow the datastream to define the type of object that the stream will be deserialized to. You can prevent this by for example using the <code>DataContractSerializer</code> or <code>XmlSerializer</code> if at all possible.</p>
+<p>Where <code>JSON.Net</code> is being used make sure the <code>TypeNameHandling</code> is only set to <code>None</code>.</p>
+<pre><code class="language-csharp">TypeNameHandling = TypeNameHandling.None
+</code></pre>
+<p>If <code>JavaScriptSerializer</code> is to be used then do not use it with a <code>JavaScriptTypeResolver</code>.</p>
+<p>If you must deserialize data streams that define their own type, then restrict the types that are allowed to be deserialized. One should be aware that this is still risky as many native .Net types potentially dangerous in themselves. e.g.</p>
+<pre><code class="language-csharp">System.IO.FileInfo
+</code></pre>
+<p><code>FileInfo</code> objects that reference files actually on the server can when deserialized, change the properties of those files e.g. to read-only, creating a potential denial of service attack.</p>
+<p>Even if you have limited the types that can be deserialized remember that some types have properties that are risky. <code>System.ComponentModel.DataAnnotations.ValidationException</code>, for example has a property <code>Value</code> of type <code>Object</code>. if this type is the type allowed for deserialization then an attacker can set the <code>Value</code> property to any object type they choose.</p>
+<p>Attackers should be prevented from steering the type that will be instantiated. If this is possible then even <code>DataContractSerializer</code> or <code>XmlSerializer</code> can be subverted e.g.</p>
+<pre><code class="language-csharp">// Action below is dangerous if the attacker can change the data in the database
+var typename = GetTransactionTypeFromDatabase();
+
+var serializer = new DataContractJsonSerializer(Type.GetType(typename));
+
+var obj = serializer.ReadObject(ms);
+</code></pre>
+<p>Execution can occur within certain .Net types during deserialization. Creating a control such as the one shown below is ineffective.</p>
+<pre><code class="language-csharp">var suspectObject = myBinaryFormatter.Deserialize(untrustedData);
+
+//Check below is too late! Execution may have already occurred.
+if (suspectObject is SomeDangerousObjectType)
+{
+    //generate warnings and dispose of suspectObject
+}
+</code></pre>
+<p>For <code>JSON.Net</code> it is possible to create a safer form of allow-list control using a custom <code>SerializationBinder</code>.</p>
+<p>Try to keep up-to-date on known .Net insecure deserialization gadgets and pay special attention where such types can be created by your deserialization processes. <strong>A deserializer can only instantiate types that it knows about</strong>.</p>
+<p>Try to keep any code that might create potential gadgets separate from any code that has internet connectivity. As an example <code>System.Windows.Data.ObjectDataProvider</code> used in WPF applications is a known gadget that allows arbitrary method invocation. It would be risky to have this a reference to this assembly in a REST service project that deserializes untrusted data.</p>
+<h4 id="known-net-rce-gadgets">Known .NET RCE Gadgets</h4>
+<ul>
+<li><code>System.Configuration.Install.AssemblyInstaller</code></li>
+<li><code>System.Activities.Presentation.WorkflowDesigner</code></li>
+<li><code>System.Windows.ResourceDictionary</code></li>
+<li><code>System.Windows.Data.ObjectDataProvider</code></li>
+<li><code>System.Windows.Forms.BindingSource</code></li>
+<li><code>Microsoft.Exchange.Management.SystemManager.WinForms.ExchangeSettingsProvider</code></li>
+<li><code>System.Data.DataViewManager, System.Xml.XmlDocument/XmlDataDocument</code></li>
+<li><code>System.Management.Automation.PSObject</code></li>
+</ul>
+<h2 id="language-agnostic-methods-for-deserializing-safely">Language-Agnostic Methods for Deserializing Safely</h2>
+<h3 id="using-alternative-data-formats">Using Alternative Data Formats</h3>
+<p>A great reduction of risk is achieved by avoiding native (de)serialization formats. By switching to a pure data format like JSON or XML, you lessen the chance of custom deserialization logic being repurposed towards malicious ends.</p>
+<p>Many applications rely on a <a href="https://en.wikipedia.org/wiki/Data_transfer_object">data-transfer object pattern</a> that involves creating a separate domain of objects for the explicit purpose data transfer. Of course, it's still possible that the application will make security mistakes after a pure data object is parsed.</p>
+<h3 id="only-deserialize-signed-data">Only Deserialize Signed Data</h3>
+<p>If the application knows before deserialization which messages will need to be processed, they could sign them as part of the serialization process. The application could then to choose not to deserialize any message which didn't have an authenticated signature.</p>
+<h2 id="detection-tools">Detection Tools</h2>
+<ul>
+<li><a href="https://github.com/GrrrDog/Java-Deserialization-Cheat-Sheet">Java deserialization cheat sheet aimed at pen testers</a></li>
+<li><a href="https://github.com/frohoff/ysoserial">A proof-of-concept tool for generating payloads that exploit unsafe Java object deserialization.</a></li>
+<li><a href="https://github.com/brianwrf/hackUtils">Java De-serialization toolkits</a></li>
+<li><a href="https://github.com/frohoff/ysoserial">Java de-serialization tool</a></li>
+<li><a href="https://github.com/pwntester/ysoserial.net">.Net payload generator</a></li>
+<li><a href="https://github.com/federicodotta/Java-Deserialization-Scanner/releases">Burp Suite extension</a></li>
+<li><a href="https://github.com/mbechler/serianalyzer">Serianalyzer is a static bytecode analyzer for deserialization</a></li>
+<li><a href="https://github.com/mbechler/marshalsec">Payload generator</a></li>
+<li><a href="https://github.com/modzero/modjoda">Android Java Deserialization Vulnerability Tester</a></li>
+<li>Burp Suite Extension<ul>
+<li><a href="https://github.com/NetSPI/JavaSerialKiller">JavaSerialKiller</a></li>
+<li><a href="https://github.com/federicodotta/Java-Deserialization-Scanner">Java Deserialization Scanner</a></li>
+<li><a href="https://github.com/summitt/burp-ysoserial">Burp-ysoserial</a></li>
+<li><a href="https://github.com/DirectDefense/SuperSerial">SuperSerial</a></li>
+<li><a href="https://github.com/DirectDefense/SuperSerial-Active">SuperSerial-Active</a></li>
+</ul>
+</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.oracle.com/en/java/javase/21/core/serialization-filtering1.html">Oracle Java 21: Serialization Filtering</a></li>
+<li><a href="https://openjdk.org/jeps/415">OpenJDK JEP 415: Context-Specific Deserialization Filters</a></li>
+<li><a href="https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide">Microsoft: Deserialization Risks in Use of BinaryFormatter and Related Types</a></li>
+<li><a href="https://docs.python.org/3/library/pickle.html">Python: pickle Security Warning</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

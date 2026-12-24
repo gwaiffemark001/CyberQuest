@@ -1,0 +1,158 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="nosql-security-cheat-sheet">NoSQL Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>NoSQL databases (MongoDB, CouchDB, Cassandra etc.) power many modern applications with flexible schemas and horizontal scale.
+This cheat sheet summarizes guidance to reduce risk when using NoSQL systems.</p>
+<h2 id="threats-common-failure-modes">Threats &amp; Common Failure Modes</h2>
+<ul>
+<li><strong>NoSQL Injection</strong> — Unsafe construction of query objects or query strings from untrusted input.</li>
+<li><strong>Exposed Management Interfaces</strong> — Admin GUIs, database ports or REST endpoints exposed to the internet.</li>
+<li><strong>Weak/No Authentication &amp; Authorization</strong> — Default open access or excessive privileges for clients.</li>
+<li><strong>Insecure Network Exposure</strong> — No TLS, open ports, insufficient network segmentation.</li>
+<li><strong>Insecure Defaults</strong> — Default admin accounts, default passwords, unsecured configs.</li>
+<li><strong>Poor Access Control Models</strong> — Coarse roles allowing lateral abuse.</li>
+<li><strong>Insecure Serialization / Deserialization</strong> — Remote code execution via unsafe object deserialization.</li>
+<li><strong>Misconfigured CORS / Public APIs</strong> — APIs accidentally allow cross-origin requests or wide access.</li>
+<li><strong>Credential &amp; Secret Leaks</strong> — Hardcoded DB credentials in code, images, CI logs.</li>
+<li><strong>Unsafe Backup Exposure</strong> — Backups left unencrypted or publicly accessible.</li>
+<li><strong>Supply-chain / Dependency Risks</strong> — Vulnerable drivers, ORMs/ODMs, or plugins.</li>
+</ul>
+<h2 id="secure-by-design-principles">Secure-by-Design Principles</h2>
+<ul>
+<li><strong>Treat all input as untrusted</strong> — validate, sanitize, and normalize.</li>
+<li><strong>Use least privilege</strong> — narrow roles for users, services, and operators.</li>
+<li><strong>Defense in depth</strong> — combine network controls, auth, input validation, and monitoring.</li>
+<li><strong>Secure defaults</strong> — change default ports/accounts, enable auth and TLS by default.</li>
+<li><strong>Automate secrets &amp; rotation</strong> — vaults and short-lived credentials.</li>
+<li><strong>Monitor &amp; audit</strong> — log access and detect anomalies.</li>
+</ul>
+<h2 id="practical-defenses-examples">Practical Defenses &amp; Examples</h2>
+<h3 id="prevent-nosql-injection">Prevent NoSQL Injection</h3>
+<p><strong>Unsafe (string-based filter building — Node.js / MongoDB):</strong></p>
+<pre><code class="language-js">// DANGEROUS: building query from untrusted input
+const q = &quot;{ name: '&quot; + req.query.name + &quot;' }&quot;;
+const filter = eval(&quot;(&quot; + q + &quot;)&quot;); // NEVER do this
+db.collection('users').find(filter)
+</code></pre>
+<p><strong>Safe (use driver query objects / parameterization):</strong></p>
+<p>Building a query object does not prevent operator injection when an untrusted value is itself an object. For example, MongoDB interprets <code>{ name: { $ne: "" } }</code> as a <a href="https://www.mongodb.com/docs/manual/reference/operator/query/ne/">not-equal query</a>. Validate the expected scalar type before constructing the filter; do not pass client-supplied objects through as field values.</p>
+<pre><code class="language-js">const name = req.query.name;
+if (typeof name !== 'string') throw new Error(&quot;Invalid name&quot;);
+const filter = { name };
+db.collection('users').find(filter)
+</code></pre>
+<p><strong>Additional pattern rejection:</strong></p>
+<pre><code class="language-js">// Reject a pattern in the serialized request body.
+if (JSON.stringify(req.body).includes('&quot;$')) throw Error(&quot;Invalid input&quot;);
+</code></pre>
+<p>This <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify#description"><code>JSON.stringify()</code></a> check is a denylist, not an operator allowlist. It also rejects ordinary string values that begin with <code>$</code>, and it does not validate allowed fields or their types. Use <a href="Input_Validation_Cheat_Sheet.html#input-validation-strategies">field-specific validation</a> before building queries.</p>
+<p>Notes:</p>
+<ul>
+<li>Do <strong>not</strong> accept raw JSON fragments from the client to execute as queries.</li>
+<li>Disallow client-controlled query operators (like <code>$where</code>, <code>$regex</code>, or <code>$expr</code>) unless strictly required and validated.</li>
+<li>For text-based search parameters, use safe driver APIs (e.g., <code>$text</code> with controlled input).</li>
+</ul>
+<h3 id="use-secure-driver-odm-patterns">Use Secure Driver / ODM Patterns</h3>
+<ul>
+<li>Prefer high-level APIs (ODM/ORM) that build queries safely (e.g., Mongoose, Spring Data, Datastax driver patterns).</li>
+<li>Avoid <code>.eval()</code>-like functionality and raw query execution from untrusted data.</li>
+<li>Sanitize and validate any raw expressions before passing to the DB.</li>
+</ul>
+<h4 id="example-pymongo-safe-usage">Example — PyMongo safe usage</h4>
+<pre><code class="language-python">from pymongo import MongoClient
+client = MongoClient(uri, tls=True)
+collection = client.mydb.users
+if not isinstance(email_input, str):
+    raise ValueError(&quot;Invalid email&quot;)
+user = collection.find_one({&quot;email&quot;: email_input})
+</code></pre>
+<h3 id="example-in-java">Example in Java</h3>
+<p>This example uses the Java driver's <a href="https://www.mongodb.com/docs/drivers/java/sync/current/builders/filters/">equality filter builder</a> with a string value:</p>
+<pre><code class="language-java">MongoCollection&lt;Document&gt; collection = this.getCollection();
+Bson expression = Filters.eq(&quot;borough&quot;, userInput);
+FindIterable&lt;Document&gt; restaurants = collection.find(expression);
+</code></pre>
+<h3 id="authentication-authorization">Authentication &amp; Authorization</h3>
+<ul>
+<li><strong>Enable authentication</strong> (do not run databases unauthenticated).</li>
+<li>Use <strong>role-based access control (RBAC)</strong>, least privilege for service accounts.</li>
+<li>Use <strong>separate users</strong> for admin/backup/readonly/application.</li>
+<li>Use identity federation or short-lived credentials when supported (e.g., AWS IAM -&gt; DynamoDB).</li>
+</ul>
+<p>For more information please check following cheat sheets:</p>
+<p><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">Authentication Cheat Sheet</a></p>
+<p><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a></p>
+<h3 id="network-transport-security">Network &amp; Transport Security</h3>
+<ul>
+<li><strong>Bind services to internal interfaces</strong>, not <code>0.0.0.0</code>.</li>
+<li>Use <strong>network segmentation / private subnets</strong> and security groups.</li>
+<li><strong>Enforce TLS</strong> (in transit encryption) for driver connections and admin consoles.</li>
+<li>Turn off remote management or restrict it to admin networks/VPNs.</li>
+</ul>
+<h3 id="configuration-hardening">Configuration Hardening</h3>
+<ul>
+<li>Change default ports and disable sample/demo users.</li>
+<li>Turn off or restrict features that execute code on the server, such as <a href="https://www.mongodb.com/docs/drivers/client-libraries-best-practices/#restrict-server-side-javascript-execution">MongoDB server-side JavaScript</a>.</li>
+<li>Require TLS for internal replication links where supported.</li>
+</ul>
+<h3 id="secrets-management">Secrets Management</h3>
+<ul>
+<li>Do <strong>not</strong> hardcode DB credentials — use a secret manager (Vault, AWS Secrets Manager, Azure Key Vault).</li>
+<li>Avoid baking credentials into container images or environment variables in CI logs.</li>
+<li>Rotate credentials regularly and use ephemeral tokens when possible.</li>
+</ul>
+<h3 id="logging-monitoring-auditing">Logging, Monitoring &amp; Auditing</h3>
+<ul>
+<li>Enable audit logging (connection attempts, admin actions, failed auth).</li>
+<li>Send logs to a tamper-evident SIEM.</li>
+<li>Alert on anomalous patterns (spike in queries, slow queries, large data exports).</li>
+<li>Monitor for suspicious commands (e.g., admin actions, <code>$where</code>, map-reduce jobs).</li>
+</ul>
+<h3 id="backups-snapshots">Backups &amp; Snapshots</h3>
+<ul>
+<li>Encrypt backups at rest and during transfer.</li>
+<li>Restrict access to backup storage.</li>
+<li>Sanitize backups for PII as required by policy.</li>
+<li>Validate restore procedures regularly.</li>
+</ul>
+<h2 id="quick-nosql-security-checklist">Quick NoSQL Security Checklist</h2>
+<ul>
+<li>Enable authentication &amp; RBAC</li>
+<li>Enforce TLS for client and node communication</li>
+<li>Bind DB to internal IPs / use private networks</li>
+<li>Use least privilege service accounts</li>
+<li>Disallow client-controlled query operators unless validated</li>
+<li>Avoid raw query execution / eval on server</li>
+<li>Store credentials in secret manager &amp; rotate them</li>
+<li>Harden configs (disable unsafe defaults)</li>
+<li>Encrypt and secure backups</li>
+<li>Monitor/audit DB access and admin actions</li>
+<li>Keep DB and drivers patched</li>
+</ul>
+<h2 id="dos-and-donts">Do’s and Don’ts</h2>
+<p><strong>Do</strong>:</p>
+<ul>
+<li>Use driver query objects rather than building query strings.</li>
+<li>Validate and whitelist user-supplied fields (columns/keys).</li>
+<li>Restrict management interfaces and require MFA for admin access.</li>
+<li>Automate security testing in CI/CD pipelines.</li>
+</ul>
+<p><strong>Don’t</strong>:</p>
+<ul>
+<li>Expose DB ports/admin consoles to the public Internet.</li>
+<li>Accept raw JSON queries from clients or eval untrusted strings.</li>
+<li>Use root/admin DB accounts for application connections.</li>
+<li>Rely only on network controls to protect badly written queries.</li>
+</ul>
+<h2 id="examples-of-dangerous-patterns-brief">Examples of Dangerous Patterns (brief)</h2>
+<ul>
+<li>Accepting client-controlled <code>$where</code> expressions executes untrusted JavaScript inside MongoDB and can consume excessive resources. Use standard query operators instead, and <a href="https://www.mongodb.com/docs/drivers/client-libraries-best-practices/#restrict-server-side-javascript-execution">disable server-side scripting</a> when it is not needed.</li>
+<li>Concatenating user input into query language strings or shell commands for DB tools.</li>
+<li>Leaving MongoDB unsecured (no auth) listening on public IP.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.mongodb.com/docs/manual/administration/security-checklist/">MongoDB: Security Checklist for Self-Managed Deployments</a></li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/best-practices-security-preventative.html">Amazon DynamoDB: Preventative Security Best Practices</a></li>
+<li><a href="https://github.com/OWASP/wstg/blob/master/document/11-Injection/02-NoSQL_Injection.md">WSTG - Testing for NoSQL Injection</a></li>
+<li><a href="https://arxiv.org/abs/1506.04082">No SQL, No Injection?</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

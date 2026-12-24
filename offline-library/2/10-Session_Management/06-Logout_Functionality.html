@@ -1,0 +1,151 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="logout-functionality">Logout Functionality</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-SESS-06</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Session termination is an important part of the session lifecycle. Reducing to a minimum the lifetime of the session tokens decreases the likelihood of a successful session hijacking attack. This can be seen as a control against preventing other attacks like Cross Site Scripting and Cross Site Request Forgery. Such attacks have been known to rely on a user having an authenticated session present. Not having a secure session termination only increases the attack surface for any of these attacks.</p>
+<p>A secure session termination requires at least the following components:</p>
+<ul>
+<li>Availability of user interface controls that allow the user to manually log out.</li>
+<li>Automatic session termination after a period of inactivity or once the session reaches its maximum lifetime (idle and absolute timeouts), covered in <a href="07-Session_Timeout.html">Session Timeout</a>.</li>
+<li>Proper invalidation of server-side session state.</li>
+</ul>
+<p>There are multiple issues which can prevent the effective termination of a session. For the ideal secure web application, a user should be able to terminate at any time through the user interface. Unclear or ambiguous log out functions may cause users to mistrust such functionality.</p>
+<p>Another common mistake in session termination is that the client-side session token is set to a new value while the server-side state remains active and can be reused by setting the session cookie back to the previous value. Sometimes only a confirmation message is shown to the user without performing any further action. This should be avoided.</p>
+<p>Some web application frameworks rely solely on the session cookie to identify the logged-on user. The user's ID is embedded in the (encrypted) cookie value. The application server does not do any tracking on the server-side of the session. When logging out, the session cookie is removed from the browser. However, since the application does not do any tracking, it does not know whether a session is logged out or not. So by reusing a session cookie it is possible to gain access to the authenticated session. A well-known example of this is the Forms Authentication functionality in ASP.NET.</p>
+<p>The usage of a single sign-on (SSO) system instead of an application-specific authentication scheme often causes the coexistence of multiple sessions which have to be terminated separately. For instance, the termination of the application-specific session does not terminate the session in the SSO system. Navigating back to the SSO portal offers the user the possibility to log back in to the application where the log out was performed just before. On the other side a log out function in a SSO system does not necessarily cause session termination in connected applications.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Assess the logout UI.</li>
+<li>Verify that the session is properly terminated server-side after logout.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="log-out-user-interface">Log Out User Interface</h3>
+<p>Verify the appearance and visibility of the log out functionality in the user interface. For this purpose, view each page from the perspective of a user who has the intention to log out from the web application.</p>
+<blockquote>
+<p>There are some properties which indicate a good log out user interface:</p>
+<ul>
+<li>A log out button is present on all pages of the web application.</li>
+<li>The log out button should be identified quickly by a user who wants to log out from the web application.</li>
+<li>After loading a page the log out button should be visible without scrolling.</li>
+<li>Ideally the log out button is placed in an area of the page that is fixed in the view port of the browser and not affected by scrolling of the content.</li>
+</ul>
+</blockquote>
+<h3 id="server-side-session-termination">Server-Side Session Termination</h3>
+<p>First, store the values of cookies that are used to identify a session. Invoke the log out function and observe the behavior of the application, especially regarding session cookies. Try to navigate to a page that is only visible in an authenticated session, e.g. by usage of the back button of the browser. If a cached version of the page is displayed, use the reload button to refresh the page from the server. If the log out function causes session cookies to be set to a new value, restore the old value of the session cookies and reload a page from the authenticated area of the application. If these test don't show any vulnerabilities on a particular page, try at least some further pages of the application that are considered as security-critical, to ensure that session termination is recognized properly by these areas of the application.</p>
+<blockquote>
+<p>No data that should be visible only by authenticated users should be visible on the examined pages while performing the tests. Ideally the application redirects to a public area or a log in form while accessing authenticated areas after termination of the session. It should be not necessary for the security of the application, but setting session cookies to new values after log out is generally considered as good practice.</p>
+</blockquote>
+<h3 id="session-termination-in-single-sign-on-environments-single-sign-off">Session Termination in Single Sign-On Environments (Single Sign-Off)</h3>
+<p>Perform a log out in the tested application. Verify if there is a central portal or application directory which allows the user to log back in to the application without authentication. Test if the application requests the user to authenticate, if the URL of an entry point to the application is requested. While logged in in the tested application, perform a log out in the SSO system. Then try to access an authenticated area of the tested application.</p>
+<blockquote>
+<p>It is expected that the invocation of a log out function in a web application connected to a SSO system or in the SSO system itself causes global termination of all sessions. An authentication of the user should be required to gain access to the application after log out in the SSO system and connected application.</p>
+</blockquote>
+<h3 id="cross-device-session-reuse-and-single-value-dependency-in-sso">Cross-Device Session Reuse and Single-Value Dependency in SSO</h3>
+<blockquote>
+<p>While traditional SSO logout testing focuses on reauthentication flows within the same browser context, testers must also evaluate whether authentication artifact (e.g., cookie, header, or bearer token) can be replayed across devices.</p>
+</blockquote>
+<p>In some Single Sign-On (SSO) implementations, authentication across multiple applications relies on a single authentication artifact issued after successful login (e.g., after password and MFA verification).</p>
+<blockquote>
+<p>An example, while a cookie may be set with Secure and HttpOnly, its security depends entirely on server-side validation and revocation controls. If the SSO ecosystem relies on a single cookie as the sole proof of authentication, compromise of that cookie may grant immediate cross-application access.</p>
+</blockquote>
+<p>Testers should evaluate whether:</p>
+<ul>
+<li>If only single authentication artifact is required to maintain authenticated state.</li>
+<li>The authentication artifact can be reused across browsers or devices.</li>
+<li>Logout properly invalidates the authentication artifact server-side.</li>
+<li>All applications trusting the SSO authentication artifact reject it after logout.</li>
+</ul>
+<p>Test Procedure:</p>
+<ul>
+<li>
+<p>Step 1 - Authenticate and Capture All Issued Authentication Artifact</p>
+</li>
+<li>
+<p>Log in on Device 1 using valid credentials and complete MFA.</p>
+</li>
+<li>Intercept the authentication response.</li>
+<li>Record all authentication artifact (e.g., cookie, header, or bearer token) issued by the application or SSO domain.</li>
+</ul>
+<p>For example: <code>auth-cookie=XYZ123</code>, <code>session_meta=ABC456</code>, <code>tracking_id=DEF789</code>.</p>
+<ul>
+<li>Step 2 - Identify Authentication-Critical Artifact(s)</li>
+</ul>
+<p>The purpose of this step is to determine whether the SSO implementation depends on a single authentication artifact (e.g., cookie, header, or bearer token).</p>
+<ol>
+<li>Send requests to protected endpoints.</li>
+<li>Remove authentication artifact individually and resend the request.</li>
+<li>Observe which are required to maintain a 200 OK response.</li>
+</ol>
+<p>If only one authentication artifact (e.g., auth-cookie) is required to sustain authentication, this indicates that the SSO trust boundary may rely solely on that single-value.</p>
+<blockquote>
+<p>Security Note:
+When a single authentication artifact represents the entire authenticated state, it becomes a high-value target. An attacker who obtains that single-value may not require any additional session metadata or device context to gain access.</p>
+</blockquote>
+<ul>
+<li>
+<p>Step 3 - Cross-Device Session Injection</p>
+</li>
+<li>
+<p>Copy the authentication-critical artifact value (e.g., auth-cookie=XYZ123).</p>
+</li>
+<li>Open a different browser or device (Device 2).</li>
+<li>Manually insert the copied single artifact.</li>
+<li>Attempt to access protected endpoints across:<ul>
+<li>The original application</li>
+<li>Other applications participating in the same SSO ecosystem</li>
+</ul>
+</li>
+</ul>
+<p>If Device 2 gains authenticated access without credential entry or MFA, the artifact is reusable across contexts.</p>
+<ul>
+<li>
+<p>Step 4 - Logout Validation Across Devices</p>
+</li>
+<li>
+<p>On Device 1, perform logout.</p>
+</li>
+<li>On Device 2, refresh or access protected resources using the same injected authentication artifact value.</li>
+</ul>
+<p>Expected Result:</p>
+<ul>
+<li>Logout must invalidate the authentication artifact (e.g., cookie or bearer token) server-side.</li>
+<li>All sessions using that artifact must be terminated.</li>
+<li>Access must not remain valid until authentication artifact expiration.</li>
+<li>All applications trusting the SSO authentication artifact must reject it.</li>
+</ul>
+<p>If an SSO implementation:</p>
+<ul>
+<li>Relies primarily on a single authentication artifact</li>
+<li>Allows that artifact to be reused across devices</li>
+<li>Does not revoke it server-side upon logout</li>
+</ul>
+<p>then:</p>
+<ul>
+<li>Theft of that single-value authentication artifact may immediately compromise active sessions.</li>
+<li>MFA protections are effectively bypassed after initial login.</li>
+<li>Logout may not provide global session termination.</li>
+<li>Access may persist for the entire artifact lifetime (e.g., auth-cookie=XYZ123; max-age=28800, eight hours).</li>
+</ul>
+<p>Implementations should avoid architectures where a single-value authentication artifact represents the entire authenticated state without additional validation controls.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/documentation/desktop/tools/repeater">Burp Suite - Repeater</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://allaboutinfosec.blogspot.com/2026/03/the-golden-cookie-when-sso-session.html">The Golden Cookie: When SSO Session Boundaries Fail</a></li>
+</ul>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://www.vanstechelman.eu/content/cookie-replay-attacks-in-aspnet-when-using-forms-authentication">Cookie replay attacks in ASP.NET when using forms authentication</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

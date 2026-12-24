@@ -1,0 +1,80 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="browser-cache-weaknesses">Browser Cache Weaknesses</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-05</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>In this phase, check that the application correctly instructs the browser to not retain sensitive data.</p>
+<p>Browsers can store information for purposes of caching and history. Caching is used to improve performance, so that previously displayed information doesn't need to be downloaded again. History mechanisms are used for user convenience, so the user can see exactly what they saw at the time when the resource was retrieved. If sensitive information is displayed to the user (such as their address, credit card details, Social Security Number, or username), then this information could be stored for purposes of caching or history, and therefore retrievable through examining the browser's cache or by simply pressing the browser's <strong>Back</strong> button.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Review if the application stores sensitive information on the client-side.</li>
+<li>Review if access can occur without authorization.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="browser-history">Browser History</h3>
+<p>Technically, the <strong>Back</strong> button is a history and not a cache (see <a href="https://www.rfc-editor.org/rfc/rfc9111.html#section-6">HTTP Caching: History Lists</a>). The cache and the history are two different entities. However, they share the same weakness of presenting previously displayed sensitive information.</p>
+<p>The first and simplest test consists of entering sensitive information into the application and logging out. Then click the <strong>Back</strong> button of the browser to check whether previously displayed sensitive information can be accessed whilst unauthenticated.</p>
+<p>If pressing the <strong>Back</strong> button lets you access previous pages but not access new ones, then it is not an authentication issue, but a browser history issue. If these pages contain sensitive data, it means that the application did not forbid the browser from storing it.</p>
+<p>Authentication does not necessarily need to be involved in the testing. For example, when a user enters their email address in order to sign up to a newsletter, this information could be retrievable if not properly handled.</p>
+<p>The <strong>Back</strong> button can be stopped from showing sensitive data. This can be done by:</p>
+<ul>
+<li>Delivering the page over HTTPS.</li>
+<li>Setting <code>Cache-Control: no-store</code></li>
+</ul>
+<p><code>Cache-Control: no-store</code> instructs the browser not to store the response in any cache or history storage, which helps prevent sensitive data from being accessible when users navigate back after logging out.</p>
+<h3 id="browser-cache">Browser Cache</h3>
+<p>Check that the application does not leak any sensitive data into the browser cache. To do that, use a proxy (such as ZAP) and search through the server responses that belong to the session, checking that for every page that contains sensitive information the server instructed the browser not to cache any data. Such a directive can be issued in the HTTP response headers with the following directives:</p>
+<ul>
+<li><code>Cache-Control: no-store</code></li>
+</ul>
+<p>When <code>Cache-Control: no-store</code> is used, additional directives such as <code>must-revalidate</code>, <code>max-age</code>, or the <code>Expires</code> header are generally unnecessary for modern browsers.</p>
+<pre><code class="language-http">HTTP/1.1
+Cache-Control: no-store
+</code></pre>
+<p>For instance, if you are testing an e-commerce application, look for all pages that contain a credit card number or some other financial information, and check that all those pages enforce the <code>no-store</code> directive. If you find pages that contain critical information but that fail to instruct the browser not to cache their content, sensitive information will be stored on the disk, and you can double-check this simply by looking for the page in the browser cache.</p>
+<p>The exact location where that information is stored depends on the client operating system and on the browser that has been used. Here are some examples:</p>
+<ul>
+<li>Mozilla Firefox:<ul>
+<li>Unix/Linux: <code>~/.cache/mozilla/firefox/</code></li>
+<li>Windows: <code>C:\Users\&lt;user_name&gt;\AppData\Local\Mozilla\Firefox\Profiles\&lt;profile-id&gt;\cache2\</code></li>
+</ul>
+</li>
+<li>Microsoft Edge:<ul>
+<li>Windows: <code>C:\Users\&lt;user_name&gt;\AppData\Local\Microsoft\Edge\User Data\Default\Cache\Cache_Data</code></li>
+<li>Unix/Linux: <code>~/.cache/microsoft-edge</code></li>
+</ul>
+</li>
+<li>Chrome:<ul>
+<li>Windows: <code>C:\Users\&lt;user_name&gt;\AppData\Local\Google\Chrome\User Data\Default\Cache\Cache_Data</code></li>
+<li>Unix/Linux: <code>~/.cache/google-chrome</code></li>
+</ul>
+</li>
+</ul>
+<h4 id="reviewing-cached-information">Reviewing Cached Information</h4>
+<p>Firefox provides functionality for viewing cached information, which may be to your benefit as a tester. Of course the industry has also produced various extensions, and external apps which you may prefer or need for Chrome or Edge.</p>
+<p>Cache details are also available via developer tools in most modern browsers, such as <a href="https://firefox-source-docs.mozilla.org/devtools-user/storage_inspector/index.html">Firefox</a>, <a href="https://developer.chrome.com/docs/devtools/storage/cache">Chrome</a>, and Edge. With Firefox it is also possible to use the URL <code>about:cache</code> to check cache details.</p>
+<h4 id="check-handling-for-mobile-browsers">Check Handling for Mobile Browsers</h4>
+<p>Handling of cache directives may be completely different for mobile browsers. Therefore, start a new browsing session with clean caches and take advantage of features like Chrome's <a href="https://developer.chrome.com/docs/devtools/device-mode">Device Mode</a> or Firefox's <a href="https://firefox-source-docs.mozilla.org/devtools-user/responsive_design_mode/index.html">Responsive Design Mode</a> to re-test or separately test the concepts outlined above.</p>
+<p>Additionally, personal proxies such as ZAP and Burp Suite let you specify which <code>User-Agent</code> their spiders or crawlers send. This could be set to match a mobile browser <code>User-Agent</code> string and used to see which caching directives are sent by the application being tested.</p>
+<h3 id="gray-box-testing">Gray-Box Testing</h3>
+<p>The methodology for testing is equivalent to the black-box case, as in both scenarios you have full access to the server response headers and to the HTML code. However, with gray-box testing, you may have access to account credentials that let you test sensitive pages that are accessible only to authenticated users.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a></li>
+</ul>
+<h2 id="references">References</h2>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control">MDN - Cache-Control</a></li>
+<li><a href="https://www.veggiespam.com/euthanize-pragma-no-cache/">Euthanize Pragma no-cache</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9111.html">RFC 9111 - HTTP Caching</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

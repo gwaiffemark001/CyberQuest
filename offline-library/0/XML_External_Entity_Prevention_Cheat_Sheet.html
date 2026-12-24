@@ -1,0 +1,361 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="xml-external-entity-prevention-cheat-sheet">XML External Entity Prevention Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>XML External Entity (XXE) injection occurs when an XML processor resolves an external entity from untrusted input. This can expose local files, cause server-side request forgery (SSRF), or exhaust resources. <a href="https://cwe.mitre.org/data/definitions/611.html">CWE-611</a> describes the weakness; this cheat sheet gives parser-specific controls to prevent it.</p>
+<h2 id="general-guidance">General Guidance</h2>
+<p><strong>Disable document type definitions (DTDs) whenever possible.</strong> Reject DOCTYPE declarations if the parser supports it. If your application needs DTDs, disable external entity resolution and external DTD loading, and limit entity expansion.</p>
+<ul>
+<li>Keep XInclude disabled unless explicitly required; it can load resources independently of DTDs.</li>
+<li>Restrict external access during schema validation and style sheet processing as well as XML parsing.</li>
+<li>Treat an unsupported security setting as a configuration failure. Do not continue processing untrusted XML with partial hardening.</li>
+</ul>
+<p>Controls and defaults vary by parser; see the language-specific guidance below and, for Java, the <a href="https://docs.oracle.com/en/java/javase/25/security/java-api-xml-processing-jaxp-security-guide.html">JAXP Security Guide</a>. Preventing XXE does not prevent every XML denial-of-service attack. See the <a href="XML_Security_Cheat_Sheet.html#xml-entity-expansion">XML Security Cheat Sheet</a> for entity expansion and other XML resource risks.</p>
+<h2 id="cc">C/C++</h2>
+<h3 id="libxml2">libxml2</h3>
+<p>The Enum <a href="https://gnome.pages.gitlab.gnome.org/libxml2/html/parser_8h.html">xmlParserOption</a> should not have the following options defined:</p>
+<ul>
+<li><code>XML_PARSE_NOENT</code>: Expands entities and substitutes them with replacement text</li>
+<li><code>XML_PARSE_DTDLOAD</code>: Load the external DTD</li>
+</ul>
+<p>Note:</p>
+<p>Per: According to <a href="https://mail.gnome.org/archives/xml/2012-October/msg00045.html">this post</a>, starting with libxml2 version 2.9, XXE has been disabled by default as committed by the following <a href="https://gitlab.gnome.org/GNOME/libxml2/commit/4629ee02ac649c27f9c0cf98ba017c6b5526070f">patch</a>.</p>
+<p>Search whether the following APIs are being used and make sure there is no <code>XML_PARSE_NOENT</code> and <code>XML_PARSE_DTDLOAD</code> defined in the parameters:</p>
+<ul>
+<li><code>xmlCtxtReadDoc</code></li>
+<li><code>xmlCtxtReadFd</code></li>
+<li><code>xmlCtxtReadFile</code></li>
+<li><code>xmlCtxtReadIO</code></li>
+<li><code>xmlCtxtReadMemory</code></li>
+<li><code>xmlCtxtUseOptions</code></li>
+<li><code>xmlParseInNodeContext</code></li>
+<li><code>xmlReadDoc</code></li>
+<li><code>xmlReadFd</code></li>
+<li><code>xmlReadFile</code></li>
+<li><code>xmlReadIO</code></li>
+<li><code>xmlReadMemory</code></li>
+</ul>
+<h3 id="libxerces-c">libxerces-c</h3>
+<p>Use of <code>XercesDOMParser</code> do this to prevent XXE:</p>
+<pre><code class="language-cpp">XercesDOMParser *parser = new XercesDOMParser;
+parser-&gt;setCreateEntityReferenceNodes(true);
+parser-&gt;setDisableDefaultEntityResolution(true);
+</code></pre>
+<p>Use of SAXParser, do this to prevent XXE:</p>
+<pre><code class="language-cpp">SAXParser* parser = new SAXParser;
+parser-&gt;setDisableDefaultEntityResolution(true);
+</code></pre>
+<p>For <code>SAX2XMLReader</code>, configure the reader that will parse the document. The <a href="https://xerces.apache.org/xerces-c/program-sax2-3.html">Xerces-C++ feature documentation</a> describes <code>fgXercesDisableDefaultEntityResolution</code>: it prevents fallback resolution when <code>resolveEntity</code> returns <code>NULL</code>. A custom resolver must also reject unapproved resources.</p>
+<pre><code class="language-cpp">SAX2XMLReader* reader = XMLReaderFactory::createXMLReader();
+reader-&gt;setFeature(XMLUni::fgXercesDisableDefaultEntityResolution, true);
+</code></pre>
+<h2 id="coldfusion">ColdFusion</h2>
+<p>Per <a href="https://www.hoyahaxa.com/2022/11/on-coldfusion-xxe-and-other-xml-attacks.html">this blog post</a>, both Adobe ColdFusion and Lucee have built-in mechanisms to disable support for external XML entities.</p>
+<h3 id="adobe-coldfusion">Adobe ColdFusion</h3>
+<p>As of ColdFusion 2018 Update 14 and ColdFusion 2021 Update 4, all native ColdFusion functions that process XML have a XML parser argument that disables support for external XML entities. Since there is no global setting that disables external entities, developers must ensure that every XML function call uses the correct security options.</p>
+<p>From the <a href="https://guides.adobe.com/coldfusion/en/docs/cfml-reference/xmlparse.html">documentation for the XmlParse() function</a>, you can disable XXE with the code below:</p>
+<pre><code>&lt;cfset parseroptions = structnew()&gt;
+&lt;cfset parseroptions.ALLOWEXTERNALENTITIES = false&gt;
+&lt;cfscript&gt;
+a = XmlParse(&quot;xml.xml&quot;, false, parseroptions);
+writeDump(a);
+&lt;/cfscript&gt;
+</code></pre>
+<p>You can use the "parseroptions" structure shown above as an argument to secure other functions that process XML as well, such as:</p>
+<pre><code>XxmlSearch(xmldoc, xpath,parseroptions);
+
+XmlTransform(xmldoc,xslt,parseroptions);
+
+isXML(xmldoc,parseroptions);
+</code></pre>
+<h3 id="lucee">Lucee</h3>
+<p>As of Lucee 5.3.4.51 and later, you can disable support for XML external entities by adding the following to your Application.cfc:</p>
+<pre><code>this.xmlFeatures = {
+     externalGeneralEntities: false,
+     secure: true,
+     disallowDoctypeDecl: true
+};
+</code></pre>
+<p>Support for external XML entities is disabled by default as of Lucee 5.4.2.10 and Lucee 6.0.0.514.</p>
+<h2 id="java">Java</h2>
+<p>The examples below use the built-in Java API for XML Processing (JAXP) implementations on Java 9 or later. <code>newDefaultInstance()</code> (<code>newDefaultFactory()</code> for StAX) selects the built-in implementation instead of a provider selected through the <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/module-summary.html#LookupMechanism">JAXP lookup mechanism</a>. For other providers, see <a href="#other-providers-and-required-dtds">implementation differences</a>.</p>
+<p>These are illustrative configuration fragments. The application opens and closes the input streams, supplies trusted schemas and style sheets, and handles exceptions. <strong>Stop processing if any required security setting fails; do not catch the exception and continue parsing.</strong> Pass streams rather than untrusted filenames or URLs: external-entity controls do not restrict access to the initial resource passed directly to a parsing or processing API.</p>
+<h3 id="secure-configuration-by-api">Secure configuration by API</h3>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Recommended approach</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#documentbuilderfactory-dom"><code>DocumentBuilderFactory</code></a></td>
+<td>Reject DOCTYPE declarations before building a document tree</td>
+</tr>
+<tr>
+<td><a href="#saxparserfactory-and-xmlreader"><code>SAXParserFactory</code> / <code>XMLReader</code></a></td>
+<td>Reject DOCTYPE declarations; parse through the configured reader</td>
+</tr>
+<tr>
+<td><a href="#xmlinputfactory-stax"><code>XMLInputFactory</code></a></td>
+<td>Disable DTD processing and external entities</td>
+</tr>
+<tr>
+<td><a href="#transformerfactory-xslt"><code>TransformerFactory</code></a></td>
+<td>Deny external access before compiling the style sheet</td>
+</tr>
+<tr>
+<td><a href="#schemafactory-and-validator"><code>SchemaFactory</code> / <code>Validator</code></a></td>
+<td>Deny external access during compilation and validation</td>
+</tr>
+<tr>
+<td><a href="#xpath"><code>XPath</code></a></td>
+<td>Evaluate against a document parsed with a hardened builder</td>
+</tr>
+<tr>
+<td><a href="#jaxb-unmarshaller"><code>Unmarshaller</code></a></td>
+<td>Supply a hardened StAX reader</td>
+</tr>
+</tbody>
+</table>
+<h4 id="documentbuilderfactory-dom">DocumentBuilderFactory (DOM)</h4>
+<p>For Document Object Model (DOM) parsing, <a href="https://xerces.apache.org/xerces2-j/features.html#disallow-doctype-decl">reject DOCTYPE declarations</a> and leave XInclude disabled.</p>
+<pre><code class="language-java">DocumentBuilderFactory dbf = DocumentBuilderFactory.newDefaultInstance();
+dbf.setFeature(&quot;http://apache.org/xml/features/disallow-doctype-decl&quot;, true);
+dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+
+DocumentBuilder builder = dbf.newDocumentBuilder();
+Document doc = builder.parse(untrustedStream);
+</code></pre>
+<p><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/parsers/DocumentBuilderFactory.html#setExpandEntityReferences(boolean)"><code>setExpandEntityReferences(false)</code></a> controls the representation of entity references in the tree. Do not use it as a substitute for blocking external resources.</p>
+<h4 id="saxparserfactory-and-xmlreader">SAXParserFactory and XMLReader</h4>
+<p>For Simple API for XML (SAX) parsing, reject DOCTYPE declarations on the factory before creating the reader.</p>
+<pre><code class="language-java">SAXParserFactory spf = SAXParserFactory.newDefaultInstance();
+spf.setNamespaceAware(true);
+spf.setFeature(&quot;http://apache.org/xml/features/disallow-doctype-decl&quot;, true);
+spf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+
+XMLReader reader = spf.newSAXParser().getXMLReader();
+reader.setContentHandler(handler);  // application's SAX content handler
+reader.parse(new InputSource(untrustedStream));
+</code></pre>
+<h4 id="xmlinputfactory-stax">XMLInputFactory (StAX)</h4>
+<p>For Streaming API for XML (StAX), set both <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/stream/XMLInputFactory.html">DTD and external-entity properties</a>. DTD processing defaults to enabled; the external-entity default is unspecified.</p>
+<pre><code class="language-java">XMLInputFactory xif = XMLInputFactory.newDefaultFactory();
+xif.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+xif.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+xif.setXMLResolver((publicId, systemId, baseURI, namespace) -&gt; {
+    throw new XMLStreamException(&quot;External references are not allowed&quot;);
+});
+XMLStreamReader xsr = xif.createXMLStreamReader(untrustedStream);
+</code></pre>
+<p>Disabling DTD processing does not necessarily reject the DOCTYPE declaration. StAX does not support <code>FEATURE_SECURE_PROCESSING</code>; use the provider's processing limits when DTDs are required.</p>
+<h4 id="transformerfactory-xslt">TransformerFactory (XSLT)</h4>
+<p>XSL Transformations (XSLT) can load resources through style sheet imports, includes and <code>document()</code>, independently of external entities. For a trusted application-owned style sheet that needs no external resources, set <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/transform/TransformerFactory.html#setAttribute(java.lang.String,java.lang.Object)">both external-access restrictions</a> before compilation:</p>
+<pre><code class="language-java">TransformerFactory factory = TransformerFactory.newDefaultInstance();
+factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, &quot;&quot;);
+factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, &quot;&quot;);
+
+Transformer transformer =
+        factory.newTransformer(new StreamSource(trustedStylesheetStream));
+transformer.transform(new StreamSource(untrustedStream), result);
+</code></pre>
+<p>This configuration limits internal entity expansion but is not a sandbox for untrusted style sheets. Choose the style sheet in application code; do not trust a style sheet reference supplied by the input document. For other providers or required dependencies, apply the <a href="#external-resources-for-transformations-and-validation">resource policy</a> below.</p>
+<h4 id="schemafactory-and-validator">SchemaFactory and Validator</h4>
+<p>Schema compilation and validation can each load external resources. For a trusted application-owned schema that needs no external resources, <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/validation/SchemaFactory.html#setProperty(java.lang.String,java.lang.Object)">restrict access on the factory before compiling the schema</a>; these restrictions also apply during validation:</p>
+<pre><code class="language-java">SchemaFactory sf = SchemaFactory.newDefaultInstance();
+sf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+sf.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, &quot;&quot;);
+sf.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, &quot;&quot;);
+Schema schema = sf.newSchema(new StreamSource(trustedSchemaStream));
+
+Validator validator = schema.newValidator();
+validator.validate(new StreamSource(untrustedStream));
+</code></pre>
+<p>If you install a resolver, configure it on the factory <strong>and each validator</strong>: <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/validation/SchemaFactory.html#setResourceResolver(org.w3c.dom.ls.LSResourceResolver)">validators do not inherit the factory's resolver</a>. The same applies to <code>ValidatorHandler</code>.</p>
+<h4 id="xpath">XPath</h4>
+<p>Avoid the <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/xpath/XPath.html#evaluate(java.lang.String,org.xml.sax.InputSource)"><code>InputSource</code> overloads of <code>XPath.evaluate</code></a>, which parse the document internally. Use the <a href="#documentbuilderfactory-dom">hardened DOM builder</a> and evaluate against the resulting document:</p>
+<pre><code class="language-java">Document doc = builder.parse(untrustedStream);
+XPath xpath = XPathFactory.newDefaultInstance().newXPath();
+NodeList nodes = (NodeList) xpath.evaluate(&quot;//user/name&quot;, doc, XPathConstants.NODESET);
+</code></pre>
+<h4 id="jaxb-unmarshaller">JAXB Unmarshaller</h4>
+<p>For Java Architecture for XML Binding (JAXB), pass the reader from the <a href="#xmlinputfactory-stax">StAX example</a> to <a href="https://jakarta.ee/specifications/xml-binding/4.0/apidocs/jakarta.xml.bind/jakarta/xml/bind/Unmarshaller.html#unmarshal(javax.xml.stream.XMLStreamReader)"><code>Unmarshaller.unmarshal</code></a>. Passing raw XML instead delegates parser configuration to the JAXB provider.</p>
+<pre><code class="language-java">Object result = jaxbContext.createUnmarshaller().unmarshal(xsr);
+</code></pre>
+<h3 id="other-providers-and-required-dtds">Other providers and required DTDs</h3>
+<p><code>newInstance()</code> can select a third-party provider whose settings differ. Verify the provider's documented controls and fail if a required setting is unsupported. Boolean features use <code>setFeature</code>; external-access properties use <code>setAttribute</code> on a DOM factory and <code>setProperty</code> on a SAX parser or reader.</p>
+<p>If internal DTDs are required, install an <code>EntityResolver</code> on the DOM builder or SAX reader that throws <code>SAXException</code> for external references. Returning <code>null</code> delegates resolution to the parser. Set these <a href="https://xerces.apache.org/xerces2-j/features.html#external-general-entities">Xerces/SAX features</a> to <code>false</code> instead of rejecting DOCTYPE:</p>
+<ul>
+<li><code>http://xml.org/sax/features/external-general-entities</code></li>
+<li><code>http://xml.org/sax/features/external-parameter-entities</code></li>
+<li><code>http://apache.org/xml/features/nonvalidating/load-external-dtd</code></li>
+</ul>
+<p>Keep XInclude disabled. The last feature only controls non-validating parsing; DTD validation needs an explicit policy for any required external DTD. Set applicable <code>ACCESS_EXTERNAL_*</code> properties to <code>""</code> when supported. A resolver does not limit internal entity expansion: enable <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/XMLConstants.html#FEATURE_SECURE_PROCESSING"><code>FEATURE_SECURE_PROCESSING</code></a> where supported and configure the provider's processing limits. Secure processing alone is not a portable replacement for external-access restrictions.</p>
+<p>When using a SAX resolver, call <code>reader.parse(...)</code> directly. <a href="https://github.com/openjdk/jdk/blob/6c48f4ed707bf0b15f9b6098de30db8aae6fa40f/src/java.xml/share/classes/javax/xml/parsers/SAXParser.java#L389-L392"><code>SAXParser.parse(source, DefaultHandler)</code> replaces the reader's resolver</a> with the supplied handler.</p>
+<h3 id="external-resources-for-transformations-and-validation">External resources for transformations and validation</h3>
+<p>For other transformation or validation providers, supply XML, schemas and style sheets through a <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/transform/sax/SAXSource.html"><code>SAXSource</code></a> with a hardened, namespace-aware <code>XMLReader</code>. Separately install a rejecting <code>URIResolver</code> for transformations or <code>LSResourceResolver</code> for schemas. The input parser's settings do not control style sheet or schema dependencies.</p>
+<p>When external dependencies are required, use a <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/catalog/CatalogFeatures.html">catalog with <code>RESOLVE=strict</code></a> to map approved identifiers to local resources, or an allowlisting resolver. Reject unapproved identifiers; returning <code>null</code> delegates to default resolution. External-access properties restrict protocols, not individual resources: allowing <code>https</code> is not a resource allowlist. Resources returned by your resolver remain your responsibility.</p>
+<p>Apply the policy before compilation and during processing. Set the <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.xml/javax/xml/transform/TransformerFactory.html#setURIResolver(javax.xml.transform.URIResolver)"><code>URIResolver</code> on the transformer factory before <code>newTransformer</code></a>; transformers use it by default. For validation, install the resolver on the factory and every validator as described above.</p>
+<h3 id="parsers-that-wrap-a-jaxp-parser">Parsers that wrap a JAXP parser</h3>
+<p>Supply wrappers with a hardened parser and check whether they replace its resolver:</p>
+<table>
+<thead>
+<tr>
+<th>Library</th>
+<th>Configuration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dom4j</td>
+<td>Supply the reader with <a href="https://javadoc.io/doc/org.dom4j/dom4j/latest/org/dom4j/io/SAXReader.html#setXMLReader(org.xml.sax.XMLReader)"><code>SAXReader.setXMLReader</code></a> and set the rejecting resolver with <code>SAXReader.setEntityResolver</code>; <a href="https://github.com/dom4j/dom4j/blob/8db3742e13860c6767971867458073e8dd0fa1d1/src/main/java/org/dom4j/io/SAXReader.java#L464-L476">dom4j replaces the reader's resolver</a></td>
+</tr>
+<tr>
+<td>JDOM</td>
+<td>Supply the reader through <a href="https://www.jdom.org/docs/apidocs/org/jdom2/input/SAXBuilder.html#SAXBuilder-org.jdom2.input.sax.XMLReaderJDOMFactory-"><code>SAXBuilder(XMLReaderJDOMFactory)</code></a></td>
+</tr>
+<tr>
+<td>Commons Digester</td>
+<td>Supply a hardened reader and call <code>Digester.setEntityResolver</code> before parsing; <a href="https://github.com/apache/commons-digester/blob/0e6d183e1edba72b5d78208307c82f71bfdfb7ad/commons-digester3-core/src/main/java/org/apache/commons/digester3/Digester.java#L1869-L1876">Digester replaces the reader's resolver</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="oracle-dom-parser">Oracle DOM Parser</h3>
+<p>For Oracle XML Developer's Kit (<code>oracle.xml.parser.v2</code>), call <a href="https://docs.oracle.com/en/database/oracle/oracle-database/21/adxdk/security-considerations-oracle-xml-developers-kit.html"><code>setSecureProcessing()</code></a> on the DOM or SAX parser. It disables entity resolution and limits expansion. On its JAXP binding, enable <code>FEATURE_SECURE_PROCESSING</code>.</p>
+<h3 id="javabeansxmldecoder">java.beans.XMLDecoder</h3>
+<p>Do not use <code>XMLDecoder</code> with untrusted input. Blocking external entities does not remove its <a href="Deserialization_Cheat_Sheet.html#other-deserialization-libraries-and-formats">deserialization risk</a>.</p>
+<h3 id="secure-jaxp-factory-sources">Secure JAXP factory sources</h3>
+<p><a href="https://commons.apache.org/proper/commons-secure-xml/">Apache Commons Secure XML</a> provides preconfigured factories. Check its <a href="https://github.com/apache/commons-secure-xml/blob/main/src/site/markdown/threat_model.md">threat model</a> for supported runtimes and limits. Its protections do not cover URIs passed directly to parsing APIs, parsers created outside the library, or untrusted resources your resolver chooses to supply. Do not loosen its reserved security settings.</p>
+<h2 id="net">.NET</h2>
+<p><strong>Up-to-date information for XXE injection in .NET is taken directly from the <a href="https://github.com/deanf1/dotnet-security-unit-tests">web application of unit tests by Dean Fleming</a>, which covers all currently supported .NET XML parsers, and has test cases that demonstrate when they are safe from XXE injection and when they are not, but these tests are only with injection from file and not direct DTD (used by DoS attacks).</strong></p>
+<p>For DoS attacks using a direct DTD (such as the <a href="https://en.wikipedia.org/wiki/Billion_laughs_attack">Billion laughs attack</a>), a <a href="https://github.com/BounceSecurity/BillionLaughsTester">separate testing application from Josh Grossman at Bounce Security</a> has been created to verify that .NET &gt;=4.5.2 is safe from these attacks.</p>
+<p>Previously, this information was based on some older articles which may not be 100% accurate including:</p>
+<ul>
+<li><a href="https://www.jardinesoftware.net/2016/05/26/xxe-and-net/">James Jardine's excellent .NET XXE article</a>.</li>
+<li><a href="https://learn.microsoft.com/en-us/archive/msdn-magazine/2009/november/xml-denial-of-service-attacks-and-defenses">Guidance from Microsoft on how to prevent XXE and XML Denial of Service in .NET</a>.</li>
+</ul>
+<h3 id="overview-of-net-parser-safety-levels">Overview of .NET Parser Safety Levels</h3>
+<p><strong>Below is an overview of all supported .NET XML parsers and their default safety levels. More details about each parser are included below.</strong></p>
+<h4 id="xdocument-linq-to-xml-default-safety-levels">XDocument (LINQ to XML) default safety levels</h4>
+<p>This parser is protected from external entities at .NET Framework version 4.5.2 and protected from Billion Laughs at version 4.5.2 or greater, but it is uncertain if this parser is protected from Billion Laughs before version 4.5.2.</p>
+<h4 id="xmldocument-xmltextreader-xpathnavigator-default-safety-levels">XmlDocument, XmlTextReader, XPathNavigator default safety levels</h4>
+<p>These parsers are vulnerable to external entity attacks and Billion Laughs at versions below version 4.5.2 but protected at versions equal or greater than 4.5.2.</p>
+<h4 id="xmldictionaryreader-xmlnodereader-xmlreader-default-safety-levels">XmlDictionaryReader, XmlNodeReader, XmlReader default safety levels</h4>
+<p>These parsers are not vulnerable to external entity attacks or Billion Laughs before or after version 4.5.2. Also, at or greater than versions ≥4.5.2, these libraries won't even process the in-line DTD by default. Even if you change the default to allow processing a DTD, if a DoS attempt is performed an exception will still be thrown as documented above.</p>
+<h3 id="aspnet">ASP.NET</h3>
+<p>ASP.NET applications ≥ .NET 4.5.2 must also ensure setting the <code>&lt;httpRuntime targetFramework="..." /&gt;</code> in their <code>Web.config</code> to ≥4.5.2 or risk being vulnerable regardless of the actual .NET version. Omitting this tag will also result in unsafe-by-default behavior.</p>
+<p>For the purpose of understanding the version thresholds above, the effective .NET Framework version for an ASP.NET application is either the .NET version the application was built with or the httpRuntime's <code>targetFramework</code> (Web.config), <strong>whichever is lower</strong>.</p>
+<p>This configuration tag should not be confused with a similar configuration tag: <code>&lt;compilation targetFramework="..." /&gt;</code> or the assemblies / projects targetFramework, which are <strong>not</strong> sufficient for achieving secure-by-default behavior as described above.</p>
+<h3 id="linq-to-xml">LINQ to XML</h3>
+<p><strong>Both the <code>XElement</code> and <code>XDocument</code> objects in the <code>System.Xml.Linq</code> library are safe from XXE injection from external file and DoS attack by default.</strong> <code>XElement</code> parses only the elements within the XML file, so DTDs are ignored altogether. <code>XDocument</code> has XmlResolver <a href="https://learn.microsoft.com/en-us/dotnet/standard/linq/linq-xml-security">disabled by default</a> so it's safe from SSRF. While DTDs are <a href="https://github.com/microsoft/referencesource/blob/main/System.Xml.Linq/System/Xml/Linq/XLinq.cs#L1986-L1993">enabled by default</a>, from Framework versions ≥4.5.2, it is <strong>not</strong> vulnerable to DoS as noted but it may be vulnerable in earlier Framework versions. For more information, see <a href="https://learn.microsoft.com/en-us/archive/msdn-magazine/2009/november/xml-denial-of-service-attacks-and-defenses">Microsoft's guidance on how to prevent XXE and XML Denial of Service in .NET</a></p>
+<h3 id="xmldictionaryreader">XmlDictionaryReader</h3>
+<p><strong><code>System.Xml.XmlDictionaryReader</code> is safe by default, as when it attempts to parse the DTD, the compiler throws an exception saying that "CData elements not valid at top level of an XML document". It becomes unsafe if constructed with a different unsafe XML parser.</strong></p>
+<h3 id="xmldocument">XmlDocument</h3>
+<p><strong>Prior to .NET Framework version 4.5.2, <code>System.Xml.XmlDocument</code> is unsafe by default. The <code>XmlDocument</code> object has an <code>XmlResolver</code> object within it that needs to be set to null in versions prior to 4.5.2. In versions 4.5.2 and up, this <code>XmlResolver</code> is set to null by default.</strong></p>
+<p>The following example shows how it is made safe:</p>
+<pre><code class="language-csharp"> static void LoadXML()
+ {
+   string xxePayload = &quot;&lt;!DOCTYPE doc [&lt;!ENTITY win SYSTEM 'file:///C:/Users/testdata2.txt'&gt;]&gt;&quot;
+                     + &quot;&lt;doc&gt;&amp;win;&lt;/doc&gt;&quot;;
+   string xml = &quot;&lt;?xml version='1.0' ?&gt;&quot; + xxePayload;
+
+   XmlDocument xmlDoc = new XmlDocument();
+   // Setting this to NULL disables DTDs - Its NOT null by default.
+   xmlDoc.XmlResolver = null;
+   xmlDoc.LoadXml(xml);
+   Console.WriteLine(xmlDoc.InnerText);
+   Console.ReadLine();
+ }
+</code></pre>
+<p><strong>For .NET Framework version ≥4.5.2, this is safe by default</strong>.</p>
+<p><code>XmlDocument</code> can become unsafe if you create your own nonnull <code>XmlResolver</code> with default or unsafe settings. If you need to enable DTD processing, instructions on how to do so safely are described in detail in the <a href="https://learn.microsoft.com/en-us/archive/msdn-magazine/2009/november/xml-denial-of-service-attacks-and-defenses">referenced MSDN article</a>.</p>
+<h3 id="xmlnodereader">XmlNodeReader</h3>
+<p><code>System.Xml.XmlNodeReader</code> objects are safe by default and will ignore DTDs even when constructed with an unsafe parser or wrapped in another unsafe parser.</p>
+<h3 id="xmlreader">XmlReader</h3>
+<p><code>System.Xml.XmlReader</code> objects are safe by default.</p>
+<p>They are set by default to have their ProhibitDtd property set to false in .NET Framework versions 4.0 and earlier, or their <code>DtdProcessing</code> property set to Prohibit in .NET versions 4.0 and later.</p>
+<p>Additionally, in .NET versions 4.5.2 and later, the <code>XmlReaderSettings</code> belonging to the <code>XmlReader</code> has its <code>XmlResolver</code> set to null by default, which provides an additional layer of safety.</p>
+<p>Therefore, <code>XmlReader</code> objects will only become unsafe in version 4.5.2 and up if both the <code>DtdProcessing</code> property is set to Parse and the <code>XmlReaderSetting</code>'s <code>XmlResolver</code> is set to a nonnull XmlResolver with default or unsafe settings. If you need to enable DTD processing, instructions on how to do so safely are described in detail in the <a href="https://learn.microsoft.com/en-us/archive/msdn-magazine/2009/november/xml-denial-of-service-attacks-and-defenses">referenced MSDN article</a>.</p>
+<h3 id="xmltextreader">XmlTextReader</h3>
+<p><code>System.Xml.XmlTextReader</code> is <strong>unsafe</strong> by default in .NET Framework versions prior to 4.5.2. Here is how to make it safe in various .NET versions:</p>
+<h4 id="prior-to-net-40">Prior to .NET 4.0</h4>
+<p>In .NET Framework versions prior to 4.0, DTD parsing behavior for <code>XmlReader</code> objects like <code>XmlTextReader</code> are controlled by the Boolean <code>ProhibitDtd</code> property found in the <code>System.Xml.XmlReaderSettings</code> and <code>System.Xml.XmlTextReader</code> classes.</p>
+<p>Set these values to true to disable inline DTDs completely.</p>
+<pre><code class="language-csharp">XmlTextReader reader = new XmlTextReader(stream);
+// NEEDED because the default is FALSE!!
+reader.ProhibitDtd = true;  
+</code></pre>
+<h4 id="net-40-net-452">.NET 4.0 - .NET 4.5.2</h4>
+<p><strong>In .NET Framework version 4.0, DTD parsing behavior has been changed. The <code>ProhibitDtd</code> property has been deprecated in favor of the new <code>DtdProcessing</code> property.</strong></p>
+<p><strong>However, they didn't change the default settings so <code>XmlTextReader</code> is still vulnerable to XXE by default.</strong></p>
+<p><strong>Setting <code>DtdProcessing</code> to <code>Prohibit</code> causes the runtime to throw an exception if a <code>&lt;!DOCTYPE&gt;</code> element is present in the XML.</strong></p>
+<p>To set this value yourself, it looks like this:</p>
+<pre><code class="language-csharp">XmlTextReader reader = new XmlTextReader(stream);
+// NEEDED because the default is Parse!!
+reader.DtdProcessing = DtdProcessing.Prohibit;  
+</code></pre>
+<p>Alternatively, you can set the <code>DtdProcessing</code> property to <code>Ignore</code>, which will not throw an exception on encountering a <code>&lt;!DOCTYPE&gt;</code> element but will simply skip over it and not process it. Finally, you can set <code>DtdProcessing</code> to <code>Parse</code> if you do want to allow and process inline DTDs.</p>
+<h4 id="net-452-and-later">.NET 4.5.2 and later</h4>
+<p>In .NET Framework versions 4.5.2 and up, <code>XmlTextReader</code>'s internal <code>XmlResolver</code> is set to null by default, making the <code>XmlTextReader</code> ignore DTDs by default. The <code>XmlTextReader</code> can become unsafe if you create your own nonnull <code>XmlResolver</code> with default or unsafe settings.</p>
+<h3 id="xpathnavigator">XPathNavigator</h3>
+<p><code>System.Xml.XPath.XPathNavigator</code> is <strong>unsafe</strong> by default in .NET Framework versions prior to 4.5.2.</p>
+<p>This is due to the fact that it implements <code>IXPathNavigable</code> objects like <code>XmlDocument</code>, which are also unsafe by default in versions prior to 4.5.2.</p>
+<p>You can make <code>XPathNavigator</code> safe by giving it a safe parser like <code>XmlReader</code> (which is safe by default) in the <code>XPathDocument</code>'s constructor.</p>
+<p>Here is an example:</p>
+<pre><code class="language-csharp">XmlReader reader = XmlReader.Create(&quot;example.xml&quot;);
+XPathDocument doc = new XPathDocument(reader);
+XPathNavigator nav = doc.CreateNavigator();
+string xml = nav.InnerXml.ToString();
+</code></pre>
+<p>For .NET Framework version ≥4.5.2, XPathNavigator is <strong>safe by default</strong>.</p>
+<h3 id="xslcompiledtransform">XslCompiledTransform</h3>
+<p><code>System.Xml.Xsl.XslCompiledTransform</code> (an XML transformer) is safe by default as long as the parser it's given is safe.</p>
+<p>It is safe by default because the default parser of the <code>Transform()</code> methods is an <code>XmlReader</code>, which is safe by default (per above).</p>
+<p><a href="https://github.com/microsoft/referencesource/blob/main/System.Xml/System/Xml/Xslt/XslCompiledTransform.cs">The source code for this method is here.</a></p>
+<p>Some of the <code>Transform()</code> methods accept an <code>XmlReader</code> or <code>IXPathNavigable</code> (e.g., <code>XmlDocument</code>) as an input, and if you pass in an unsafe XML Parser then the <code>Transform</code> will also be unsafe.</p>
+<h2 id="ios">iOS</h2>
+<h3 id="libxml2_1">libxml2</h3>
+<p><strong>iOS includes the C/C++ libxml2 library described above, so that guidance applies if you are using libxml2 directly.</strong></p>
+<p><strong>However, the version of libxml2 provided up through iOS6 is prior to version 2.9 of libxml2 (which protects against XXE by default).</strong></p>
+<h3 id="nsxmldocument">NSXMLDocument</h3>
+<p><strong>iOS also provides an <code>NSXMLDocument</code> type, which is built on top of libxml2.</strong></p>
+<p><strong>However, <code>NSXMLDocument</code> provides some additional protections against XXE that aren't available in libxml2 directly.</strong></p>
+<p>Per the 'NSXMLDocument External Entity Restriction API' section of this <a href="https://developer.apple.com/library/archive/releasenotes/Foundation/RN-Foundation-iOS/Foundation_iOS5.html">page</a>:</p>
+<ul>
+<li>iOS4 and earlier: All external entities are loaded by default.</li>
+<li>iOS5 and later: Only entities that don't require network access are loaded. (which is safer)</li>
+</ul>
+<p><strong>However, to completely disable XXE in an <code>NSXMLDocument</code> in any version of iOS you simply specify <code>NSXMLNodeLoadExternalEntitiesNever</code> when creating the <code>NSXMLDocument</code>.</strong></p>
+<h2 id="php">PHP</h2>
+<p>With libxml 2.9.0 or later, entity substitution is disabled by default. Do not enable <code>LIBXML_NOENT</code>, <code>LIBXML_DTDLOAD</code>, or <code>LIBXML_DTDVALID</code> for untrusted XML without explicitly blocking external resources; these options can require <a href="https://www.php.net/manual/en/function.libxml-disable-entity-loader.php">additional protection against external entity loading</a>.</p>
+<p>To reject external entity resolution, install a <a href="https://www.php.net/manual/en/function.libxml-set-external-entity-loader.php">resolver callback that returns <code>null</code></a> before processing untrusted XML and keep it installed for that operation:</p>
+<pre><code class="language-php">libxml_set_external_entity_loader(function () {
+    return null;
+});
+</code></pre>
+<p>Passing <code>null</code> directly to <code>libxml_set_external_entity_loader()</code> is not equivalent to returning <code>null</code> from the callback and does not block external entity loading, as the <a href="https://github.com/php/php-src/security/advisories/GHSA-3qrf-m4j2-pcrr">PHP security advisory's mitigation</a> demonstrates.</p>
+<p>A description of how to abuse this in PHP is presented in a good <a href="https://sensepost.com/blog/2014/revisting-xxe-and-abusing-protocols/">SensePost article</a> describing a cool PHP based XXE vulnerability that was fixed in Facebook.</p>
+<h2 id="python">Python</h2>
+<p>Follow Python's current <a href="https://docs.python.org/3/library/xml.html#xml-security">XML security guidance</a>. The built-in parsers rely on Expat, which may be bundled with Python or supplied by the operating system. Check <code>pyexpat.EXPAT_VERSION</code> in the deployed interpreter and keep both Python and Expat updated. Expat versions below 2.7.2 may be affected by entity-expansion, large-token, or dynamic-memory denial-of-service vulnerabilities; a Python version alone does not establish the linked Expat version.</p>
+<p>Expat itself does not access files or the network by default. Higher-level APIs and custom handlers still need an external-resource policy. Independently bound input size and decompressed data: the standard-library <code>xmlrpc</code> module is vulnerable to decompression bombs.</p>
+<p>For untrusted XML, use the <a href="https://github.com/tiran/defusedxml#defusedxml">defusedxml parsing interfaces</a> in place of the corresponding standard-library parsing functions. Keep entity and external-resource rejection enabled, and set <code>forbid_dtd=True</code> on APIs that offer it when DTDs are unnecessary. These interfaces reject prohibited constructs; they do not sanitize XML or replace application resource limits.</p>
+<h2 id="semgrep-rules">Semgrep Rules</h2>
+<p><a href="https://semgrep.dev/">Semgrep</a> is a command-line tool for offline static analysis. Use pre-built or custom rules to enforce code and security standards in your codebase.</p>
+<h3 id="java_1">Java</h3>
+<p>Below are the rules for different XML parsers in Java</p>
+<h4 id="documentbuilderfactory">DocumentBuilderFactory</h4>
+<p>Identifying XXE vulnerability in the <code>javax.xml.parsers.DocumentBuilderFactory</code> library.
+The official registry rule is <a href="https://semgrep.dev/r/java.lang.security.audit.xxe.documentbuilderfactory-disallow-doctype-decl-missing.documentbuilderfactory-disallow-doctype-decl-missing">documentbuilderfactory-disallow-doctype-decl-missing</a>.</p>
+<h4 id="saxparserfactory">SAXParserFactory</h4>
+<p>Identifying XXE vulnerability in the <code>javax.xml.parsers.SAXParserFactory</code> library.
+The official registry rule is <a href="https://semgrep.dev/r/java.lang.security.audit.xxe.saxparserfactory-disallow-doctype-decl-missing.saxparserfactory-disallow-doctype-decl-missing">saxparserfactory-disallow-doctype-decl-missing</a>.</p>
+<h4 id="xmlinputfactory">XMLInputFactory</h4>
+<p>Identifying XXE vulnerability in the <code>javax.xml.stream.XMLInputFactory</code> library.
+The official registry rule is <a href="https://semgrep.dev/r/java.lang.security.xmlinputfactory-possible-xxe.xmlinputfactory-possible-xxe">xmlinputfactory-possible-xxe</a>.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.oracle.com/en/java/javase/25/security/java-api-xml-processing-jaxp-security-guide.html">Oracle Java 25: JAXP Security Guide</a></li>
+<li><a href="https://docs.python.org/3/library/xml.html">Python: XML Security</a></li>
+<li><a href="https://dl.packetstormsecurity.net/papers/general/XMLDTDEntityAttacks.pdf">Morgan and Al Ibrahim: XML Schema, DTD, and Entity Attacks</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

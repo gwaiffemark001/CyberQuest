@@ -1,0 +1,99 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ms-access">MS Access</h1>
+<h2 id="summary">Summary</h2>
+<p>As explained in the generic <a href="https://owasp.org/www-community/attacks/SQL_Injection">SQL injection</a> section, SQL injection vulnerabilities occur whenever user-supplied input is used during the construction of a SQL query without being adequately constrained or sanitized. This class of vulnerabilities allows an attacker to execute SQL code under the privileges of the user that is used to connect to the database. In this section, relevant SQL injection techniques that utilize specific features of <a href="https://en.wikipedia.org/wiki/Microsoft_Access">Microsoft Access</a> will be discussed.</p>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="fingerprinting">Fingerprinting</h3>
+<p>Fingerprinting the specific database technology while testing SQL-powered application is the first step to properly assess potential vulnerabilities. A common approach involves injecting standard SQL injection attack patterns (for example, a single or double quote) in order to trigger database exceptions. Assuming that the application does not handle exceptions with custom pages, it is possible to fingerprint the underlying DBMS by observing error messages.</p>
+<p>The error names one of the two Access database engines. With the login query shown under Basic Testing below, a single quote in the username makes the older JET engine (<code>Microsoft.Jet.OLEDB.4.0</code>, <code>.mdb</code> files) return:</p>
+<pre><code class="language-txt">Syntax error (missing operator) in query expression '[username]=''' AND [password]='foo''.
+</code></pre>
+<p>The source of this error is <code>Microsoft JET Database Engine</code> and its code is <code>0x80040E14</code>, so depending on the web technology it appears as one of the following:</p>
+<p><code>Microsoft JET Database Engine error '80040e14'</code></p>
+<p><code>Fatal error: Uncaught exception 'com_exception' with message Source: Microsoft JET Database Engine</code></p>
+<p>The current Access Database Engine, also known as ACE (<code>Microsoft.ACE.OLEDB.12.0</code> and <code>16.0</code>, <code>.accdb</code> and <code>.mdb</code> files), returns the same error with the source <code>Microsoft Access Database Engine</code>, or <code>Microsoft Office Access Database Engine</code> in older releases. ACE returns its messages in the language of the installed Office, so look for the source name, or for the Access error number (3075 for this syntax error) where the application shows it, rather than for the English text.</p>
+<p>In all cases, this confirms that the application uses an MS Access database.</p>
+<p>MS Access is rarely used as a web application back end today, but it is still found in legacy intranet applications and small internal tools, so it remains worth testing for. The techniques below apply to both engines unless noted.</p>
+<h3 id="basic-testing">Basic Testing</h3>
+<p>Unfortunately, MS Access doesn't support typical operators that are traditionally used during SQL injection testing, including:</p>
+<ul>
+<li>No comments characters</li>
+<li>No stacked queries</li>
+<li>No LIMIT operator</li>
+<li>No SLEEP or BENCHMARK alike operators</li>
+<li>and many others</li>
+</ul>
+<p>Nevertheless, it is possible to emulate those functions by combining multiple operators or by using alternative techniques. As mentioned, it is not possible to use the trick of inserting the characters <code>/*</code>, <code>--</code> or <code>#</code> in order to truncate the query. However, you can bypass this limitation by injecting a null character. Using a null byte <code>%00</code> within a SQL query results in MS Access ignoring all remaining characters. This can be explained by considering that all strings are NULL terminated in the internal representation used by the database. It is worth mentioning that the <code>null</code> character can sometimes cause troubles too as it may truncate strings at the web server level. In those situations, use another character instead: <code>0x16</code> (<code>%16</code> in URL encoded format).</p>
+<p>Considering the following query:</p>
+<p><code>SELECT [username],[password] FROM users WHERE [username]='$myUsername' AND [password]='$myPassword'</code></p>
+<p>The following two URLs truncate the query:</p>
+<ul>
+<li><code>https://www.example.com/page?user=admin'%00&amp;pass=foo</code></li>
+<li><code>https://www.example.com/page?user=admin'%16&amp;pass=foo</code></li>
+</ul>
+<p>Both characters truncate the query when it is sent through OLE DB to JET 4.0 or to ACE 12.0 and 16.0: the query returns the <code>admin</code> row without checking the password.</p>
+<p>The <code>LIMIT</code> operator is not implemented in MS Access, however it is possible to limit the number of results by using the <code>TOP</code> or <code>LAST</code> operators instead.</p>
+<p><code>https://www.example.com/page?id=2'+UNION+SELECT+TOP+3+name+FROM+appsTable%00</code></p>
+<p>By combining both operators, it is possible to select specific results. String concatenation is possible by using <code>&amp; (%26)</code> and <code>+ (%2b)</code> characters.</p>
+<p>There are also many other functions that can be used while testing SQL injection, including but not limited to:</p>
+<ul>
+<li>ASC: Obtain the ASCII value of a character passed as input</li>
+<li>CHR: Obtain the character of the ASCII value passed as input</li>
+<li>LEN: Return the length of the string passed as parameter</li>
+<li>IIF: Is the IF construct, for example the following statement <code>IIF(1=1, 'a', 'b')</code> return <code>a</code></li>
+<li>MID: This function allows you to extract substring, for example the following statement <code>mid('abc',1,1)</code> return <code>a</code></li>
+<li>TOP: This function allows you to specify the maximum number of results that the query should return from the top. For example <code>TOP 1</code> will return only 1 row.</li>
+<li>LAST: This function is used to select only the last row of a set of rows. For example the following query <code>SELECT last(*)</code> FROM users will return only the last row of the result.</li>
+</ul>
+<p>Some of these operators are essential to exploit blind SQL injections. For other advanced operators, please refer to the documents in the references.</p>
+<h4 id="attributes-enumeration">Attributes Enumeration</h4>
+<p>In order to enumerate the column of a database table, it is possible to use a common error-based technique. In short, you can obtain the attribute names by analyzing error messages and repeating the query with different selectors. For example, if you know that a column exists, you can obtain the names of the remaining attributes with the following query:</p>
+<p><code>' GROUP BY Id%00</code></p>
+<p>In the error message received, it is possible to observe the name of the next column. With the query above, the error is:</p>
+<pre><code class="language-txt">You tried to execute a query that does not include the specified expression 'username' as part of an aggregate function.
+</code></pre>
+<p>Repeat the method until you have the names of all attributes. If you don't know the name of the first attribute, insert a fictitious column name and read the name of the first attribute in the error message.</p>
+<h4 id="obtaining-database-schema">Obtaining Database Schema</h4>
+<p>Various system tables exist by default in MS Access that can be potentially used to obtain table names and columns. Unfortunately, in the default configuration of recent MS Access database releases, these tables are not accessible. Nevertheless, it is always worth trying:</p>
+<ul>
+<li>MSysObjects</li>
+<li>MSysACEs</li>
+<li>MSysAccessXML</li>
+</ul>
+<p>For example, if a union SQL injection vulnerability exists, you can use the following query:</p>
+<p><code>' UNION SELECT Name FROM MSysObjects WHERE Type = 1%00</code></p>
+<p>In the default configuration of JET 4.0 and ACE, this returns <code>Record(s) cannot be read; no read permission on 'MSysObjects'.</code></p>
+<p>Alternatively, it is always possible to bruteforce the database schema by using a standard wordlist (e.g. <a href="https://github.com/fuzzdb-project/fuzzdb">FuzzDb</a>).</p>
+<p>In some cases, developers or system administrators do not realize that including the actual <code>.mdb</code> or <code>.accdb</code> file within the application webroot can allow to download the entire database. Database filenames can be inferred with the following query:</p>
+<p><code>https://www.example.com/page?id=1'+UNION+SELECT+1+FROM+name.table%00</code></p>
+<p>where <code>name</code> is the <code>.mdb</code> filename and <code>table</code> is a valid database table. In case of password protected databases, multiple software utilities can be used to crack the password. Please refer to the references.</p>
+<h3 id="blind-sql-injection-testing">Blind SQL Injection Testing</h3>
+<p><a href="https://owasp.org/www-community/attacks/Blind_SQL_Injection">Blind SQL Injection</a> vulnerabilities are by no means the most easily exploitable SQL injections while testing real-life applications. In case of recent versions of MS Access, it is also not feasible to execute shell commands or read/write arbitrary files.</p>
+<p>In case of blind SQL injections, the attacker can only infer the result of the query by evaluating time differences or application responses. It is supposed that the reader already knows the theory behind blind SQL injection attacks, as the remaining part of this section will focus on MS Access specific details.</p>
+<p>The following example is used:</p>
+<p><code>https://www.example.com/index.php?myId=[sql]</code></p>
+<p>where the ID parameter is used within the following query:</p>
+<p><code>SELECT * FROM orders WHERE [id]=$myId</code></p>
+<p>Consider the <code>myId</code> parameter vulnerable to blind SQL injection. The goal is to extract the content of the column <code>username</code> in the table <code>users</code>, assuming the database schema is already known.</p>
+<p>A typical query that can be used to infer the first character of the username of the 10th rows is:</p>
+<p><code>https://www.example.com/index.php?id=IIF((select%20MID(LAST(username),1,1)%20from%20(select%20TOP%2010%20username%20from%20users)='a',0,'no')</code></p>
+<p>If the first character is <code>a</code>, the query will return <code>0</code> or otherwise the string <code>no</code>.</p>
+<p>By using a combination of the <code>IFF, MID, LAST</code> and <code>TOP</code> functions, it is possible to extract the first character of the username on a specifically selected row. As the inner query returns a set of records, and not just one, it is not possible to use it directly. Instead, combine multiple functions to extract a specific string.</p>
+<p>For example, to retrieve the username of the 10th row, first use the TOP function to select the first ten rows using the following query:</p>
+<p><code>SELECT TOP 10 username FROM users</code></p>
+<p>Then, from this subset, extract the last row with the LAST function. Once only the row containing the string is left, use the IFF, MID, and LAST functions to infer the actual value of the username. This example uses IFF to return a number or a string. With this trick, you can tell a true response from a false one by observing application error responses. As <code>id</code> is numeric, the comparison with a string results in a SQL error that can be potentially leaked by <code>500 Internal Server Error pages</code>. Otherwise, a standard <code>200 OK</code> page will be likely returned.</p>
+<p>For example:</p>
+<p><code>https://www.example.com/index.php?id='%20AND%201=0%20OR%20'a'=IIF((select%20MID(LAST(username),1,1)%20from%20(select%20TOP%2010%20username%20from%20users))='a','a','b')%00</code></p>
+<p>that is TRUE if the first character is 'a' or false otherwise.</p>
+<p>As mentioned, this method allows to infer the value of arbitrary strings within the database:</p>
+<ol>
+<li>By trying all printable values until one matches</li>
+<li>By inferring the length of the string using the <code>LEN</code> function, or by stopping once all characters have been found</li>
+</ol>
+<p>Time-based blind SQL injections are also possible by abusing <a href="https://learn.microsoft.com/en-us/previous-versions/tn-archive/cc512676(v=technet.10)">heavy queries</a>.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://packetstormsecurity.com/files/65967/Access-Through-Access.pdf.html">Access Through Access - Brett Moore</a></li>
+<li><a href="https://seclists.org/pen-test/2003/May/74">Access SQL Injection - Brett Moore</a></li>
+<li><a href="https://www.techonthenet.com/access/functions/index_alpha.php">MS Access: Functions</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Microsoft_Access">Microsoft Access - Wikipedia</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

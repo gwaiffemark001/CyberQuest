@@ -1,0 +1,34 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="head">head</h1>
+<blockquote>
+<p>Output the first part of files.
+See also: <code>tail</code>.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/head-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/head-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Show first 10 lines in a file:</li>
+</ul>
+<p><code>head {{path/to/file}}</code></p>
+<ul>
+<li>Show first 10 lines of multiple files:</li>
+</ul>
+<p><code>head {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Output the first 5 lines of a file:</li>
+</ul>
+<p><code>head {{[-5|--lines 5]}} {{path/to/file}}</code></p>
+<ul>
+<li>Output the first few lines of a file:</li>
+</ul>
+<p><code>head {{[-n|--lines]}} {{count}} {{path/to/file}}</code></p>
+<ul>
+<li>Output the first few bytes of a file:</li>
+</ul>
+<p><code>head {{[-c|--bytes]}} {{count}} {{path/to/file}}</code></p>
+<ul>
+<li>Output everything but the last few lines of a file:</li>
+</ul>
+<p><code>head {{[-n|--lines]}} -{{count}} {{path/to/file}}</code></p>
+<ul>
+<li>Output everything but the last few bytes of a file:</li>
+</ul>
+<p><code>head {{[-c|--bytes]}} -{{count}} {{path/to/file}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

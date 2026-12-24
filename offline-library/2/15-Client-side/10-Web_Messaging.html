@@ -1,0 +1,90 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="web-messaging">Web Messaging</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-10</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Web Messaging (also known as <a href="https://html.spec.whatwg.org/multipage/web-messaging.html#web-messaging">Cross Document Messaging</a>) allows applications running on different domains to communicate in a secure manner. Before the introduction of web messaging, the communication of different origins (between iframes, tabs and windows) was restricted by the same origin policy and enforced by the browser. Developers used multiple hacks in order to accomplish these tasks, and most of them were mainly insecure.</p>
+<p>This restriction within the browser is in place to prevent a malicious website from reading confidential data from other iframes or tabs; however, there are some legitimate cases where two trusted websites need to exchange data with each other. To meet this need, Cross Document Messaging was introduced in the <a href="https://html.spec.whatwg.org/multipage/">WHATWG HTML5</a> draft specification and was implemented in all major browsers. It enables secure communications between multiple origins across iframes, tabs and windows.</p>
+<p>The messaging API introduced the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage"><code>postMessage()</code> method</a>, with which data can be sent cross-origin. It takes two main parameters: the message, which can be any value the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm">structured clone algorithm</a> can copy (not only strings), and <code>targetOrigin</code>, the origin the receiving window must have for the message to be delivered.</p>
+<p>There are some security concerns when using <code>*</code> as the <code>targetOrigin</code> that are discussed below. In order to receive messages, the receiving website needs to add a new event handler, which has the following attributes:</p>
+<ul>
+<li>Data, the content of the incoming message;</li>
+<li>Origin of the sender document, as a serialized origin such as <code>https://chat.example.com</code>; and</li>
+<li>Source, the source window.</li>
+</ul>
+<p>Here is an example of the messaging API in use. To send a message:</p>
+<pre><code class="language-js">iframe1.contentWindow.postMessage(&quot;Hello world&quot;,&quot;https://www.example.com&quot;);
+</code></pre>
+<p>To receive a message:</p>
+<pre><code class="language-js">window.addEventListener(&quot;message&quot;, handler, true);
+function handler(event) {
+    if(event.origin === 'https://chat.example.com') {
+        /* process message (event.data) */
+    } else {
+        /* ignore messages from untrusted domains */
+    }
+}
+</code></pre>
+<h3 id="origin-security">Origin Security</h3>
+<p>The origin is made up of a scheme, hostname, and port. It uniquely identifies the domain sending or receiving the message, and does not include the path or the fragment part of the URL. For instance, <code>https://example.com</code> will be considered different from <code>http://example.com</code> because the scheme of the former is <code>https</code>, while the latter is <code>http</code>. This also applies to web servers running in the same domain but on different ports. <code>event.origin</code> holds the origin in serialized form: the scheme, <code>://</code>, the host, and <code>:port</code> only when the port is not the scheme's default, for example <code>https://example.com</code> or <code>http://example.com:8080</code>. A check against a bare hostname such as <code>event.origin === 'example.com'</code> never matches, so the receiver has to compare against the full origin.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Assess the security of the message's origin.</li>
+<li>Validate that it's using safe methods and validating its input.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="examine-origin-security">Examine Origin Security</h3>
+<p>Testers should check whether the application code is filtering and processing messages from trusted domains. Within the sending domain, also ensure that the receiving domain is explicitly stated, and that <code>*</code> is not used as the second argument of <code>postMessage()</code>. This practice could introduce security concerns and could lead to, in the case of a redirection or if the origin changes by other means, the website sending data to unknown hosts, and therefore, leaking confidential data to malicious servers.</p>
+<p>If the website fails to add security controls to restrict the domains or origins that are allowed to send messages to a website, it is likely to introduce a security risk. Testers should examine the code for message event listeners and get the callback function from the <code>addEventListener</code> method for further analysis. Domains must always be verified prior to data manipulation. Look for checks that compare <code>event.origin</code> with a bare hostname, which never match, and for partial matches such as <code>indexOf()</code>, <code>startsWith()</code>, or unanchored regular expressions, which an attacker-controlled origin can satisfy (see the example below).</p>
+<h3 id="examine-input-validation">Examine Input Validation</h3>
+<p>Although the website is theoretically accepting messages from trusted domains only, data must still be treated as externally-sourced, untrusted data, and processed with the appropriate security controls. Testers should analyze the code and look for insecure methods, in particular where data is being evaluated via <code>eval()</code> or inserted into the DOM via the <code>innerHTML</code> property, which may create DOM-based XSS vulnerabilities.</p>
+<h3 id="static-code-analysis">Static Code Analysis</h3>
+<p>JavaScript code should be analyzed to determine how web messaging is implemented. In particular, testers should be interested in how the website is restricting messages from untrusted domains, and how the data is handled even for trusted domains.</p>
+<p>In this example, access is needed for every subdomain (such as www, chat, and forums) within the owasp.org domain. The code is trying to accept any domain with <code>.owasp.org</code>:</p>
+<pre><code class="language-js">window.addEventListener(&quot;message&quot;, callback, true);
+
+function callback(e) {
+    if(e.origin.indexOf(&quot;.owasp.org&quot;)!=-1) {
+        /* process message (e.data) */
+    }
+}
+</code></pre>
+<p>The intention is to allow subdomains such as:</p>
+<ul>
+<li><code>www.owasp.org</code></li>
+<li><code>chat.owasp.org</code></li>
+<li><code>forums.owasp.org</code></li>
+</ul>
+<p>Unfortunately, this introduces vulnerabilities. An attacker can easily bypass the filter since a domain such as <code>www.owasp.org.attacker.com</code> will match.</p>
+<p>Here is an example of code that lacks an origin check. This is very insecure, as it will accept input from any domain:</p>
+<pre><code class="language-js">window.addEventListener(&quot;message&quot;, callback, true);
+
+function callback(e) {
+        /* process message (e.data) */
+}
+</code></pre>
+<p>Here is an example with input validation vulnerabilities that may lead to XSS attack:</p>
+<pre><code class="language-js">window.addEventListener(&quot;message&quot;, callback, true);
+
+function callback(e) {
+        if(e.origin === &quot;https://trusted.domain.com&quot;) {
+            element.innerHTML= e.data;
+        }
+}
+</code></pre>
+<p>A more secure approach would be to use the property <code>innerText</code> instead of <code>innerHTML</code>.</p>
+<p>For further OWASP resources regarding web messaging, see <a href="https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html">OWASP HTML5 Security Cheat Sheet</a></p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/documentation/desktop/tools/dom-invader/web-messages">DOM Invader</a>, which logs <code>postMessage()</code> traffic, sends crafted messages to the page's <code>message</code> handlers, and lets you modify and resend them</li>
+<li>Browser developer tools, to list <code>message</code> event listeners and set breakpoints in them</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

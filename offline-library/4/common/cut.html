@@ -1,0 +1,33 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="cut">cut</h1>
+<blockquote>
+<p>Cut out fields from <code>stdin</code> or files.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/cut-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/cut-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Print the fifth character on each line:</li>
+</ul>
+<p><code>{{command}} | cut {{[-c|--characters]}} 5</code></p>
+<ul>
+<li>Print the fifth to tenth character of each line of the specified file:</li>
+</ul>
+<p><code>cut {{[-c|--characters]}} 5-10 {{path/to/file}}</code></p>
+<ul>
+<li>Split each line in a file by a delimiter into fields and print fields two and six (default delimiter is <code>TAB</code>):</li>
+</ul>
+<p><code>cut {{[-f|--fields]}} 2,6 {{path/to/file}}</code></p>
+<ul>
+<li>Split each line by the specified delimiter and print all from the second field onward:</li>
+</ul>
+<p><code>{{command}} | cut {{[-d|--delimiter]}} "{{delimiter}}" {{[-f|--fields]}} 2-</code></p>
+<ul>
+<li>Use space as a delimiter and print only the first 3 fields:</li>
+</ul>
+<p><code>{{command}} | cut {{[-d|--delimiter]}} " " {{[-f|--fields]}} -3</code></p>
+<ul>
+<li>Only print lines that contain the delimiter:</li>
+</ul>
+<p><code>{{command}} | cut {{[-d|--delimiter]}} "{{:}}" {{[-f|--fields]}} {{1}} {{[-s|--only-delimited]}}</code></p>
+<ul>
+<li>Print specific fields of lines that use <code>NUL</code> to terminate lines instead of newlines:</li>
+</ul>
+<p><code>{{find . -print0}} | cut {{[-z|--zero-terminated]}} {{[-d|--delimiter]}} "{{/}}" {{[-f|--fields]}} {{2}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

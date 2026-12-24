@@ -1,0 +1,131 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="fastapi-security-cheat-sheet">FastAPI Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>FastAPI is a Python web framework using the Asynchronous Server Gateway Interface (ASGI). This cheat sheet covers authentication dependencies, input and output models, and deployment controls, building on the <a href="https://fastapi.tiangolo.com/tutorial/security/">FastAPI security documentation</a>.</p>
+<p>See the <a href="REST_Security_Cheat_Sheet.html">REST Security Cheat Sheet</a> for general API controls.</p>
+<p>Code snippets illustrate individual controls, not complete applications. They assume an existing FastAPI application and application-specific user and persistence functions; adapt and test them for your application.</p>
+<h2 id="dependency-injection-and-access-control">Dependency Injection and Access Control</h2>
+<p>Use FastAPI's dependency injection system, through <code>Depends()</code>, to enforce authentication and authorization consistently. Missing or insufficient dependencies can leave sensitive operations accessible to unauthorized users. See the <a href="https://fastapi.tiangolo.com/tutorial/dependencies/">FastAPI dependencies tutorial</a>.</p>
+<h3 id="oauth2passwordbearer-does-not-validate-tokens">OAuth2PasswordBearer Does Not Validate Tokens</h3>
+<p>The helper class <code>OAuth2PasswordBearer</code> checks the authorization scheme and extracts the bearer token from the <code>Authorization</code> header. It does <strong>not validate the token or verify its signature</strong>. An authentication dependency must verify the token and reject invalid credentials before returning a user. See the <a href="https://fastapi.tiangolo.com/reference/security/#fastapi.security.OAuth2PasswordBearer">OAuth2PasswordBearer reference</a>.</p>
+<h3 id="scoping-authorization-dependencies">Scoping Authorization Dependencies</h3>
+<p>Authentication alone does not authorize an operation. Endpoints requiring elevated privileges, such as admin tasks, must also check the user's permissions. In this example, <code>get_current_user</code> is an authentication dependency that rejects invalid credentials.</p>
+<pre><code class="language-python">from fastapi import Depends, HTTPException, status
+
+async def get_admin_user(current_user: User = Depends(get_current_user)):
+    if not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=&quot;Operation not permitted&quot;
+        )
+    return current_user
+
+@app.post(&quot;/admin/settings&quot;)
+def update_settings(admin: User = Depends(get_admin_user)):
+    return {&quot;status&quot;: &quot;success&quot;}
+</code></pre>
+<h3 id="router-level-deny-by-default">Router-Level Deny-by-Default</h3>
+<p>Apply authentication dependencies to an entire <code>APIRouter</code> so new endpoints in that router inherit the check. This covers only that router's routes; sensitive operations still need permission checks.</p>
+<pre><code class="language-python">from fastapi import APIRouter, Depends
+
+# Enforce authentication for all routes registered under this router by default
+router = APIRouter(
+    prefix=&quot;/items&quot;,
+    dependencies=[Depends(get_current_user)]
+)
+</code></pre>
+<h2 id="secure-authentication-and-jwt-implementation">Secure Authentication and JWT Implementation</h2>
+<p>When using JSON Web Tokens (JWTs), developers are responsible for token verification and key management. The <a href="https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/">FastAPI OAuth2 with JWT tutorial</a> demonstrates verification with PyJWT.</p>
+<h3 id="cryptographic-library-choice">Cryptographic Library Choice</h3>
+<ul>
+<li><strong>Use PyJWT:</strong> Delegate token verification to the library rather than writing custom parsing or cryptographic logic. Configure verification using the <a href="https://pyjwt.readthedocs.io/en/latest/api.html#jwt.decode">PyJWT decoding API</a>.</li>
+</ul>
+<h3 id="key-claims-verification">Key Claims Verification</h3>
+<ul>
+<li><strong>Validate Required Claims:</strong> Verify the signature and require <code>exp</code> (expiration), <code>iss</code> (issuer), and <code>aud</code> (audience) for authentication tokens. In PyJWT, use <code>options={"require": ["exp", "iss", "aud"]}</code> and supply the expected <code>issuer</code> and <code>audience</code>. Requiring a claim only checks its presence; keep the corresponding verification enabled. Validate <code>nbf</code> (not before) when present, and require it if your token profile calls for it.</li>
+<li><strong>Explicit Algorithms:</strong> Configure the expected algorithm during decoding, for example <code>algorithms=["HS256"]</code> for tokens issued with that algorithm. Do not derive the accepted algorithms from the token's header.</li>
+<li><strong>Revocation and Replay:</strong> Expiration bounds a token's lifetime. Checking a revocation blocklist rejects revoked tokens, but a stolen, still-active bearer token remains reusable. See the <a href="../cheatsheets/JSON_Web_Token_Cheat_Sheet.html#replay-protection">JWT replay-protection guidance</a> for controls beyond expiration and revocation.</li>
+</ul>
+<h3 id="cookie-stored-refresh-tokens">Cookie-Stored Refresh Tokens</h3>
+<ul>
+<li><strong>Cookie Attributes:</strong> If you store refresh tokens in cookies, set <code>HttpOnly</code>, <code>Secure</code>, and <code>SameSite=Lax</code> or <code>Strict</code> where compatible with your authentication flow. <code>HttpOnly</code> prevents JavaScript from reading the cookie; it does not prevent injected scripts from making authenticated requests.</li>
+<li><strong>CSRF Mitigations:</strong> Browsers attach cookies automatically, introducing Cross-Site Request Forgery (CSRF) risk. Protect refresh and other state-changing endpoints with the defenses in the <a href="../cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">CSRF Prevention Cheat Sheet</a>, such as validated CSRF tokens. Treat <code>SameSite</code> as defense in depth.</li>
+</ul>
+<h3 id="signing-key-management">Signing Key Management</h3>
+<p>Never hardcode signing secrets or provide a default development key in production. Supply keys from deployment-managed secret storage; prefer a mounted secret file or retrieval from a secret manager, and use environment variables only when safer injection methods are unavailable. Pydantic Settings can read deployment-supplied configuration. Keep local <code>.env</code> files containing secrets out of source control. Follow the <a href="../cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management Cheat Sheet</a> for provisioning and rotation.</p>
+<h2 id="pydantic-validation-and-input-hardening">Pydantic Validation and Input Hardening</h2>
+<p>Pydantic schemas validate data, but they do not replace authorization checks or prevent injection vulnerabilities. See the <a href="https://docs.pydantic.dev/latest/concepts/models/">Pydantic models documentation</a>.</p>
+<h3 id="reject-unrecognized-fields">Reject Unrecognized Fields</h3>
+<p>By default, Pydantic ignores undeclared input fields. Use <code>extra="forbid"</code> when the API should reject requests containing such fields instead of ignoring them:</p>
+<pre><code class="language-python">from pydantic import BaseModel, ConfigDict
+
+class UserCreate(BaseModel):
+    model_config = ConfigDict(extra=&quot;forbid&quot;)
+    username: str
+    password: str
+</code></pre>
+<h3 id="prevent-mass-assignment">Prevent Mass Assignment</h3>
+<p>Use separate, restricted input schemas (<code>UserCreate</code>, <code>UserUpdate</code>) that exclude server-controlled fields like <code>is_admin</code> or <code>id</code>. Persist only validated, allowed fields, not the raw request dictionary. <code>extra="forbid"</code> does not prevent clients from setting a sensitive field that you declared in the input schema. See the <a href="../cheatsheets/Mass_Assignment_Cheat_Sheet.html">Mass Assignment Cheat Sheet</a>.</p>
+<h3 id="prevent-sensitive-data-exposure">Prevent Sensitive Data Exposure</h3>
+<p>Explicitly specify <code>response_model</code> in path decorators to filter database objects and exclude sensitive fields (e.g., <code>password_hash</code>) from responses. See <a href="https://fastapi.tiangolo.com/tutorial/response-model/">FastAPI Response Model documentation</a>.</p>
+<pre><code class="language-python">class UserResponse(BaseModel):
+    username: str
+
+@app.post(&quot;/users&quot;, response_model=UserResponse)
+def create_user(user: UserCreate):
+    # Application function must hash the password before storing it.
+    return save_user_to_db(user)
+</code></pre>
+<h3 id="strict-typing">Strict Typing</h3>
+<p>Pydantic can convert input values to the declared types, such as <code>"123"</code> to <code>123</code> for an <code>int</code> field. Where security decisions require an exact input type, use strict types such as <code>StrictInt</code> and <code>StrictBool</code> to reject unintended conversions.</p>
+<h3 id="injection-countermeasure">Injection Countermeasure</h3>
+<p>Input validation does not prevent SQL injection. Use parameterized queries, including through Object-Relational Mapper (ORM) APIs that bind parameters. Never build raw SQL queries using string formatting with user input. See the <a href="../cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention Cheat Sheet</a>.</p>
+<h2 id="cross-origin-resource-sharing-cors-configuration">Cross-Origin Resource Sharing (CORS) Configuration</h2>
+<p>Incorrect CORS settings can expose private API responses to untrusted websites in a user's browser. CORS does not replace endpoint authorization or restrict non-browser clients. See the <a href="https://fastapi.tiangolo.com/tutorial/cors/">FastAPI CORS documentation</a>.</p>
+<h3 id="restrictive-cors-settings">Restrictive CORS Settings</h3>
+<ul>
+<li><strong>Explicit Origins:</strong> When using <code>allow_credentials=True</code>, explicitly list trusted origins in <code>allow_origins</code>. Do not combine credentialed requests with <code>allow_origins=["*"]</code>.</li>
+<li><strong>Restrict Headers and Methods:</strong> Limit <code>allow_methods</code> and <code>allow_headers</code> to only the verbs and headers your client application uses.</li>
+<li>For complete CORS design patterns, refer to the <a href="../cheatsheets/HTML5_Security_Cheat_Sheet.html">OWASP HTML5 Security Cheat Sheet</a>.</li>
+</ul>
+<h2 id="openapi-and-swagger-ui-exposure">OpenAPI and Swagger UI Exposure</h2>
+<p>FastAPI exposes interactive documentation at <code>/docs</code> and <code>/redoc</code>, with the schema at <code>/openapi.json</code>. Decide whether this information should be public. The <a href="https://fastapi.tiangolo.com/how-to/conditional-openapi/#about-security-apis-and-docs">conditional OpenAPI guidance</a> explains why hiding documentation does not secure the API operations themselves.</p>
+<h3 id="hardening-documentation-in-production">Hardening Documentation in Production</h3>
+<p>If the documentation is private, restrict access to both the documentation pages and schema, or disable them with <code>FastAPI(openapi_url=None)</code>. This prevents disclosure through those routes; authorization must still protect every API operation.</p>
+<h2 id="async-event-loop-and-background-tasks">Async Event Loop and Background Tasks</h2>
+<p>Blocking a worker's event loop prevents it from handling other requests, creating a Denial of Service (DoS) risk. See the <a href="https://fastapi.tiangolo.com/async/">FastAPI async tutorial</a>.</p>
+<h3 id="event-loop-blocking">Event Loop Blocking</h3>
+<ul>
+<li>Use asynchronous database and network clients inside <code>async def</code> routes. For synchronous libraries, use <code>def</code> routes or dependencies, which FastAPI runs in a thread pool. Ordinary helper functions called directly inside <code>async def</code> are not automatically moved to that pool.</li>
+<li>Move CPU-heavy or long-running work to a separate worker system, such as Celery. <code>BackgroundTasks</code> still runs in the application process; see the <a href="https://fastapi.tiangolo.com/tutorial/background-tasks/#caveat">background-task caveat</a>.</li>
+</ul>
+<h2 id="exception-handling-and-information-leakage">Exception Handling and Information Leakage</h2>
+<p>Control which error details reach clients and logs. FastAPI supports <a href="https://fastapi.tiangolo.com/tutorial/handling-errors/#override-request-validation-exceptions">custom exception handlers</a> for sanitizing validation responses.</p>
+<h3 id="validation-error-leakage">Validation Error Leakage</h3>
+<p>Request validation errors can include submitted values and custom error details. Avoid reflecting passwords or tokens into responses or recording them in logs. In a <code>RequestValidationError</code> handler, return only safe field locations and error descriptions, or a generic message where necessary. Do not return <code>str(exc)</code> or the entire request body; these can include sensitive input or internal context.</p>
+<h2 id="file-upload-security">File Upload Security</h2>
+<p>FastAPI parses multipart uploads into <code>UploadFile</code> objects, which spool larger files to temporary disk storage. See the <a href="https://fastapi.tiangolo.com/tutorial/request-files/#uploadfile">UploadFile documentation</a>.</p>
+<h3 id="upload-protections">Upload Protections</h3>
+<ul>
+<li><strong>Limit Payloads Before Parsing:</strong> Set a request-body limit at the reverse proxy or gateway, for example Nginx's <a href="https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size"><code>client_max_body_size</code></a>. Ensure clients cannot bypass that layer. FastAPI <a href="https://github.com/fastapi/fastapi/blob/28a206107302ee20ce6a9a876d05a258c1c8d328/fastapi/routing.py#L438-L502">parses the form before running dependencies</a>; checking <code>UploadFile.size</code> in a dependency or endpoint does not protect against the resources already consumed during parsing.</li>
+<li><strong>Treat Metadata as Untrusted:</strong> Do not use <code>UploadFile.filename</code> directly as a storage path or trust <code>content_type</code> as proof of file type. Apply the filename, content-validation, and storage controls in the <a href="../cheatsheets/File_Upload_Cheat_Sheet.html">File Upload Cheat Sheet</a>.</li>
+</ul>
+<h2 id="rate-limiting">Rate Limiting</h2>
+<p>Apply request limits to reduce abuse of sensitive or expensive endpoints.</p>
+<h3 id="mitigation-options">Mitigation Options</h3>
+<ul>
+<li>Use a dedicated library like <a href="https://github.com/laurentS/slowapi">slowapi</a> to implement route-specific rate limiting in code.</li>
+<li>With multiple workers or replicas, use a shared counter store, such as Redis, so limits apply across instances instead of independently in each process.</li>
+<li>Implement rate limiting at the reverse proxy (Nginx, HAProxy) or API gateway layer.</li>
+</ul>
+<h2 id="asgi-server-hardening">ASGI Server Hardening</h2>
+<p>Configure the ASGI server's proxy trust explicitly so clients cannot spoof the client address or request scheme using forwarding headers. See the <a href="https://uvicorn.dev/settings/#http">Uvicorn HTTP settings</a>.</p>
+<h3 id="deployment-configuration">Deployment Configuration</h3>
+<ul>
+<li><strong>Limit Proxy Forwarding:</strong> Set <code>--forwarded-allow-ips</code> to the addresses of trusted reverse proxies and configure those proxies to overwrite untrusted forwarding headers. Avoid <code>--forwarded-allow-ips="*"</code>, which trusts every connecting client. Disable proxy-header handling with <code>--no-proxy-headers</code> if it is not needed.</li>
+<li><strong>Disable Server Header:</strong> Use <code>--no-server-header</code> to suppress Uvicorn's default <code>Server</code> header. This removes one identifying header; it does not prevent other forms of server fingerprinting.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://fastapi.tiangolo.com/tutorial/dependencies/">FastAPI: Dependencies</a></li>
+<li><a href="https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/">FastAPI: OAuth2 with JWT tokens</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

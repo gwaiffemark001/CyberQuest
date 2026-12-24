@@ -1,0 +1,157 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="reporting-structure">Reporting Structure</h1>
+<p>Performing the technical side of the assessment is only half of the overall process. The final deliverable is a well-written and informative report. Write a report that is easy to understand and highlights all risks found during the assessment. The report should serve both executive management and technical staff.</p>
+<h2 id="about-this-section">About This Section</h2>
+<p>This guide suggests one approach to reporting; do not treat it as a set of strict rules. When considering any recommendation below, ask yourself whether it improves your report.</p>
+<p>This guide fits consultancy-based reports best. It may be excessive for internal or bug bounty reports.</p>
+<p>Regardless of the audience, secure and encrypt the report so only the receiving party can access it.</p>
+<p>A good report helps your client understand your findings and reflects the quality of your technical testing. Technical testing loses its value if the client cannot understand the findings.</p>
+<h2 id="1-introduction">1. Introduction</h2>
+<h3 id="11-version-control">1.1 Version Control</h3>
+<p>Track report changes, typically in a table format:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Version</th>
+<th>Description</th>
+<th>Date</th>
+<th>Author</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1.0</td>
+<td>Initial report</td>
+<td>DD/MM/YYYY</td>
+<td>J. Doe</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12-table-of-contents">1.2 Table of Contents</h3>
+<p>Include a table of contents page for the document.</p>
+<h3 id="13-the-team">1.3 The Team</h3>
+<p>List the team members and detail their expertise and qualifications.</p>
+<h3 id="14-scope">1.4 Scope</h3>
+<p>Document the agreed boundaries and objectives of the engagement.</p>
+<h3 id="15-limitations">1.5 Limitations</h3>
+<p>Document any limitations encountered during the engagement, such as:</p>
+<ul>
+<li>Out-of-bounds areas in relation to testing.</li>
+<li>Broken functionality.</li>
+<li>Lack of cooperation.</li>
+<li>Lack of time.</li>
+<li>Lack of access or credentials.</li>
+</ul>
+<h3 id="16-timeline">1.6 Timeline</h3>
+<p>State the duration and key dates of the engagement.</p>
+<h3 id="17-disclaimer">1.7 Disclaimer</h3>
+<p>You may want to provide a disclaimer for your service. Always consult a legal professional to create a legally binding document.</p>
+<p>The following example is for illustrative purposes only. Do not use it as-is; it does not constitute legal advice.</p>
+<blockquote>
+<p>This test is a "point in time" assessment, and the environment may have changed since the test was run. There is no guarantee that all possible security issues have been identified, or that new vulnerabilities have not been discovered since the test was run. As such, this report serves as a guiding document and not a warranty that it provides a full representation of the risks threatening the systems at hand.</p>
+</blockquote>
+<h2 id="2-executive-summary">2. Executive Summary</h2>
+<p>This section acts as the elevator pitch of the report. It provides executives with:</p>
+<ul>
+<li>The objective of the test.<ul>
+<li>Describe the business need behind the security test.</li>
+<li>Describe how the tests helped the organization understand its systems.</li>
+</ul>
+</li>
+<li>Key findings in a business context, such as potential compliance issues, reputational damage, or financial loss. Focus on business impact and leave technical details for later sections.</li>
+<li>Strategic recommendations for preventing the issues from recurring. Describe these in a non-technical context and leave specific technical recommendations for later sections.</li>
+</ul>
+<p>Keep the summary constructive and meaningful. Avoid jargon and negative speculation. If you use figures, graphs, or illustrations, ensure they communicate the message more clearly than text alone.</p>
+<h2 id="3-findings">3. Findings</h2>
+<p>Write this section for the technical team. Include all information needed to understand, replicate, and resolve each vulnerability. Logical separation improves readability. For example, you might create separate sections titled "External Access" and "Internal Access".</p>
+<p>If this is a retest, add a subsection that summarizes findings from the previous test, lists the updated status of previously identified vulnerabilities, and cross-references them with the current test.</p>
+<h3 id="31-findings-summary">3.1 Findings Summary</h3>
+<p>Provide a list of findings with their risk levels. Use a table so both executive and technical teams can scan the results quickly.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Ref. ID</th>
+<th>Title</th>
+<th>Risk Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td>User Authentication Bypass</td>
+<td>High</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-findings-details">3.2 Findings Details</h3>
+<p>Include the following information for each finding:</p>
+<ul>
+<li>Reference ID: a unique identifier for communication between parties and cross-references across the report.</li>
+<li>Title: a clear vulnerability name, such as "User Authentication Bypass".</li>
+<li>Likelihood or exploitability: an assessment based on factors such as:<ul>
+<li>How easy the issue is to exploit.</li>
+<li>Whether working exploit code exists.</li>
+<li>The level of access required.</li>
+<li>Attacker motivation to exploit the issue.</li>
+</ul>
+</li>
+<li>Impact: the effect of the vulnerability on the system and business.</li>
+<li>Risk: the overall risk of the vulnerability to the application.<ul>
+<li>Common rating values are Informational, Low, Medium, High, and Critical. Define the values you choose in an appendix so readers understand how each rating is determined.</li>
+<li>Some engagements require a <a href="https://www.first.org/cvss/">Common Vulnerability Scoring System (CVSS)</a> score. When not required, decide whether a CVSS score adds clarity or unnecessary complexity.</li>
+</ul>
+</li>
+<li>Description: a detailed explanation of the vulnerability, how to exploit it, and the damage that may result. Mask sensitive data, such as passwords, personal information, or credit card details.</li>
+<li>Remediation: detailed steps to fix the vulnerability, improvements that strengthen the security posture, and missing security practices.</li>
+<li>Additional resources: supporting material that helps the reader understand the vulnerability, such as an image, a video, a Common Vulnerabilities and Exposures (CVE) identifier, or an external guide.</li>
+</ul>
+<p>Format this section in the way that communicates your findings most clearly.</p>
+<p>Ensure each description gives engineers enough technical detail to reproduce and fix the issue.</p>
+<h2 id="human-factors">Human Factors</h2>
+<p>Human factors strongly influence the effectiveness of technical security controls. Attackers commonly exploit people through phishing, social engineering, credential reuse, and social recovery flows rather than technical weaknesses alone. Surface user-facing and process issues in your reports alongside technical findings, and recommend remediations that combine technical controls, user experience (UX) improvements, and targeted process or training changes.</p>
+<p>Review and report the following areas:</p>
+<ul>
+<li>Phishing and information leakage: note UI text, error messages, or pages that leak information useful to attackers, such as account enumeration, overly detailed errors, or recovery workflow details.</li>
+<li>Authentication and recovery UX: check for recovery flows (password reset, account recovery, backup codes, or Short Message Service (SMS) fallback) that attackers can abuse or that encourage insecure workarounds.</li>
+<li>Two-factor authentication (2FA) and fallback flows: verify whether second-factor options are implemented securely without weak fallback paths, and whether the UX leads users to disable protections.</li>
+<li>Social engineering exposure: identify features or processes (such as support or helpdesk workflows, unvalidated profile links, or shared accounts) that an attacker could abuse by posing as a legitimate user.</li>
+<li>Session and credential handling: look for long-lived sessions, "remember me" implementations, or token exposure that increase risk when combined with social engineering or malware.</li>
+<li>Practical mitigations: recommend technical controls first (such as rate limiting, account lockout, secure 2FA, hardened recovery flows, and minimal error messages) and augment them with targeted process fixes (such as support verification procedures) and short, actionable user guidance where appropriate.</li>
+</ul>
+<p>Reporting notes:</p>
+<ul>
+<li>Provide non-sensitive examples or redacted screenshots to show the issue and its user-facing context.</li>
+<li>Suggest concrete, prioritized remediation steps that engineers and product teams can act on.</li>
+<li>Identify who in the organization should own the fix (for example, product, support, or security) and note any short-term mitigations, such as feature flags or temporary rate limits.</li>
+</ul>
+<h3 id="reproducible-test-artifacts">Reproducible Test Artifacts</h3>
+<p>Include reproducible test artifacts to help developers verify fixes.</p>
+<p>Examples include:</p>
+<ul>
+<li>Commands using curl to demonstrate the request.</li>
+<li>Proof-of-Concept (PoC) artifacts, such as Cross-Site Request Forgery (CSRF) forms.</li>
+<li>HTTP Archive (HAR) files capturing request and response flows.</li>
+<li>Simple automation scripts (for example, Selenium or Puppeteer).</li>
+</ul>
+<p>These artifacts help developers quickly validate and retest vulnerabilities.</p>
+<h2 id="appendices">Appendices</h2>
+<p>Add appendices as needed, such as:</p>
+<ul>
+<li>The test methodology used.</li>
+<li>Severity and risk rating explanations.</li>
+<li>Relevant output from tools used.<ul>
+<li>Clean the output rather than dumping raw logs.</li>
+</ul>
+</li>
+<li>A checklist of all tests conducted, such as the <a href="https://github.com/OWASP/wstg/tree/master/checklists">Web Security Testing Guide (WSTG) checklists</a>, provided as attachments to the report.</li>
+</ul>
+<h2 id="references">References</h2>
+<p>This section is not part of the suggested report format. The following links provide additional guidance on writing security reports.</p>
+<ul>
+<li><a href="https://pages.nist.gov/800-63-4/">NIST SP 800-63: Digital Identity Guidelines</a> - identity proofing and authentication.</li>
+<li><a href="https://cheatsheetseries.owasp.org">OWASP Cheat Sheet Series</a> - relevant cheat sheets on phishing, authentication, and social engineering prevention.</li>
+<li><a href="https://www.sans.org/blog/tips-for-creating-a-strong-cybersecurity-assessment-report/">SANS: Tips for Creating a Strong Cybersecurity Assessment Report</a></li>
+<li><a href="https://www.sans.org/reading-room/whitepapers/bestprac/paper/33343">SANS: Writing a Penetration Testing Report</a></li>
+<li><a href="https://www.infosecinstitute.com/resources/penetration-testing/writing-penetration-testing-reports/">Infosec Institute: The Art of Writing Penetration Test Reports</a></li>
+<li><a href="https://www.dummies.com/article/technology/cybersecurity/how-to-structure-a-pen-test-report-270933/">Dummies: How to Structure a Pen Test Report</a></li>
+<li><a href="https://rhinosecuritylabs.com/penetration-testing/four-things-every-penetration-test-report/">Rhino Security Labs: Four Things Every Penetration Test Report Should Have</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

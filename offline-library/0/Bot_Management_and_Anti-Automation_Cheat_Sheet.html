@@ -1,0 +1,281 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="bot-management-and-anti-automation-cheat-sheet">Bot Management and Anti-Automation Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Modern web applications face a continuous stream of automated traffic that is not a Distributed Denial of Service event but is still abusive: credential stuffing, content scraping, inventory hoarding (scalping), fake account creation, gift-card enumeration, card testing, fake reviews, click fraud, and skewed analytics. The OWASP <strong>Automated Threats to Web Applications</strong> project (OAT-001 through OAT-021) catalogs these patterns.</p>
+<p>This cheat sheet provides defensive guidance that goes beyond the <a href="Credential_Stuffing_Prevention_Cheat_Sheet.html">Credential Stuffing Prevention Cheat Sheet</a> and addresses the full spectrum of automated abuse. It focuses on architecture, signals, response strategy, and CAPTCHA alternatives.</p>
+<p>The objective is <strong>not to block all bots</strong> (search engine crawlers, monitoring agents, and accessibility tools are legitimate) but to raise the cost of abusive automation while keeping legitimate users and bots unaffected.</p>
+<h2 id="common-threats-and-risks">Common Threats and Risks</h2>
+<ul>
+<li><strong>OAT-008 Credential Stuffing</strong> — replaying breached username/password pairs.</li>
+<li><strong>OAT-011 Scraping</strong> — large-scale content, price, or PII extraction.</li>
+<li><strong>OAT-005 Scalping / Inventory Hoarding</strong> — buying limited stock for resale.</li>
+<li><strong>OAT-019 Account Creation</strong> — fake accounts at signup endpoints.</li>
+<li><strong>OAT-012 Cashing Out</strong> — using stolen accounts to extract value.</li>
+<li><strong>OAT-001 Carding</strong> — testing stolen card numbers via low-value purchases.</li>
+<li><strong>OAT-003 Ad Fraud</strong> — fake clicks and impressions.</li>
+<li><strong>OAT-002 Token Cracking</strong> — brute-forcing gift cards, vouchers, coupons.</li>
+<li><strong>OAT-015 Denial of Inventory</strong> — adding items to cart to deplete stock.</li>
+<li><strong>OAT-014 Vulnerability Scanning</strong> — automated probing for weaknesses.</li>
+<li><strong>Skewed business metrics</strong> — bots polluting A/B tests, recommendations, fraud models.</li>
+<li><strong>Privacy violations</strong> — over-collecting fingerprinting data to defend against bots.</li>
+</ul>
+<h2 id="threat-modeling-before-controls">Threat Modeling Before Controls</h2>
+<p>Before adding tooling, identify which OAT categories apply to your application and which endpoints are at risk. A login form, a search page, a checkout, and a public API have very different threat profiles and defenses.</p>
+<table>
+<thead>
+<tr>
+<th>Endpoint type</th>
+<th>Primary OAT risk</th>
+<th>Suggested first control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Login</td>
+<td>OAT-008 Credential Stuffing</td>
+<td>Rate limit + breached-password check + MFA</td>
+</tr>
+<tr>
+<td>Signup</td>
+<td>OAT-019 Account Creation</td>
+<td>Email/phone verification + velocity limits</td>
+</tr>
+<tr>
+<td>Search / catalog</td>
+<td>OAT-011 Scraping</td>
+<td>Rate limit per identity + behavioral signal</td>
+</tr>
+<tr>
+<td>Checkout / cart</td>
+<td>OAT-005 Scalping, OAT-001 Carding</td>
+<td>Queue + purchase limits + 3D Secure</td>
+</tr>
+<tr>
+<td>Public API</td>
+<td>OAT-011, OAT-014</td>
+<td>API keys + per-key quotas + signed requests</td>
+</tr>
+<tr>
+<td>Comments / reviews</td>
+<td>OAT-020 Account Aggregation, spam</td>
+<td>Reputation + delayed publishing</td>
+</tr>
+</tbody>
+</table>
+<h2 id="layered-defense-architecture">Layered Defense Architecture</h2>
+<p>A single control is brittle. Combine controls at three layers:</p>
+<ol>
+<li><strong>Edge layer</strong> — CDN, WAF, or anti-bot service: IP reputation, ASN filtering, TLS fingerprint (JA3/JA4), HTTP/2 fingerprint, basic rate limits.</li>
+<li><strong>Application layer</strong> — session-aware rate limits, identity-bound quotas, behavioral signals, honeypots, CAPTCHA challenges.</li>
+<li><strong>Backend / business layer</strong> — anomaly detection on transactions, account-velocity rules, fraud scoring, async review queues.</li>
+</ol>
+<p>A request that looks human at one layer (good IP, valid CAPTCHA) may still fail at another (10 checkouts in 30 seconds with different cards).</p>
+<h2 id="rate-limiting-and-quotas">Rate Limiting and Quotas</h2>
+<p>Rate limiting is the foundational control. Apply it at multiple keys, not just IP.</p>
+<ul>
+<li><strong>Per IP</strong> — coarse, defeated by residential proxy networks but still useful as a floor.</li>
+<li><strong>Per session / cookie</strong> — defeated by cookie clearing, useful against unsophisticated bots.</li>
+<li><strong>Per authenticated identity</strong> — most reliable; applies after login.</li>
+<li><strong>Per endpoint</strong> — the login endpoint deserves a tighter limit than the home page.</li>
+<li><strong>Per ASN or geo</strong> — useful when traffic from datacenter ASNs is unexpected.</li>
+</ul>
+<p>Use a token-bucket or sliding-window algorithm. Avoid fixed-window counters: they allow bursts at boundary times.</p>
+<p>A correct login-endpoint rate limit applies <strong>two independent buckets</strong>, both of which must be under their threshold for the request to pass:</p>
+<ul>
+<li><strong>Per-username bucket</strong> — limits attempts against any single account regardless of source IP. Defends a targeted account from a distributed attack.</li>
+<li><strong>Per-IP (or per-IP+ASN) bucket</strong> — limits the volume of attempts originating from one source against any account. Defends against credential-stuffing sweeps that try one password per account.</li>
+</ul>
+<p>A common mistake is to use a single bucket keyed on the <em>combination</em> of IP and username (e.g., <code>login:&lt;ip&gt;:&lt;user&gt;</code>). This creates one bucket per pair, which means a single IP can attempt the threshold against an unlimited number of usernames before any limit fires — exactly the credential-stuffing pattern you were trying to stop. Always check the two buckets separately.</p>
+<p>When a limit is hit, return a generic <code>429 Too Many Requests</code>. Avoid <code>Retry-After</code> values precise enough to schedule retries against. Do not include diagnostic detail (which bucket fired, remaining attempts) — that information is useful only to attackers tuning their tooling.</p>
+<h2 id="device-and-network-fingerprinting-privacy-aware">Device and Network Fingerprinting (Privacy-Aware)</h2>
+<p>Fingerprinting helps detect bots that rotate IPs but reuse client environments. Use <strong>passive, network-level</strong> signals first; resort to client-side fingerprinting only when necessary.</p>
+<p>Network signals (no client cooperation needed):</p>
+<ul>
+<li><strong>JA3 / JA4</strong> — TLS ClientHello fingerprint. Headless tooling often produces uncommon JA3 values.</li>
+<li><strong>HTTP/2 fingerprint (Akamai)</strong> — frame ordering, settings, priorities.</li>
+<li><strong>Client Hints (<code>Sec-CH-UA-*</code>)</strong> — declared but verifiable against TLS fingerprint.</li>
+</ul>
+<p>Browser-side signals (last resort, with consent where required):</p>
+<ul>
+<li>WebGL renderer string, canvas hash, font list, audio context — strong but invasive.</li>
+<li>Page-level behavioral telemetry (mouse paths, scroll, focus) — collect only on sensitive flows.</li>
+</ul>
+<p><strong>Privacy guidance:</strong></p>
+<ul>
+<li>Document fingerprinting in your privacy notice; some jurisdictions (EU/UK ePrivacy, CCPA) require disclosure or opt-out.</li>
+<li>Hash or truncate any fingerprint before storage; do not retain raw values that enable re-identification.</li>
+<li>Set short retention windows (hours to days) for anti-bot signals — long enough to detect, short enough to limit surveillance risk.</li>
+<li>Avoid fingerprinting authenticated, low-risk traffic (a logged-in user reading their own profile does not need to be fingerprinted again).</li>
+</ul>
+<p><strong>Fingerprinting limitations:</strong></p>
+<p>Fingerprints are a risk signal, not an identifier. Combine them with other signals, and don't block on a fingerprint match or mismatch alone (see <a href="#response-strategy-dont-always-block">Response Strategy: Don't Always Block</a>).</p>
+<ul>
+<li><strong>Spoofing:</strong> Clients control most of the attributes a fingerprint is built from, so bots can imitate a legitimate browser.</li>
+<li><strong>Collisions:</strong> Different devices can produce the same fingerprint, so a match does not prove the requests came from the same device.</li>
+<li><strong>Drift:</strong> Browser updates, OS or hardware changes, and privacy settings change a fingerprint over time. Allow for partial matches, and expire stored fingerprints per the retention guidance above.</li>
+</ul>
+<p>For login risk scoring, see <a href="Authentication_Cheat_Sheet.html#adaptive-or-risk-based-authentication">Adaptive or Risk Based Authentication</a>.</p>
+<h2 id="captcha-and-its-modern-alternatives">CAPTCHA and Its Modern Alternatives</h2>
+<p>Visible CAPTCHAs (image grids, distorted text) are accessibility-hostile, machine-solvable by ML, and outsourced to human solver farms for fractions of a cent per solve. Treat them as a <strong>last-resort step-up</strong>, not a primary defense.</p>
+<p>Prefer the following alternatives or layer them:</p>
+<ul>
+<li><strong>Cryptographic attestation tokens</strong> — <a href="https://www.rfc-editor.org/rfc/rfc9576.html#section-3.5.1">Privacy Pass</a> lets an origin verify that a client satisfied an issuer's attestation policy, such as a CAPTCHA, a device check, or account validation. Select trusted issuers whose policies match your use case; a valid token is not a general proof that the requester is human. <a href="https://www.rfc-editor.org/rfc/rfc9576.html#section-3.3">Privacy guarantees</a> depend on the deployment and its trust assumptions.</li>
+<li><strong>Managed challenges</strong> — Cloudflare Turnstile returns a validation result, not a risk score. <a href="https://developers.cloudflare.com/turnstile/get-started/server-side-validation/">Validate each token server-side with Siteverify</a>, require <code>success: true</code>, and check the expected hostname and configured action. Tokens expire after five minutes and are single-use.</li>
+<li><strong>Invisible risk scoring</strong> — reCAPTCHA v3 and hCaptcha Enterprise return scores for application-defined thresholds.</li>
+<li><strong>Proof of work (PoW)</strong> — require computation before serving selected expensive requests. This can increase automation cost but does not establish that the client is human. Benchmark supported clients: <a href="https://www.rfc-editor.org/rfc/rfc8019.html#section-10">overly hard puzzles</a> can themselves deny service to legitimate users.</li>
+<li><strong>WebAuthn / Passkeys</strong> — for high-value flows, possession of a registered authenticator is a far stronger bot signal than any CAPTCHA.</li>
+</ul>
+<p>Use a maintained challenge implementation rather than a standalone hash check. Keep the challenge, difficulty and expiry under server control; reject unknown, expired or spent challenges, and prevent concurrent reuse. Bind the accepted work to the intended policy. The <a href="https://github.com/TecharoHQ/anubis/blob/d60d8a833e4d7f8dd5b4468a7ed5940d202ca176/lib/anubis.go#L637-L719">Anubis challenge lifecycle</a> illustrates validation and reuse checks beyond the hash itself. Retain rate limits after a challenge is passed.</p>
+<h2 id="honeypots-and-tarpits">Honeypots and Tarpits</h2>
+<p>Cheap, effective, and zero impact on legitimate users.</p>
+<ul>
+<li><strong>Hidden form fields</strong> — a <code>&lt;input type="text" name="website" /&gt;</code> styled <code>display:none</code> and labeled "leave blank." Bots fill it; humans do not. Reject the submission.</li>
+<li><strong>Robots.txt traps</strong> — disallow a bait path in <code>robots.txt</code>; treat any traffic to it as malicious (well-behaved crawlers respect the directive; abusive ones do not).</li>
+<li><strong>Tarpitting</strong> — for detected bots, do not return <code>403</code>. Slow responses progressively (e.g., <code>setTimeout(send, 5000 + jitter)</code>). The bot's throughput collapses without telegraphing detection.</li>
+<li><strong>Canary content</strong> — embed unique, watermarked records on listing pages. If they appear elsewhere, you have proof of scraping and a fingerprint of the scraper.</li>
+</ul>
+<pre><code class="language-html">&lt;!-- Honeypot field. Real users never see or fill this. --&gt;
+&lt;div aria-hidden=&quot;true&quot; style=&quot;position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;&quot;&gt;
+  &lt;label for=&quot;company_url&quot;&gt;Leave this field empty&lt;/label&gt;
+  &lt;input type=&quot;text&quot; id=&quot;company_url&quot; name=&quot;company_url&quot; tabindex=&quot;-1&quot; autocomplete=&quot;off&quot; /&gt;
+&lt;/div&gt;
+</code></pre>
+<p>Server side: if <code>company_url</code> is non-empty, silently drop the request or route to a tarpit.</p>
+<h2 id="defending-specific-flows">Defending Specific Flows</h2>
+<h3 id="account-creation-oat-019">Account creation (OAT-019)</h3>
+<ul>
+<li>Verify email <strong>before</strong> the account is usable; do not just send a confirmation, gate features behind it.</li>
+<li>Check email against disposable-domain lists (refresh weekly).</li>
+<li>For phone verification, check the carrier type — VoIP numbers are abundant and cheap.</li>
+<li>Apply a per-IP, per-ASN, per-device-fingerprint signup velocity limit (e.g., 3 per hour).</li>
+<li>Reject signup if the email's local-part has high entropy and recent-creation domain.</li>
+</ul>
+<h3 id="login-oat-008">Login (OAT-008)</h3>
+<ul>
+<li>Apply per-username <strong>and</strong> per-IP limits with separate windows.</li>
+<li>Check the submitted password against breach corpora (e.g., HaveIBeenPwned k-Anonymity API) — do not block, but require a step-up.</li>
+<li>On suspicious patterns, require MFA even for low-risk users. See the <a href="Authentication_Cheat_Sheet.html">Authentication</a> and <a href="Multifactor_Authentication_Cheat_Sheet.html">Multifactor Authentication</a> cheat sheets for implementation guidance.</li>
+<li>See the <a href="Credential_Stuffing_Prevention_Cheat_Sheet.html">Credential Stuffing Prevention Cheat Sheet</a> for full guidance.</li>
+</ul>
+<h3 id="inventory-scalping-oat-005-oat-015">Inventory / scalping (OAT-005, OAT-015)</h3>
+<ul>
+<li><strong>Waiting room / virtual queue</strong> for limited drops — randomized admission, tokens bound to session and identity.</li>
+<li><strong>Per-account purchase limits</strong> enforced server side, including identity proxies (same payment method, same shipping address, same device).</li>
+<li><strong>Hold time</strong> — inventory in cart must be paid for within N seconds or released; prevents cart-camping.</li>
+<li><strong>Address and payment dedup</strong> at order time using normalized hashes (street + zip, BIN + last4 + holder hash).</li>
+</ul>
+<h3 id="public-apis">Public APIs</h3>
+<ul>
+<li>API keys with rotating secrets, <strong>not</strong> static bearer tokens checked in to client code.</li>
+<li>Per-key quotas advertised in <code>X-RateLimit-*</code> headers so well-behaved clients self-throttle.</li>
+<li>Request signing (e.g., HMAC of method + path + timestamp + body) to prevent replay and require a stable secret.</li>
+<li>Tier APIs explicitly: a public catalog endpoint may serve cached, slightly-delayed data; partner APIs serve realtime data with an authenticated key.</li>
+</ul>
+<h2 id="response-strategy-dont-always-block">Response Strategy: Don't Always Block</h2>
+<p>Hard blocks teach attackers what worked. A graduated response is more durable.</p>
+<table>
+<thead>
+<tr>
+<th>Confidence</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Low (suspicious)</td>
+<td>Log; serve normally; flag the session</td>
+</tr>
+<tr>
+<td>Medium</td>
+<td>Step-up: CAPTCHA, MFA, or PoW challenge</td>
+</tr>
+<tr>
+<td>High</td>
+<td>Tarpit (slow responses), serve stale or randomized data</td>
+</tr>
+<tr>
+<td>Very high</td>
+<td>Soft-block specific actions (e.g., disable checkout, allow browsing)</td>
+</tr>
+<tr>
+<td>Confirmed abuse</td>
+<td>Account hold + manual review; do not delete to allow forensics</td>
+</tr>
+</tbody>
+</table>
+<p>For scrapers specifically, returning <strong>plausible but slightly wrong data</strong> (price ±1%, fake stock counts) poisons the dataset and is often more damaging to the business case for scraping than a 403.</p>
+<h2 id="logging-and-monitoring">Logging and Monitoring</h2>
+<p>Bot incidents are detected post-hoc almost as often as in real time. Log enough to investigate.</p>
+<p>For each request to a sensitive endpoint, capture:</p>
+<ul>
+<li>Timestamp, request ID, route, status code.</li>
+<li>Client IP, ASN, country.</li>
+<li>TLS fingerprint (JA3/JA4) and HTTP/2 fingerprint.</li>
+<li>User-Agent (raw, plus parsed family/version).</li>
+<li>Authenticated identity (or session ID hash).</li>
+<li>Decision and signals (e.g., <code>bot_score=0.87</code>, <code>rule=login_velocity</code>).</li>
+</ul>
+<p>Mask credentials and PII in logs (see the <a href="Logging_Cheat_Sheet.html">Logging Cheat Sheet</a>).</p>
+<p>Build dashboards for: requests-per-second by endpoint, 4xx/5xx rate, fail rate by route, signup-to-purchase funnel, login success rate. Sudden shifts (more than 3-sigma) on these are bot signals.</p>
+<p><strong>Note:</strong> Session IDs should be <a href="Session_Management_Cheat_Sheet.html#manage-session-id-as-any-other-user-input">validated by the application's session management mechanism</a> before being used for log correlation. For missing, empty, or invalid session IDs, pass <code>None</code> to <code>log_decision</code> so that the <code>session</code> field is logged as <code>null</code>.</p>
+<pre><code class="language-python"># Minimal structured log record for an anti-bot decision.
+import json, hashlib, time
+
+def log_decision(req, score, decision, rule, validated_sid=None):
+    sid = validated_sid
+    record = {
+        &quot;ts&quot;: int(time.time() * 1000),
+        &quot;route&quot;: req.path,
+        &quot;ip&quot;: req.remote_addr,
+        &quot;asn&quot;: req.headers.get(&quot;X-ASN&quot;),  # set by your edge
+        &quot;ja4&quot;: req.headers.get(&quot;X-TLS-JA4&quot;),
+        &quot;ua&quot;: req.headers.get(&quot;User-Agent&quot;),
+        &quot;session&quot;: (
+            hashlib.sha256(sid.encode()).hexdigest()[:16]
+            if sid else None
+        ),
+        &quot;score&quot;: score,
+        &quot;decision&quot;: decision,   # allow | challenge | tarpit | block
+        &quot;rule&quot;: rule,
+    }
+    print(json.dumps(record))
+</code></pre>
+<h2 id="privacy-and-compliance">Privacy and Compliance</h2>
+<p>Anti-bot defenses collect data. Treat them like any other data-processing activity.</p>
+<ul>
+<li>Document the applicable lawful basis and the categories of data collected. Assess any consent requirements or exemptions for device storage and access, including fingerprinting; <a href="https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2025/09/fact-vs-fiction-ico-debunks-myths-on-storage-and-access-technologies/">UK ICO guidance</a> explains that legitimate interests cannot replace consent when consent is required.</li>
+<li>Apply <strong>data minimization</strong>: collect what you need to score the request and discard the rest.</li>
+<li>Set a short retention period for raw signals; aggregate for longer-term analytics.</li>
+<li>If you use a third-party anti-bot vendor, list them as a sub-processor and review their DPIA.</li>
+<li>Do not block users solely because their browser is hardened (privacy-respecting users often look "bot-like"). Prefer challenge to block.</li>
+<li>Provide an accessible alternative when challenging users with CAPTCHAs (audio CAPTCHA, support contact).</li>
+</ul>
+<h2 id="anti-patterns-to-avoid">Anti-Patterns to Avoid</h2>
+<ul>
+<li>Blocking all traffic with non-standard User-Agents — breaks legitimate research, accessibility, and integration tools.</li>
+<li>Relying solely on a single edge vendor "magic box" — when it tunes wrong, your entire site goes down or opens up.</li>
+<li>Storing raw fingerprints indefinitely.</li>
+<li>CAPTCHAs at every login attempt — destroys conversion and trains users to solve mechanically.</li>
+<li>"Hidden" anti-bot rules with no logging — you cannot tune what you cannot see.</li>
+<li>Hard-blocking on first signal, with no graduated response — gives attackers a clean signal to iterate against.</li>
+</ul>
+<h2 id="checklist">Checklist</h2>
+<ul>
+<li>[ ] Map application endpoints to the OWASP Automated Threats (OAT) catalog.</li>
+<li>[ ] Apply rate limits at IP, identity, and endpoint levels, using a sliding window.</li>
+<li>[ ] Layer defenses across edge, application, and business logic.</li>
+<li>[ ] Use TLS/HTTP-level fingerprints before resorting to browser fingerprinting.</li>
+<li>[ ] Replace visible CAPTCHAs with attestation tokens, invisible scoring, or PoW where possible.</li>
+<li>[ ] Add honeypot fields and tarpit responses for high-confidence detections.</li>
+<li>[ ] Verify email and phone numbers at signup; track signup velocity.</li>
+<li>[ ] Enforce per-account purchase, address, and payment-method limits on scarce inventory.</li>
+<li>[ ] Sign API requests; advertise quotas via <code>X-RateLimit-*</code> headers.</li>
+<li>[ ] Log decisions with signals; build anomaly dashboards.</li>
+<li>[ ] Mask PII and rotate raw signal storage on a short schedule.</li>
+<li>[ ] Document anti-bot processing in your privacy notice.</li>
+<li>[ ] Provide accessibility alternatives to any user-facing challenge.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://haveibeenpwned.com/API/v3#PwnedPasswords">Pwned Passwords API</a></li>
+<li><a href="https://wiki.owasp.org/images/3/33/Automated-threat-handbook.pdf">OWASP Automated Threat Handbook</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

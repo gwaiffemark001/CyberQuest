@@ -1,0 +1,123 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="the-web-security-testing-framework">The Web Security Testing Framework</h1>
+<h2 id="overview">Overview</h2>
+<p>This framework is meant to be a flexible set of testing activities that organizations can adopt and adapt, without assuming a fixed sequence or gated workflow. Security testing has no single home - it happens in requirements discussions, in architecture reviews, in the IDE, in CI/CD pipelines, in staging and production environments, and via continuous scanning and external researchers, often simultaneously.</p>
+<p>Unlike a prescriptive methodology, this framework recognizes that the cadence, sequencing, and ownership of testing vary by context. A startup may begin with lightweight threat modeling and code review. A regulated organization may prioritize threat modeling, design review, and CI/CD automation. A mature product team may operate all activities continuously. The goal is to help organizations choose and scale the right mix of activities for their threat model, development practices, and risk tolerance. For cost comparison and business context, see the <a href="../02-Introduction/README.html#why-web-application-security-testing-matters">Introduction</a>.</p>
+<h2 id="testing-activities">Testing Activities</h2>
+<p>The following six categories cover the main testing activities that contribute to application security. Each typically recurs on a cadence (triggered by requirements changes, architecture decisions, every commit, on a release schedule, or continuously) rather than happening once in a fixed sequence. They can and should also feed back into each other. For example, a penetration test may expose a vulnerability in business logic that was not identified during threat modeling, revealing a missing control that should be added to the threat model and design. Additionally, testing activities form their own feedback loop. During vulnerability testing, you may discover something that requires returning to earlier phases—reconnaissance may need to expand, or new information gathering targets may emerge—treating security testing as an iterative, ongoing cycle rather than a one-pass sequence.</p>
+<h3 id="requirements-and-policy-review">Requirements and Policy Review</h3>
+<p>Establish and document security policies, secure coding standards, and security requirements baseline. The <a href="https://owasp.org/www-project-application-security-verification-standard/">OWASP Application Security Verification Standard (ASVS)</a> and <a href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a> provide reference controls. When reviewing requirements, ensure clarity on the following areas:</p>
+<ul>
+<li>User management and identity federation</li>
+<li>Authentication and multi-factor authentication (MFA)</li>
+<li>Authorization and access control (RBAC / ABAC)</li>
+<li>Data confidentiality, integrity, and privacy (including personally identifiable information (PII) handling)</li>
+<li>Session management and token handling</li>
+<li>Transport security and cryptographic standards</li>
+<li>API contracts and third-party integrations</li>
+<li>Infrastructure as code (IaC), container images, and cloud configuration</li>
+<li>Supply chain and dependency risk</li>
+<li>Incident response and monitoring requirements</li>
+<li>Applicable compliance standards (such as PCI DSS, HIPAA, GDPR, SOC 2, or ISO/IEC 27001)</li>
+</ul>
+<p>Revisit this baseline whenever requirements, regulations, or business priorities change.</p>
+<h3 id="design-architecture-and-threat-modeling">Design, Architecture, and Threat Modeling</h3>
+<p>Review design and architecture documentation (specifications, models, infrastructure-as-code templates) to verify alignment with security requirements. Identify emerging design risks across these areas:</p>
+<ul>
+<li>Microservices and APIs: service boundaries, inter-service authentication, API gateways</li>
+<li>Cloud and containers: identity and access management (IAM) policies, network isolation, container provenance, secrets management</li>
+<li>Client-side architectures: single-page applications (SPA), state handling, cross-origin resource sharing (CORS) policy</li>
+<li>Third-party dependencies and managed services: trust boundaries, compliance responsibilities</li>
+</ul>
+<p>Undertake threat modeling to identify realistic attack scenarios and ensure each threat has been mitigated, accepted as residual risk, or transferred to a third party. This occurs at multiple levels: system-wide threat modeling when architecture changes, and work-item-level threat modeling (for example, for individual user stories) to identify threats specific to new features or changes. Tools such as <a href="https://owasp.org/www-project-threat-dragon/">OWASP Threat Dragon</a> and <a href="https://owasp.org/www-project-pytm/">Pythonic Threat Modeling</a> can help structure this exercise.</p>
+<h3 id="code-level-review-and-analysis">Code-Level Review and Analysis</h3>
+<p>Manually review code for security defects, particularly in complex logic, cryptographic implementations, access control, and API code. Combine manual review with automated static analysis:</p>
+<ul>
+<li>Static Application Security Testing (SAST) tools scan source code for known vulnerability patterns.</li>
+<li>Secret scanning tools detect accidentally committed credentials before they reach version control.</li>
+<li>Software Composition Analysis (SCA) tools scan dependencies for known vulnerabilities.</li>
+</ul>
+<p>Use tools such as SonarQube, Semgrep, TruffleHog, OWASP Dependency-Check, or Snyk, and establish policies for remediating vulnerable dependencies. These activities are ideally integrated into the development environment (IDE plugins, pre-commit hooks) and the build pipeline, running on every commit or pull request.</p>
+<h3 id="dynamic-and-penetration-testing">Dynamic and Penetration Testing</h3>
+<p>Test the running application for vulnerabilities that static analysis or manual code review may have missed. This activity includes:</p>
+<ul>
+<li>Dynamic Application Security Testing (DAST) tools like ZAP or Burp Suite crawl and fuzz the application</li>
+<li>Manual penetration testing validates exploitability, tests integration points, and probes business logic</li>
+<li>Configuration review ensures no unnecessary services are enabled, default credentials are changed, security headers are present, and TLS/SSL versions and ciphers are appropriate</li>
+</ul>
+<p>These activities can target staging or production environments, run on-demand or on a scheduled cadence, and be conducted by an internal team, a third-party consultant, or via a <a href="1-Bug_Bounty_Programs.html">bug bounty program</a>. For methodologies and frameworks for penetration testing, see <a href="../19-Appendix/G-Penetration_Testing_Methodologies.html">Appendix G</a>.</p>
+<h3 id="continuous-integration-pipeline-testing">Continuous Integration Pipeline Testing</h3>
+<p>Integrate security testing into continuous integration (CI) and continuous delivery (CD) pipelines so security is not an afterthought. Define security checks by pipeline stage:</p>
+<ul>
+<li>At build time, run SAST, SCA, and secret scanning</li>
+<li>In staging, run DAST and IaC/container image scanning</li>
+<li>Before release, require security sign-off and define thresholds for blocking deployment</li>
+</ul>
+<p>This is the connective tissue that allows code review, automated scanning, and dynamic testing to run continuously without becoming a bottleneck. Consult <a href="https://owaspsamm.org/model/">OWASP SAMM</a> and <a href="https://csrc.nist.gov/publications/detail/sp/800-218/final">NIST SSDF</a> for guidance on scaling these practices.</p>
+<h3 id="continuous-and-crowd-sourced-testing">Continuous and Crowd-Sourced Testing</h3>
+<p>Operate security testing as an always-on activity beyond the development pipeline. This includes operational security monitoring and periodic reassessment (rerunning SAST/DAST/SCA tooling, manual penetration testing, or threat modeling reviews) to catch new vulnerabilities introduced by code changes, dependency updates, or infrastructure drift. It also includes <a href="1-Bug_Bounty_Programs.html">bug bounty programs</a>, which operate continuously and leverage external security researchers to identify novel attacks and edge cases that internal testing may miss. Like other testing activities, this is not a one-time event but a sustained, parallel practice.</p>
+<h2 id="matching-activity-to-cadence">Matching Activity to Cadence</h2>
+<p>The table below shows how testing activities typically fit into an organization's workflow, without assuming a fixed sequence:</p>
+<table>
+<thead>
+<tr>
+<th>Testing Activity</th>
+<th>Typical Cadence</th>
+<th>Typical Owner</th>
+<th>Examples &amp; References</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Requirements &amp; Policy Review</td>
+<td>Triggered (new feature, regulatory change)</td>
+<td>Product manager + security</td>
+<td>OWASP ASVS, Cheat Sheet Series, compliance docs</td>
+</tr>
+<tr>
+<td>Design, Architecture &amp; Threat Modeling</td>
+<td>Triggered (architecture change, new user story/work item)</td>
+<td>Architects + security + developers</td>
+<td>Threat Dragon, pytm, STRIDE, NIST risk assessment</td>
+</tr>
+<tr>
+<td>Code Review, SAST, SCA, Secret Scanning</td>
+<td>Continuous (every commit / PR)</td>
+<td>Developers + automated tooling</td>
+<td>SonarQube, Semgrep, TruffleHog, Dependency-Check, Snyk</td>
+</tr>
+<tr>
+<td>DAST &amp; Penetration Testing</td>
+<td>Scheduled + triggered (release schedule, on-demand)</td>
+<td>Internal security team or third party</td>
+<td>ZAP, Burp Suite, manual testing</td>
+</tr>
+<tr>
+<td>Bug Bounty Programs</td>
+<td>Continuous, always-on</td>
+<td>External researchers</td>
+<td>HackerOne, Bugcrowd, or self-hosted</td>
+</tr>
+<tr>
+<td>CI/CD Pipeline Security Gates</td>
+<td>Continuous (every build / deployment)</td>
+<td>Developers + automated tooling</td>
+<td>Build logs, SAST/SCA tool integration</td>
+</tr>
+<tr>
+<td>Operational Monitoring &amp; Periodic Reassessment</td>
+<td>Continuous (monitoring), scheduled (assessments)</td>
+<td>Operations + security teams</td>
+<td>SIEM/log analysis, scheduled re-scanning, pentests</td>
+</tr>
+</tbody>
+</table>
+<h2 id="where-to-start">Where to Start</h2>
+<p>If your organization is building a testing program from scratch, do not feel obligated to implement all activities at once or in a fixed order. Instead, start with the activity that offers the most immediate value given your risk profile and development practices:</p>
+<ul>
+<li>Teams with strong development velocity may start with code review and SAST integration into CI/CD, catching common bugs early.</li>
+<li>Teams building complex, interconnected systems may prioritize threat modeling and architecture review.</li>
+<li>Teams deploying to cloud or microservices infrastructure may focus on IaC scanning and cloud configuration review.</li>
+<li>Product teams with a published API may prioritize API testing and security-focused penetration testing.</li>
+<li>Organizations handling sensitive data may start with data classification, encryption standards, and compliance-driven requirements review.</li>
+</ul>
+<p>As things mature, expand coverage to include the other activities, refining your focus based on what testing reveals. The framework is not a checklist to complete in order, but a reference for the range of activities that, over time, build a comprehensive testing program.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,466 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="payment-functionality">Payment Functionality</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-BUSL-10</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Many applications implement payment functionality, including e-commerce sites, subscriptions, charities, donation sites and currency exchanges. The security of this functionality is critical, as vulnerabilities could allow attackers to steal from the organization, make fraudulent purchases, or even to steal payment card details from other users. These issue could result in not only reputational damage to the organization, but also significant financial losses, both from direct losses and fines from industry regulators.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Determine whether the business logic for the e-commerce functionality is robust.</li>
+<li>Understand how the payment functionality works.</li>
+<li>Determine whether the payment functionality is secure.</li>
+<li>Determine whether concurrent requests can bypass limits, reuse single-use values or reach states the workflow should not allow.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="payment-gateway-integration-methods">Payment Gateway Integration Methods</h3>
+<p>There are several different ways that applications can integrate payment functionality, and the testing approach will vary depending on which one is used. The most common methods are:</p>
+<ul>
+<li>Redirecting the user to a third-party payment gateway.</li>
+<li>Loading a third-party payment gateway in an IFRAME on the application.</li>
+<li>Having an HTML form that makes a cross-domain POST request to a third-party payment gateway.</li>
+<li>Accepting the card details directly, and then making a POST from the application back end to the payment gateway's API.</li>
+</ul>
+<h3 id="pci-dss">PCI DSS</h3>
+<p>The Payment Card Industry Data Security Standard (PCI DSS) is a standard that organizations are required to follow in order process debit and card payments (although it's important to note that it is not a law). A full discussion of this standard is outside of the scope of this guide (and of most penetration tests) - but it's useful for testers to understand a few key points.</p>
+<p>The most common misconception about PCI DSS is that it only applies to systems that store cardholder data (i.e, debit or credit card details). This is incorrect: it applies to any system that "stores, processes or transmits" this information. Exactly which requirements need to be followed depends on how which of the payment gateway integration methods are used. The <a href="https://web.archive.org/web/2023/https://www.visa.co.uk/dam/VCOM/regional/ve/unitedkingdom/PDF/risk/processing-e-commerce-payments-guide-73-17337.pdf">Visa Processing E-Commerce Payments guidance</a> provides further details on this, but as a brief summary:</p>
+<table>
+<thead>
+<tr>
+<th>Integration Method</th>
+<th>Self Assessment Questionnaire (SAQ)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redirect</td>
+<td>SAQ A</td>
+</tr>
+<tr>
+<td>IFRAME</td>
+<td>SAQ A</td>
+</tr>
+<tr>
+<td>Cross-domain POST</td>
+<td>SAQ A-EP</td>
+</tr>
+<tr>
+<td>Back-end API</td>
+<td>SAQ D</td>
+</tr>
+</tbody>
+</table>
+<p>The current versions of these questionnaires are available from the <a href="https://www.pcisecuritystandards.org/document_library/?category=saqs">PCI SSC Document Library</a>.</p>
+<p>In addition to the differences in the attack surface and risk profile of each approach, there is also a significant difference in the number of requirements between SAQ A and SAQ D that the organization needs to meet. As such, it's worth highlighting applications that are not using an redirect or IFRAME, as they represent increased technical and compliance risks.</p>
+<p>PCI DSS v4.0.1, published in June 2024, is the current version of the standard at the time of writing, and v4.0 was retired on 31 December 2024. The requirements that v4.x introduced as future-dated, including the payment page script requirements 6.4.3 and 11.6.1, have applied since 31 March 2025 (see the <a href="https://blog.pcisecuritystandards.org/just-published-pci-dss-v4-0-1">PCI SSC announcement of v4.0.1</a> and the <a href="https://blog.pcisecuritystandards.org/new-guidance-coming-for-e-commerce-security-requirements-in-pci-dss-v-4-x">e-commerce guidance post</a>). For SAQ A, the PCI SSC <a href="https://www.pcisecuritystandards.org/faqs/1588">FAQ 1588</a> explains that e-commerce merchants whose pages embed a third-party payment page or form (such as an IFRAME) must confirm that their site is not susceptible to attacks from scripts that could affect the merchant's e-commerce system. This can be met by implementing the PCI DSS payment page script management and change and tamper detection requirements (6.4.3 and 11.6.1), or by obtaining confirmation from the compliant third-party service provider. The criterion does not apply to pure redirects or fully outsourced payment pages. The PCI SSC information supplement <a href="https://blog.pcisecuritystandards.org/new-information-supplement-payment-page-security-and-preventing-e-skimming">Payment Page Security and Preventing E-Skimming</a> explains how 6.4.3 and 11.6.1 can be met.</p>
+<p>When testing a checkout page that embeds a payment form:</p>
+<ul>
+<li>List every script loaded on the page (including those loaded by tag managers, analytics and chat widgets), and check that each one is expected and loaded from a trusted origin.</li>
+<li>Check whether the page uses a restrictive Content Security Policy (see <a href="../06-Configuration_and_Deployment_Management/10-Content_Security_Policy.html">Content Security Policy</a>) and <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity">Subresource Integrity</a> for third-party scripts.</li>
+</ul>
+<h3 id="quantity-tampering">Quantity Tampering</h3>
+<p>Most e-commerce sites allow users to add items to a basket before they start the checkout process. This basket should keep track of which items that have been added, and the quantity of each item. The quantity should normally be a positive integer, but if the site does not properly validate this then it may be possible to specify a decimal quantity of an item (such as <code>0.1</code>), or a negative quantity (such as <code>-1</code>). Depending on the back-end processing, adding negative quantities of an item may result in a negative value, reducing the overall cost of the basket.</p>
+<p>There are usually multiple ways to modify the contents of the basket that should be tested, such as:</p>
+<ul>
+<li>Adding a negative quantity of an item.</li>
+<li>Repeatedly removing items until the quantity is negative.</li>
+<li>Updating the quantity to a negative value.</li>
+</ul>
+<p>Some sites may also provide a drop-down menu of valid quantities (such as items that must be bought in packs of 10), and it may be possible to tamper these requests to add other quantities of items.</p>
+<p>If the full basket details are passed to the payment gateway (rather than simply passing a total value), it may also be possible to tamper the values at that stage.</p>
+<p>Finally, if the application is vulnerable to <a href="../11-Injection/18-HTTP_Parameter_Pollution.html">HTTP parameter pollution</a> then it may be possible to cause unexpected behavior by passing a parameter multiple times, such as:</p>
+<pre><code class="language-http">POST /api/basket/add
+Host: example.org
+
+item_id=1&amp;quantity=5&amp;quantity=4
+</code></pre>
+<h3 id="price-tampering">Price Tampering</h3>
+<h4 id="on-the-application">On the Application</h4>
+<p>When adding an item to the basket, the application should only include the item and a quantity, such as the example request below:</p>
+<pre><code class="language-http">POST /api/basket/add HTTP/1.1
+Host: example.org
+
+item_id=1&amp;quantity=5
+</code></pre>
+<p>However, in some cases the application may also include the price, meaning that it may be possible to tamper it:</p>
+<pre><code class="language-http">POST /api/basket/add HTTP/1.1
+Host: example.org
+
+item_id=1&amp;quantity=5&amp;price=2.00
+</code></pre>
+<p>Different types of items may have different validation rules, so each type needs to be separately tested. Some applications also allow users to add an optional donation to charity as part of their purchase, and this donation can usually be an arbitrary amount. If this amount is not validated, it may be possible to add a negative donation amount, which would then reduce the total value of the basket.</p>
+<h4 id="on-the-payment-gateway">On the Payment Gateway</h4>
+<p>If the checkout process is performed on a third-party payment gateway, then it may be possible to tamper with the prices between the application and the gateway.</p>
+<p>The transfer to the gateway may be performed using a cross-domain POST to the gateway, as shown in the HTML example below.</p>
+<blockquote>
+<p>Note: The card details are not included in this request - the user will be prompted for them on the payment gateway:</p>
+</blockquote>
+<pre><code class="language-html">&lt;form action=&quot;https://example.org/process_payment&quot; method=&quot;POST&quot;&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;merchant_id&quot; value=&quot;123&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;basket_id&quot; value=&quot;456&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;item_id&quot; value=&quot;1&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;item_quantity&quot; value=&quot;5&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;item_total&quot; value=&quot;20.00&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;shipping_total&quot; value=&quot;2.00&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;basket_total&quot; value=&quot;22.00&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; id=&quot;currency&quot; value=&quot;GBP&quot; /&gt;
+    &lt;input type=&quot;submit&quot; id=&quot;submit&quot; value=&quot;submit&quot; /&gt;
+&lt;/form&gt;
+</code></pre>
+<p>By modifying the HTML form or intercepting the POST request, it may be possible to modify the prices of items, and to effectively purchase them for less. Consider many payment gateways will reject a transaction with a value of zero, so a total of 0.01 is more likely to succeed. However, some payment gateways may accept negative values (used to process refunds). Where there are multiple values (such as item prices, a shipping cost, and the total basket cost), all of these should be tested.</p>
+<p>If the payment gateway uses an IFRAME instead, it may be possible to perform a similar type of attack by modifying the IFRAME URL:</p>
+<pre><code class="language-html">&lt;iframe src=&quot;https://example.org/payment_iframe?merchant_id=123&amp;basket_total=22.00&quot; /&gt;
+</code></pre>
+<blockquote>
+<p>Note: Payment gateways are usually run by a third-parties, and as such may not be included in the scope of testing. This means that while price tampering may be acceptable, other types of attacks (such as SQL injection) should not be performed without explicit written approval.</p>
+</blockquote>
+<h4 id="encrypted-transaction-details">Encrypted Transaction Details</h4>
+<p>In order to prevent the transaction being tampered with, some older payment gateway integrations encrypt the details of the request that is made to them, for example the legacy <a href="https://developer.paypal.com/api/nvp-soap/paypal-payments-standard/integration-guide/encryptedwebpayments/#link-usingewptoprotectmanuallycreatedpaymentbuttons">PayPal Encrypted Website Payments</a> buttons, which use public key cryptography. Most current gateways avoid the problem by having the application create the payment or checkout session with a server-to-server API call, so the amount is sent to the gateway by the application rather than directly from the browser. In that case, test whether any amount, currency or item value sent from the browser to the application is used when it creates the session.</p>
+<p>The first thing to try is making an unencrypted request, as some payment gateways allow insecure transactions unless they have been specifically configured to reject them.</p>
+<p>If this doesn't work, then you need to find the public key that is used to encrypt the transaction details, which could be exposed in a backup of the application, or if you can find a directory traversal vulnerability.</p>
+<p>Alternatively, it's possible that the application re-uses the same public/private key pair for the payment gateway and its digital certificate. You can obtain the public key from the server with the following command:</p>
+<pre><code class="language-bash">echo -e '\0' | openssl s_client -connect example.org:443 2&gt;/dev/null | openssl x509 -pubkey -noout
+</code></pre>
+<p>Once you have this key, you can then try and create an encrypted request (based on the payment gateway's documentation), and submit it to the gateway to see if it's accepted.</p>
+<h4 id="secure-hashes">Secure Hashes</h4>
+<p>Other payment gateways use a secure hash (or a HMAC) of the transaction details to prevent tampering. The exact details of how this is done will vary between providers (for example, <a href="https://developer.peachpayments.com/docs/checkout-authentication">Peach Payments</a> uses HMAC-SHA256), but it will normally include the details of the transaction and a secret value. For example, a hash may be calculated as:</p>
+<pre><code class="language-php">$secure_hash = hash_hmac('sha256', json_encode([$merchant_id, $transaction_id, $items, $total_value]), $secret);
+</code></pre>
+<p>Older integrations may instead use a plain hash with the secret appended, such as <code>md5($merchant_id . $transaction_id . $items . $total_value . $secret)</code>, which is weaker and easier to brute-force.</p>
+<p>This value is then added to the POST request that is sent to the payment gateway, and verified to ensure that the transaction hasn't been tampered with.</p>
+<p>The fields need an unambiguous encoding, such as a structured serialization or length-prefixed values. If they're simply concatenated, different values can produce the same input (for example, <code>merchant_id=12</code> and <code>transaction_id=3</code> versus <code>merchant_id=1</code> and <code>transaction_id=23</code>), so check whether the gateway lets you move characters between fields without invalidating the hash.</p>
+<p>The first thing to try is removing the secure hash, as some payment gateways allow insecure transactions unless a specific configuration option has been set.</p>
+<p>The POST request should contain all of the values required to calculate this hash, other than the secret key. This means that if you know how the hash is calculated (which should be included in the payment gateway's documentation), then you can attempt to brute-force the secret. Alternatively, if the site is running an off-the-shelf application, there may be a default secret in the configuration files or source code. Finally, if you can find a backup of the site, or otherwise gain access to the configuration files, you may be able to find the secret there.</p>
+<p>If you can obtain this secret, you can then tamper the transaction details, and then generate your own secure hash which will be accepted by the payment gateway.</p>
+<p>Webhook signatures are a separate mechanism that works in the other direction: the payment gateway signs the notification it sends back to the application, such as a "payment succeeded" event. For example, <a href="https://docs.stripe.com/webhooks">Stripe</a> signs the timestamp and the raw JSON payload with HMAC-SHA256. Check that the application verifies this signature and rejects old timestamps, otherwise you may be able to forge or replay a notification and have an unpaid order marked as paid.</p>
+<h4 id="currency-tampering">Currency Tampering</h4>
+<p>If it's not possible to tamper with the actual prices, it may be possible to change the currency that is used, especially where applications support multiple currencies. For example, the application may validate that the price is 10, but if you can change the currency so that you pay 10 USD rather than 10 GBP, this would allow you to purchase items more cheaply.</p>
+<h4 id="time-delayed-requests">Time Delayed Requests</h4>
+<p>If the value of items on the site changes over time (for example on a currency exchange), then it may be possible to buy or sell at an old price by intercepting requests using a local proxy and delaying them. In order for this to be exploitable, the price would need to either be included in the request, or linked to something in the request (such as session or transaction ID). The example below shows how this could potentially be exploited on an application that allows users to buy and sell gold:</p>
+<ul>
+<li>View the current price of gold on the site.</li>
+<li>Initiate a buy request for 1oz of gold.</li>
+<li>Intercept and freeze the request.</li>
+<li>Wait one minute to check the price of gold again:<ul>
+<li>If it increases, allow the transaction to complete, and buy the gold for less than its current value.</li>
+<li>If it decreases, drop the request.</li>
+</ul>
+</li>
+</ul>
+<p>Applications that show a locked price or quote should tie it to a server-side quote ID with a short expiry, and reject the order once that quote has expired. Test whether an expired quote ID, or an old price sent in the request, is still accepted.</p>
+<p>If the site allows the user to make payments using cryptocurrencies (which are usually far more volatile), it may be possible to exploit this by obtaining a fixed price in that cryptocurrency, and then waiting to see if the value rises or falls compared to the main currency used by the site.</p>
+<h3 id="3-d-secure-and-strong-customer-authentication">3-D Secure and Strong Customer Authentication</h3>
+<p>Many card payments are protected with 3-D Secure and, in some regions, Strong Customer Authentication (SCA) requirements. Major card brands no longer support 3-D Secure 1, so current integrations use EMV 3-D Secure (version 2.x). The version used for a transaction is sent in the <code>messageVersion</code> field, for example <code>2.2.0</code>. <a href="https://www.emvco.com/emv-technologies/3-d-secure/">EMVCo</a> recommends version 2.2 or later, and a version 2.4.0 specification is in draft at the time of writing. The application must verify the outcome of the authentication with the payment provider on the server, rather than trusting what the browser returns. Test whether:</p>
+<ul>
+<li>Tampering with, replaying or omitting the authentication result passed back to the application allows the order to complete.</li>
+<li>Completing authentication for a low-value order, and then changing the amount, currency or basket contents before the payment is captured, is still accepted.</li>
+<li>A successful authentication can be reused for a second order.</li>
+<li>Force-browsing the post-authentication return URL (as described in <a href="#breaking-payment-flows">Breaking Payment Flows</a>) marks the order as paid.</li>
+<li>Client-supplied parameters can request that authentication be skipped or reduced.</li>
+<li>A failed or abandoned authentication challenge can be bypassed by switching payment method or retrying with the same basket.</li>
+</ul>
+<p>Some applications receive the 3-D Secure result themselves and forward it to the payment provider, instead of letting the provider run the whole flow. In that case, look for the following fields in requests that pass through the browser. The names vary between providers, and the <a href="https://docs.adyen.com/online-payments/3d-secure/api-reference">Adyen 3D Secure 2 API reference</a> shows how one provider maps them to the names in the EMVCo specification.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>transStatus</code></td>
+<td>Result of the authentication, such as <code>Y</code> (authenticated), <code>A</code> (authentication attempted), <code>N</code> (not authenticated), <code>U</code> (authentication could not be performed), <code>C</code> (challenge required) or <code>R</code> (rejected by the issuer)</td>
+</tr>
+<tr>
+<td><code>authenticationValue</code> (often called <code>cavv</code> or <code>cryptogram</code>)</td>
+<td>Cryptographic proof of the authentication</td>
+</tr>
+<tr>
+<td><code>eci</code></td>
+<td>Electronic Commerce Indicator, a code for the authentication result that differs between card schemes</td>
+</tr>
+<tr>
+<td><code>dsTransID</code></td>
+<td>Transaction identifier assigned by the card scheme's Directory Server</td>
+</tr>
+</tbody>
+</table>
+<p>Change <code>transStatus</code> from <code>N</code> to <code>Y</code> or <code>A</code>, and replace the other values with ones captured from an earlier successful payment. The order should not complete in either case.</p>
+<p>In the European Union, <a href="https://eur-lex.europa.eu/eli/reg_del/2018/389/oj/eng">Commission Delegated Regulation (EU) 2018/389</a> defines the SCA rules. Article 5 requires the authentication code to be specific to the amount and the payee, so a change to either one must invalidate it. The regulation also allows payment service providers to skip SCA for some payments, including:</p>
+<ul>
+<li>Payments to a payee on the payer's list of trusted beneficiaries (Article 13).</li>
+<li>Later payments in a recurring series with the same amount and payee (Article 14).</li>
+<li>Remote payments of up to EUR 30, subject to limits on the total amount or number of payments since SCA was last applied (Article 16).</li>
+<li>Corporate payments made through dedicated processes that are not available to consumers (Article 17).</li>
+<li>Remote payments that the payment service provider identifies as low risk (Article 18).</li>
+</ul>
+<p>The browser should not be able to choose an exemption. Look for parameters that request one, such as <code>scaExemption</code> or <code>threeDSRequestorChallengeInd</code> in Adyen integrations, and test whether adding or changing them affects whether a challenge is shown. A missing challenge is not a vulnerability by itself, because the provider or the issuer may have applied a valid exemption.</p>
+<h3 id="digital-wallets">Digital Wallets</h3>
+<p>Wallets such as Google Pay and Apple Pay return a payment token to the website, which the application passes to its back end and on to the payment service provider (see the <a href="https://developers.google.com/pay/api/web/overview">Google Pay web overview</a>). Test whether the application:</p>
+<ul>
+<li>Takes the amount and currency from the server-side basket rather than from values sent by the client in the wallet payment request.</li>
+<li>Rejects a payment token that has been replayed, or that was generated for a different amount or merchant.</li>
+<li>Treats a client-side "payment succeeded" event as proof of payment, rather than waiting for confirmation from the payment provider.</li>
+</ul>
+<p>Wallet flows often bypass the application's own card entry form and its validation, so the price, currency and quantity tests described above should be repeated through this path.</p>
+<h4 id="apple-pay-merchant-validation">Apple Pay Merchant Validation</h4>
+<p>When the Apple Pay payment sheet opens on a website, the merchant's server must request a session from Apple before the payment can continue. In the Apple Pay JS API, the browser receives a <code>validationURL</code> and passes it to the server, which <a href="https://developer.apple.com/documentation/applepayontheweb/requesting-an-apple-pay-payment-session">sends a request to that URL</a> using its merchant identity certificate. If the server does not restrict the URL, this is a <a href="../11-Injection/23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a> vulnerability.</p>
+<p>To test this, start an Apple Pay payment, intercept the request that contains the validation URL, and replace it with a host that you control. The endpoint and parameter names are specific to each application. For example:</p>
+<pre><code class="language-http">POST /api/applepay/validate-merchant HTTP/1.1
+Host: www.example.com
+Content-Type: application/json
+
+{&quot;validationURL&quot;:&quot;https://attacker.example.net/paymentSession&quot;}
+</code></pre>
+<p>The application is vulnerable if your host receives a request. Also check whether the response from your host is returned to the browser, as this may make it possible to read the content of internal services.</p>
+<p>If the server rejects the URL, test whether the check can be bypassed, for example with <code>https://apple-pay-gateway.apple.com.attacker.example.net/</code> or <code>https://apple-pay-gateway.apple.com@attacker.example.net/</code>. Apple publishes the <a href="https://developer.apple.com/documentation/applepayontheweb/setting-up-your-server">list of domains</a> that the server needs to reach, and recommends a strict allow list.</p>
+<h3 id="discount-codes">Discount Codes</h3>
+<p>If the application supports discount codes, then there are various checks that should be carried out:</p>
+<ul>
+<li>Are the codes easily guessable (TEST, TEST10, SORRY, SORRY10, company name)?<ul>
+<li>If a code has a number in, can more codes be found by increasing the number?</li>
+</ul>
+</li>
+<li>Is there any brute-force protection?</li>
+<li>Can multiple discount codes be applied at once?</li>
+<li>Can discount codes be applied multiple times?</li>
+<li>Can you <a href="../11-Injection/01-SQL_Injection.html#sql-wildcard-injection">inject wildcard characters</a> such as <code>%</code> or <code>*</code>?</li>
+<li>Are discount codes exposed in the HTML source or hidden <code>&lt;input&gt;</code> fields anywhere on the application?</li>
+</ul>
+<p>In addition to these, the usual vulnerabilities such as SQL injection should be tested for.</p>
+<h3 id="breaking-payment-flows">Breaking Payment Flows</h3>
+<p>If the checkout or payment process on an application involves multiple stages (such as adding items to a basket, entering discount codes, entering shipping details, and entering billing information), then it may be possible to cause unintended behavior by performing these steps outside of the expected sequence. For example, you could try:</p>
+<ul>
+<li>Modifying the shipping address after the billing details have been entered to reduce shipping costs.</li>
+<li>Removing items after entering shipping details, to avoid a minimum basket value.</li>
+<li>Modifying the contents of the basket after applying a discount code.</li>
+<li>Modifying the contents of a basket after completing the checkout process.</li>
+</ul>
+<p>It may also be possible to skip the entire payment process for the transaction. For example, if the application redirects to a third-party payment gateway, the payment flow may be:</p>
+<ul>
+<li>The user enters details on the application.</li>
+<li>The user is redirected to the third-party payment gateway.</li>
+<li>The user enters their card details.<ul>
+<li>If the payment is successful, they are redirected to <code>success.php</code> on the application.</li>
+<li>If the payment is unsuccessful, they are redirected to <code>failure.php</code> on the application</li>
+</ul>
+</li>
+<li>The application updates its order database, and processes the order if it was successful.</li>
+</ul>
+<p>Depending on whether the application actually validates that the payment on the gateway was successful, it may be possible to force-browse to the <code>success.php</code> page (possibly including a transaction ID if one is required), which would cause the site to process the order as though the payment was successful. Additionally, it may be possible to make repeated requests to the <code>success.php</code> page to cause an order to be processed multiple times.</p>
+<p>Many payment providers also notify the application of payment events asynchronously using webhooks. If the application does not verify these, it may be possible to mark orders as paid or refunded by sending forged requests to the webhook endpoint. For example, <a href="https://docs.stripe.com/webhooks">Stripe</a> includes a signature in the <code>Stripe-Signature</code> header, which is an HMAC-SHA256 over the payload and a timestamp using a signing secret. Test whether the application:</p>
+<ul>
+<li>Accepts webhook requests with a missing, invalid or truncated signature.</li>
+<li>Accepts a validly signed request that has been replayed after the timestamp tolerance (the default is five minutes in Stripe's libraries) has passed.</li>
+<li>Processes the same event more than once, or processes events out of order (for example, a "paid" event after a "refunded" event).</li>
+</ul>
+<h3 id="exploiting-transaction-processing-fees">Exploiting Transaction Processing Fees</h3>
+<p>Merchants normally have to pay fees for every transaction processed, which are typically made up of a small fixed fee, and a percentage of the total value. This means that receiving very small payments (such as $0.01) may result in the merchant actually losing money, as the transaction processing fees are greater than the total value of the transaction.</p>
+<p>This issue is rarely exploitable on e-commerce sites, as the price of the cheapest item is usually high enough to prevent it. However, if the site allows customers to make payments with arbitrary amounts (such as donations), check that it enforces a sensible minimum value.</p>
+<h3 id="refunds-and-partial-captures">Refunds and Partial Captures</h3>
+<p>If the application allows refunds, cancellations or partial captures, test whether it is possible to:</p>
+<ul>
+<li>Refund more than the original amount, or refund the same transaction more than once (including with concurrent requests, see <a href="#race-conditions">Race Conditions</a>).</li>
+<li>Refund an item that was not part of the order, or that was already returned.</li>
+<li>Direct a refund to a different card or account than the one used for the original payment.</li>
+<li>Capture more than the authorized amount, or capture after canceling the order.</li>
+</ul>
+<h3 id="test-payment-cards">Test Payment Cards</h3>
+<p>Most payment gateways have a set of defined test card details, which can be used by developers during testing and debugging. These should only be usable on development or sandbox versions of the gateways, but may be accepted on live sites if they have been misconfigured.</p>
+<p>Examples of these test details for various payment gateways are listed below:</p>
+<ul>
+<li><a href="https://docs.adyen.com/development-resources/test-cards-and-credentials/test-card-numbers">Adyen - Test Card Numbers</a></li>
+<li><a href="https://developer.globalpayments.com/resources/test-cards">Globalpay - Test Cards</a></li>
+<li><a href="https://docs.stripe.com/testing#cards">Stripe - Basic Test Card Numbers</a></li>
+<li><a href="https://docs.stripe.com/testing#regulatory-cards">Stripe - Regulatory test cards (including 3D Secure authentication)</a></li>
+</ul>
+<h3 id="logistics">Logistics</h3>
+<p>Testing payment functionality on applications can introduce additional complexity, especially if a live site is being tested. Areas that need to be considered include:</p>
+<ul>
+<li>Obtaining test card payment details for the application.<ul>
+<li>If these are not available, then it may be possible to obtain a pre-paid card or an alternative.</li>
+</ul>
+</li>
+<li>Keeping a record of any orders that are made so that they can be cancelled and refunded.</li>
+<li>Not placing orders that can't be cancelled, or that will cause other actions (such as goods being immediately dispatched from a warehouse).</li>
+</ul>
+<h4 id="source-equals-destination">Source Equals Destination</h4>
+<p>If the source of the transfer is equal to the destination, it may result in simply adding value to the account without any actual transfer occurring. This scenario should be tested to ensure that the application prevents such operations.</p>
+<h4 id="two-step-payments-or-transfers">Two-Step Payments or Transfers</h4>
+<p>For payments or transfers requiring two steps (initiation and confirmation), ensure that checks are performed during both phases. For example:</p>
+<ul>
+<li>Initiate two separate payments.</li>
+<li>Confirm them individually.</li>
+</ul>
+<p>Verify that necessary checks, such as daily limits or balance validations, are performed during the confirmation phase. Failure to do so may lead to negative balances or bypassing limits.</p>
+<h4 id="adding-items-after-payment-initiation">Adding Items After Payment Initiation</h4>
+<p>Test the scenario where a payment is initiated, and items are added to the cart afterward. Confirming the payment may result in marking the added items as paid, which could lead to inconsistencies in the payment process.</p>
+<h4 id="multi-input-systems-bulk-payments">Multi-Input Systems (Bulk Payments)</h4>
+<p>In systems that support bulk payments, test scenarios where the total amount remains positive, but individual inputs include negative values. For example:</p>
+<pre><code class="language-plaintext">account_id_1 = $5
+account_id_2 = -$4
+Total = $1 paid, but $5 credited
+</code></pre>
+<p>Ensure that the application correctly handles such cases and prevents exploitation.</p>
+<h3 id="race-conditions">Race Conditions</h3>
+<p>A race condition occurs when the behavior of an application depends on the timing or sequence of events that are not properly controlled. In payment contexts, this typically manifests when multiple concurrent requests interact with shared state (such as an account balance, an inventory count, or a one-time-use coupon code) without adequate synchronization, allowing an attacker to exploit the time gap between a check and the subsequent action. This is commonly referred to as a Time-of-Check to Time-of-Use (TOCTOU) flaw.</p>
+<p>The same flaw is not limited to payments, and the techniques in this section apply to any functionality where the application must remember that something has already happened. Race conditions are particularly impactful in:</p>
+<ul>
+<li>Financial transactions (transfers, payments, withdrawals)</li>
+<li>One-time-use tokens or codes (coupons, gift cards, referral bonuses, password reset and email confirmation links)</li>
+<li>Resource allocation with limited availability (inventory, seats, registrations)</li>
+<li>Limits on attempts or actions (login and MFA attempt counters, votes, invitation quotas, API rate limits)</li>
+<li>State transitions that should happen exactly once (account activation, approval workflows, role changes)</li>
+<li>Objects that are created in several steps, where the object exists for a short time before all of its fields are set</li>
+</ul>
+<p>Older guidance treated many of these windows as too small to exploit over the internet, because network jitter spread the requests out. Two techniques changed that. With last-byte synchronization, the client sends each request except its final byte, then sends all the final bytes together. With the single-packet attack, the client sends each HTTP/2 request except its final frame, then sends all the final frames in one TCP packet, so the requests arrive at the server together, reducing the effect of network latency. Both are now built into common testing tools, which makes many races reliable to reproduce.</p>
+<p>Race condition testing sends bursts of requests that can create duplicate records, emails or transactions. In addition to the precautions in <a href="#logistics">Logistics</a>, use test accounts and keep bursts small, for example 20 to 30 requests.</p>
+<h4 id="sending-requests-in-parallel">Sending Requests in Parallel</h4>
+<p>To test, focus on endpoints where a value is checked and then modified, or where an action should only succeed once. Responses that take noticeably longer than others often involve several database queries or calls to other services, which widens the window. Background jobs, such as sending a confirmation email after a change, also suggest that state is updated in more than one step.</p>
+<p>Before testing for the race, send the same request a few times in sequence and note the normal responses. This baseline makes it easier to spot when a parallel burst produces something different.</p>
+<p>A simple loop with curl is enough for a first check, but it often spreads the requests out by more than the race window:</p>
+<pre><code class="language-bash"># Send 20 near-concurrent requests to redeem a single-use coupon
+for i in $(seq 1 20); do
+  curl -s -X POST https://example.com/api/redeem-coupon \
+    -H &quot;Cookie: session=USER_SESSION&quot; \
+    -H &quot;Content-Type: application/json&quot; \
+    -d '{&quot;code&quot;:&quot;SINGLE-USE-CODE&quot;}' &amp;
+done
+wait
+</code></pre>
+<p>For more precise timing, use a tool that synchronizes the requests:</p>
+<ul>
+<li>In Burp Suite Repeater, add copies of the request to a tab group and use "Send group in parallel". Over HTTP/2 this uses a single-packet attack. Over HTTP/1.1 it uses last-byte synchronization.</li>
+<li>In <a href="https://github.com/PortSwigger/turbo-intruder">Turbo Intruder</a>, queue the requests behind a gate and release them together. The following script sends 20 copies of the request as a single-packet attack over HTTP/2:</li>
+</ul>
+<pre><code class="language-python">def queueRequests(target, wordlists):
+    engine = RequestEngine(endpoint=target.endpoint,
+                           concurrentConnections=1,
+                           engine=Engine.BURP2)
+    for i in range(20):
+        engine.queue(target.req, gate='race')
+    engine.openGate('race')
+
+def handleResponse(req, interesting):
+    table.add(req)
+</code></pre>
+<p>If the server only supports HTTP/1.1, use several connections with last-byte synchronization instead, for example <code>concurrentConnections=20</code> with the default engine.</p>
+<h4 id="payment-scenarios">Payment Scenarios</h4>
+<p>Common test scenarios include:</p>
+<ul>
+<li>
+<p>Concurrent Payment Confirmations:
+  Initiate multiple confirmation requests (e.g., <code>POST /confirm-payment</code>) simultaneously for the same order. This may result in the same order being processed multiple times.</p>
+</li>
+<li>
+<p>Callback Replay or Flooding:
+  Intercept the gateway's callback request (e.g., to <code>success.php</code> or <code>/payment/callback</code>) and replay it rapidly in parallel. If the back end lacks proper idempotency checks, this can:</p>
+<ul>
+<li>Trigger multiple order fulfillment events (e.g., shipping, credits).</li>
+<li>Mark the same order as "paid" multiple times.</li>
+<li>Cause balance inflation or inventory errors.</li>
+</ul>
+</li>
+<li>
+<p>Balance Operations:
+  If an account has 100 credits, send multiple concurrent requests that each spend the full balance. If the total debited exceeds the original balance (e.g., balance goes to -100), the application is vulnerable.</p>
+</li>
+<li>
+<p>One-Time-Use Tokens:
+  For coupon codes, gift cards or referral bonuses, send multiple concurrent requests that each attempt to use the token. If more than one succeeds, the application fails to atomically invalidate the token.</p>
+</li>
+</ul>
+<h4 id="limit-overrun">Limit Overrun</h4>
+<p>Outside payments, choose a function that should only succeed a limited number of times, then send more requests than the limit in a single burst. Examples include:</p>
+<ul>
+<li>Redeeming the same invitation link, password reset link or email confirmation token.</li>
+<li>Guessing a login password or an MFA code, where the account should lock or the code should expire after a few attempts. Send a burst that contains the valid value among many wrong ones and check whether more guesses were accepted than the limit allows.</li>
+<li>Voting, rating or liking the same item more than once.</li>
+<li>Creating more resources than the account's quota allows.</li>
+</ul>
+<p>The application is vulnerable if more requests succeed than the limit allows, or if the counter that enforces the limit ends up lower than the number of successful requests.</p>
+<h4 id="single-endpoint-state-races">Single-Endpoint State Races</h4>
+<p>Some functions read the current state, compute something from it and write it back. Sending two different requests to the same endpoint at the same time can mix their effects. For example, send two password reset requests for two different accounts in the same packet, using the same session cookie for both requests, then check whether either reset email contains a token for the other account. Similarly, send two email change requests for the same account and check whether the confirmation link sent to one address confirms the other.</p>
+<h4 id="multi-endpoint-races">Multi-Endpoint Races</h4>
+<p>Look for two actions that are each safe on their own, but not when they overlap. Common examples:</p>
+<ul>
+<li>Adding an item to a cart while the checkout request for the same cart is being processed (see also <a href="#adding-items-after-payment-initiation">Adding Items After Payment Initiation</a>).</li>
+<li>Changing the email address of an account while a confirmation or invitation for the old address is being accepted.</li>
+<li>Removing a user from a group while that user uses a permission granted by the group.</li>
+</ul>
+<p>Different endpoints may take different times to reach the critical point, so the requests may not line up even when they are sent together. Warm up the connection by sending a harmless request first, and if needed add a short delay before the faster request, then repeat the test several times.</p>
+<h4 id="partial-construction">Partial Construction</h4>
+<p>When an object is created in several steps, other requests may see it before it is complete. For example, a registration flow might insert the user record first and generate the API key or confirmation token in a second query. A request that arrives in between can see an empty or default value. Test this by sending the creating request together with requests that use the new object, such as a confirmation request with an empty token, <code>token=</code> or a JSON <code>null</code>, or an API call with an empty key.</p>
+<h4 id="interpreting-the-results">Interpreting the Results</h4>
+<p>A single unexpected response is not proof of a race. Repeat the burst several times and check the final state of the application, not only the responses. Indicators of vulnerability include multiple success responses for a single-use action, negative balances after concurrent debits, resources allocated beyond stated capacity, a counter that does not match the number of successful requests, duplicate side effects (multiple emails, double charges), or an object in a state the workflow should not allow. Error responses in the middle of a burst, such as database deadlocks or unique constraint violations, may indicate concurrent processing or contention even when the test has not yet produced a duplicate, so investigate them alongside the final state of the application.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../11-Injection/18-HTTP_Parameter_Pollution.html">HTTP Parameter Pollution</a></li>
+<li><a href="../11-Injection/01-SQL_Injection.html">SQL Injection</a></li>
+<li><a href="06-Circumvention_of_Work_Flows.html">Circumvention of Work Flows</a></li>
+<li><a href="../11-Injection/23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a></li>
+<li><a href="../06-Configuration_and_Deployment_Management/10-Content_Security_Policy.html">Content Security Policy</a></li>
+<li><a href="#race-conditions">Race Conditions</a> (earlier in this document)</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Avoid storing, transmitting or processing card details wherever possible.<ul>
+<li>Use a redirect or IFRAME for the payment gateway.</li>
+</ul>
+</li>
+<li>Review payment gateway documentation and use all available security features (such as encryption and secure hashes).</li>
+<li>Handle all pricing related information on server-side:<ul>
+<li>The only things included in client-side requests should be item IDs and quantities.</li>
+</ul>
+</li>
+<li>Implement appropriate input validation and business logic constraints (such as checking for negative item numbers or values).</li>
+<li>Ensure that application payment flow is robust and that steps can't be performed out of sequence.</li>
+<li>Confirm the payment status with the payment provider server-to-server before fulfilling an order, and do not rely on browser redirects or client-side events.</li>
+<li>Bind any 3-D Secure or wallet authentication result to the order, amount and currency it was issued for, and reject reuse.</li>
+<li>Decide on the server whether to request an SCA exemption, and ignore any exemption values sent by the client.</li>
+<li>Only send Apple Pay merchant validation requests to the domains published by Apple, using a strict allow list.</li>
+<li>Verify the signature and timestamp of all payment provider webhooks, and process each event idempotently.</li>
+<li>Where an embedded payment form is used, maintain an inventory of scripts on the payment page and protect them with a restrictive Content Security Policy and Subresource Integrity.</li>
+<li>Prevent race conditions by making each check and the update that depends on it a single atomic operation:<ul>
+<li>Use a conditional update, such as <code>UPDATE coupons SET used = true WHERE code = ? AND used = false</code>, and check the number of affected rows.</li>
+<li>Use database transactions with row-level locking (<code>SELECT ... FOR UPDATE</code>) or optimistic locking with version columns.</li>
+<li>Enforce uniqueness with database constraints rather than only checking for an existing record in application code.</li>
+<li>Require idempotency keys for state-changing requests and payment callbacks, and store them with a unique constraint.</li>
+<li>Consume single-use tokens in the same statement that reads them, for example <code>DELETE FROM tokens WHERE token = ? RETURNING *</code>.</li>
+<li>Create objects with all security-relevant fields set in one step, and never treat an empty or null token as valid.</li>
+</ul>
+</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/documentation/desktop/tools/repeater/send-group">Burp Suite Repeater</a>, which can send a group of requests in parallel</li>
+<li><a href="https://github.com/PortSwigger/turbo-intruder">Turbo Intruder</a>, which supports gates and the single-packet attack</li>
+<li><a href="https://github.com/nxenon/h2spacex">h2spacex</a>, a Python library for HTTP/2 single-packet attacks</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.pcisecuritystandards.org/document_library/">Payment Card Industry Data Security Standard (PCI DSS)</a></li>
+<li><a href="https://www.pcisecuritystandards.org/faqs/1588">PCI SSC FAQ 1588: SAQ A script requirements</a></li>
+<li><a href="https://developers.google.com/pay/api/web/overview">Google Pay API for the web: Overview</a></li>
+<li><a href="https://developer.apple.com/documentation/applepayontheweb/requesting-an-apple-pay-payment-session">Apple Pay on the Web: Requesting an Apple Pay payment session</a></li>
+<li><a href="https://developer.apple.com/documentation/applepayontheweb/setting-up-your-server">Apple Pay on the Web: Setting up your server</a></li>
+<li><a href="https://eur-lex.europa.eu/eli/reg_del/2018/389/oj/eng">Commission Delegated Regulation (EU) 2018/389 on strong customer authentication</a></li>
+<li><a href="https://docs.adyen.com/online-payments/3d-secure/api-reference">Adyen: 3D Secure 2 API reference</a></li>
+<li><a href="https://www.emvco.com/emv-technologies/3-d-secure/">EMVCo: EMV 3-D Secure</a></li>
+<li><a href="https://blog.pcisecuritystandards.org/new-information-supplement-payment-page-security-and-preventing-e-skimming">PCI SSC: Payment Page Security and Preventing E-Skimming</a></li>
+<li><a href="https://docs.stripe.com/webhooks">Stripe: Receive Stripe events in your webhook endpoint</a></li>
+<li><a href="https://web.archive.org/web/2023/https://www.visa.co.uk/dam/VCOM/regional/ve/unitedkingdom/PDF/risk/processing-e-commerce-payments-guide-73-17337.pdf">Visa Processing E-Commerce Payments guidance</a></li>
+<li><a href="https://portswigger.net/research/smashing-the-state-machine">PortSwigger Research: Smashing the state machine: the true potential of web race conditions</a></li>
+<li><a href="https://portswigger.net/web-security/race-conditions">PortSwigger Web Security Academy: Race conditions</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/362.html">CWE-362: Concurrent Execution using Shared Resource with Improper Synchronization</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/367.html">CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

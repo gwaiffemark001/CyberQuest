@@ -1,0 +1,205 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="mass-assignment-cheat-sheet">Mass Assignment Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<h3 id="definition">Definition</h3>
+<p>Software frameworks sometimes allow developers to automatically bind HTTP request parameters into program code variables or objects to make using that framework easier on developers. This can sometimes cause harm.</p>
+<p>Attackers can sometimes use this methodology to create new parameters that the developer never intended which in turn creates or overwrites new variable or objects in program code that was not intended.</p>
+<p>This is called a <strong>Mass Assignment</strong> vulnerability.</p>
+<h3 id="alternative-names">Alternative Names</h3>
+<p>Depending on the language/framework in question, this vulnerability can have several <a href="https://cwe.mitre.org/data/definitions/915.html">alternative names</a>:</p>
+<ul>
+<li><strong>Mass Assignment:</strong> Ruby on Rails, NodeJS.</li>
+<li><strong>Autobinding:</strong> Spring MVC, ASP NET MVC.</li>
+<li><strong>Object injection:</strong> PHP.</li>
+</ul>
+<h3 id="example">Example</h3>
+<p>Suppose there is a form for editing a user's account information:</p>
+<pre><code class="language-html">&lt;form&gt;
+     &lt;input name=&quot;userid&quot; type=&quot;text&quot;&gt;
+     &lt;input name=&quot;password&quot; type=&quot;text&quot;&gt;
+     &lt;input name=&quot;email&quot; text=&quot;text&quot;&gt;
+     &lt;input type=&quot;submit&quot;&gt;
+&lt;/form&gt;  
+</code></pre>
+<p>Here is the object that the form is binding to:</p>
+<pre><code class="language-java">public class User {
+   private String userid;
+   private String password;
+   private String email;
+   private boolean isAdmin;
+
+   //Getters &amp; Setters
+}
+</code></pre>
+<p>Here is the controller handling the request:</p>
+<pre><code class="language-java">@RequestMapping(value = &quot;/addUser&quot;, method = RequestMethod.POST)
+public String submit(User user) {
+   userService.add(user);
+   return &quot;successPage&quot;;
+}
+</code></pre>
+<p>Here is the typical request:</p>
+<pre><code class="language-text">POST /addUser
+...
+userid=bobbytables&amp;password=hashedpass&amp;email=bobby@tables.com
+</code></pre>
+<p>And here is the exploit in which we set the value of the attribute <code>isAdmin</code> of the instance of the class <code>User</code>:</p>
+<pre><code class="language-text">POST /addUser
+...
+userid=bobbytables&amp;password=hashedpass&amp;email=bobby@tables.com&amp;isAdmin=true
+</code></pre>
+<h3 id="exploitability">Exploitability</h3>
+<p>Mass assignment is exploitable when attacker-controlled input can initialize or update fields that the caller is not authorized to change, such as a role or account owner. Field names may be guessed or discovered; source-code access is not required. <a href="https://cwe.mitre.org/data/definitions/915.html">CWE-915</a> defines the weakness in terms of insufficient control over writable attributes.</p>
+<p>An empty constructor is not a general prerequisite. For example, <a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html">Spring supports both constructor and setter binding</a>. Review which inputs the binding mechanism exposes, including nested objects.</p>
+<h3 id="github-case-study">GitHub case study</h3>
+<p>In 2012, GitHub was hacked using mass assignment. A user was able to upload his public key to any organization and thus make any subsequent changes in their repositories. <a href="https://blog.github.com/2012-03-04-public-key-security-vulnerability-and-mitigation/">GitHub's Blog Post</a>.</p>
+<h3 id="solutions">Solutions</h3>
+<ul>
+<li>Prefer dedicated input objects, such as Data Transfer Objects (DTOs), containing only fields the caller may edit; see <a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html">Spring's model design guidance</a>.</li>
+<li>Explicitly allow-list fields when binding to an object with additional properties.</li>
+<li>Do not rely on a block-list as the sole protection: a new or overlooked sensitive field remains bindable. <a href="https://cwe.mitre.org/data/definitions/915.html">CWE-915 recommends allowlists over denylists</a>. The block-list examples below illustrate mechanisms encountered in existing applications, not the recommended design.</li>
+</ul>
+<p>DTOs and field allowlists restrict writable properties; they do not replace <a href="Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request">authorization for the requested object and operation</a>.</p>
+<h2 id="general-solutions">General Solutions</h2>
+<p>An architectural approach is to create Data Transfer Objects and avoid binding input directly to domain objects. Only the fields that are meant to be editable by the user are included in the DTO.</p>
+<pre><code class="language-java">public class UserRegistrationFormDTO {
+ private String userid;
+ private String password;
+ private String email;
+
+ //NOTE: isAdmin field is not present
+
+ //Getters &amp; Setters
+}
+</code></pre>
+<h2 id="language-framework-specific-solutions">Language &amp; Framework specific solutions</h2>
+<h3 id="spring-mvc">Spring MVC</h3>
+<h4 id="allow-listing">Allow-listing</h4>
+<pre><code class="language-java">@Controller
+public class UserController
+{
+    @InitBinder
+    public void initBinder(WebDataBinder binder, WebRequest request)
+    {
+        binder.setAllowedFields(&quot;userid&quot;, &quot;password&quot;, &quot;email&quot;);
+    }
+...
+}
+</code></pre>
+<p>See <a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html">Spring's model design guidance</a> for dedicated input objects and allowed fields.</p>
+<h4 id="block-listing">Block-listing</h4>
+<p>Spring describes <code>disallowedFields</code> as fragile because fields can be missed or added later. Prefer the allow-list above; this example only excludes the named property.</p>
+<pre><code class="language-java">@Controller
+public class UserController
+{
+   @InitBinder
+   public void initBinder(WebDataBinder binder, WebRequest request)
+   {
+      binder.setDisallowedFields(&quot;isAdmin&quot;);
+   }
+...
+}
+</code></pre>
+<p>See the <a href="https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html">Spring data binding limitations</a>.</p>
+<h3 id="nodejs-mongoose">NodeJS + Mongoose</h3>
+<h4 id="allow-listing_1">Allow-listing</h4>
+<pre><code class="language-javascript">var UserSchema = new mongoose.Schema({
+    userid: String,
+    password: String,
+    email : String,
+    isAdmin : Boolean,
+});
+
+var userCreateSafeFields = ['userid', 'password', 'email'];
+
+var User = mongoose.model('User', UserSchema);
+
+_ = require('underscore');
+var user = new User(_.pick(req.body, userCreateSafeFields));
+</code></pre>
+<p>Take a look <a href="http://underscorejs.org/#pick">here</a> for the documentation.</p>
+<h4 id="block-listing_1">Block-listing</h4>
+<pre><code class="language-javascript">var massAssign = require('mongoose-mass-assign');
+
+var UserSchema = new mongoose.Schema({
+    userid: String,
+    password: String,
+    email : String,
+    isAdmin : { type: Boolean, protect: true, default: false }
+});
+
+UserSchema.plugin(massAssign);
+
+var User = mongoose.model('User', UserSchema);
+
+/** Static method, useful for creation **/
+var user = User.massAssign(req.body);
+
+/** Instance method, useful for updating**/
+var user = new User;
+user.massAssign(req.body);
+
+/** Static massUpdate method **/
+var input = { userid: 'bhelx', isAdmin: 'true' };
+User.updateOne({ '_id': someId }, { $set: User.massUpdate(input) }).then(console.log);
+</code></pre>
+<p>Take a look <a href="https://www.npmjs.com/package/mongoose-mass-assign">here</a> for the documentation.</p>
+<h3 id="ruby-on-rails">Ruby On Rails</h3>
+<p>Take a look <a href="https://guides.rubyonrails.org/v3.2.9/security.html#mass-assignment">here</a> for the documentation.</p>
+<h3 id="django">Django</h3>
+<p>Take a look <a href="https://coffeeonthekeyboard.com/mass-assignment-security-part-10-855/">here</a> for the documentation.</p>
+<h3 id="asp-net">ASP NET</h3>
+<p>Take a look <a href="https://odetocode.com/Blogs/scott/archive/2012/03/11/complete-guide-to-mass-assignment-in-asp-net-mvc.aspx">here</a> for the documentation.</p>
+<h3 id="php-laravel-eloquent">PHP Laravel + Eloquent</h3>
+<h4 id="allow-listing_2">Allow-listing</h4>
+<pre><code class="language-php">&lt;?php
+
+namespace App;
+
+use Illuminate\Database\Eloquent\Model;
+
+class User extends Model
+{
+    private $userid;
+    private $password;
+    private $email;
+    private $isAdmin;
+
+    protected $fillable = array('userid','password','email');
+}
+</code></pre>
+<p>Take a look <a href="https://laravel.com/docs/5.2/eloquent#mass-assignment">here</a> for the documentation.</p>
+<h4 id="block-listing_2">Block-listing</h4>
+<pre><code class="language-php">&lt;?php
+
+namespace App;
+
+use Illuminate\Database\Eloquent\Model;
+
+class User extends Model
+{
+    private $userid;
+    private $password;
+    private $email;
+    private $isAdmin;
+
+    protected $guarded = array('isAdmin');
+}
+</code></pre>
+<p>Take a look <a href="https://laravel.com/docs/5.2/eloquent#mass-assignment">here</a> for the documentation.</p>
+<h3 id="grails">Grails</h3>
+<p>Take a look <a href="http://spring.io/blog/2012/03/28/secure-data-binding-with-grails/">here</a> for the documentation.</p>
+<h3 id="play">Play</h3>
+<p>Take a look <a href="https://www.playframework.com/documentation/1.4.x/controllers#nobinding">here</a> for the documentation.</p>
+<h3 id="jackson-json-object-mapper">Jackson (JSON Object Mapper)</h3>
+<p>Take a look <a href="https://www.baeldung.com/jackson-field-serializable-deserializable-or-not">here</a> and <a href="http://lifelongprogrammer.blogspot.com/2015/09/using-jackson-view-to-protect-mass-assignment.html">here</a> for the documentation.</p>
+<h3 id="gson-json-object-mapper">GSON (JSON Object Mapper)</h3>
+<p>Take a look <a href="https://sites.google.com/site/gson/gson-user-guide#TOC-Excluding-Fields-From-Serialization-and-Deserialization">here</a> and <a href="https://stackoverflow.com/a/27986860">here</a> for the document.</p>
+<h3 id="json-lib-json-object-mapper">JSON-Lib (JSON Object Mapper)</h3>
+<p>Take a look <a href="http://json-lib.sourceforge.net/advanced.html">here</a> for the documentation.</p>
+<h3 id="flexjson-json-object-mapper">Flexjson (JSON Object Mapper)</h3>
+<p>Take a look <a href="http://flexjson.sourceforge.net/#Serialization">here</a> for the documentation.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://guides.rubyonrails.org/action_controller_overview.html#strong-parameters">Ruby on Rails: Strong Parameters</a></li>
+<li><a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/validation/DataBinder.html">Spring Framework: DataBinder Security Considerations</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

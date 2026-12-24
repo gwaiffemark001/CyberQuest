@@ -1,0 +1,48 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="client-side-url-redirect">Client-side URL Redirect</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-04</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>This section describes how to check for client-side URL redirection, also known as open redirection. It is an input validation flaw that exists when an application accepts user-controlled input that specifies a link which leads to an external URL that could be malicious. This kind of vulnerability could be used to accomplish a phishing attack or redirect a victim to an infection page.</p>
+<p>This vulnerability occurs when an application accepts untrusted input that contains a URL value and does not sanitize it. This URL value could cause the web application to redirect the user to another page, such as a malicious page controlled by the attacker.</p>
+<p>This vulnerability may enable an attacker to successfully launch a phishing scam and steal user credentials. Since the redirection is originated by the real application, the phishing attempts may have a more trustworthy appearance.</p>
+<p>Here is an example of a phishing attack URL.</p>
+<pre><code class="language-text">https://www.target.site?#redirect=www.fake-target.site
+</code></pre>
+<p>The victim that visits this URL will be automatically redirected to <code>fake-target.site</code>, where an attacker could place a fake page that resembles the intended site, in order to steal the victim's credentials.</p>
+<p>Open redirection could also be used to craft a URL that would bypass the application’s access control checks and forward the attacker to privileged functions that they would normally not be able to access.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify injection points that handle URLs or paths.</li>
+<li>Assess the locations that the system could redirect to.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>When testers manually check for this type of vulnerability, they first identify if there are client-side redirections implemented in the client-side code. These redirections may be implemented, to give a JavaScript example, using the <code>window.location</code> object. This can be used to direct the browser to another page by simply assigning a string to it. This is demonstrated in the following snippet:</p>
+<pre><code class="language-js">var redir = location.hash.substring(1);
+if (redir) {
+    window.location='https://'+decodeURIComponent(redir);
+}
+</code></pre>
+<p>In this example, the script does not perform any validation of the variable <code>redir</code> which contains the user-supplied input via the query string. Since no form of encoding is applied, this unvalidated input is passed to the <code>windows.location</code> object, creating a URL redirection vulnerability.</p>
+<p>This implies that an attacker could redirect the victim to a malicious site simply by submitting the following query string:</p>
+<pre><code class="language-text">https://www.victim.site/?#www.malicious.site
+</code></pre>
+<p>With a slight modification, the above example snippet can be vulnerable to JavaScript injection.</p>
+<pre><code class="language-js">var redir = location.hash.substring(1);
+if (redir) {
+    window.location=decodeURIComponent(redir);
+}
+</code></pre>
+<p>This can be exploited by submitting the following query string:</p>
+<pre><code class="language-text">https://www.victim.site/?#javascript:alert(document.cookie)
+</code></pre>
+<p>When testing for this vulnerability, consider that some characters are treated differently by different browsers. For reference, see <a href="https://owasp.org/www-community/attacks/DOM_Based_XSS">DOM-based XSS</a>.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

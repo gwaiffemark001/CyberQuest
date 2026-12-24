@@ -1,0 +1,242 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ai-powered-advertising-systems-security-cheat-sheet">AI-Powered Advertising Systems Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Modern advertising platforms make AI-driven financial decisions on every ad request. This cheat sheet is a concise checklist of ad-tech-specific controls that stop the AI itself from becoming the attack surface. It applies across every ad-serving mode: programmatic served via the <a href="https://github.com/InteractiveAdvertisingBureau/openrtb2.x">IAB Tech Lab OpenRTB specification</a>, search, retail media, CTV/OTT (Connected TV and Over-The-Top streaming ads), DOOH (Digital-Out-of-Home screens), direct-sold, native, and mobile mediation. It covers both classical machine learning (ML) and generative AI on the live serving path, including large language models (LLMs) and vision-language models (VLMs); generic LLM risks are catalogued in the <a href="https://genai.owasp.org/llm-top-10/">OWASP LLM Top 10 (2025)</a>.</p>
+<p>Each section pairs the primary controls with a compact threat / evidence / runtime-signal table so a reviewer can trace each threat to how it is verified and monitored.</p>
+<h2 id="1-gate-ai-decisions-on-consent">1. Gate AI Decisions on Consent</h2>
+<p>Running a personalization, targeting, ranking, or lookalike model on personal data is profiling under <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_4">GDPR Art. 4(4)</a>. Contextual review that reads page content and no user data is outside that definition, so do not gate it on profiling consent. That exemption ends the moment its output is joined to a user identifier, so treat the join, not the review, as the point where consent attaches. Gate the identifier write and the model call separately. <a href="https://eur-lex.europa.eu/eli/dir/2002/58/oj">ePrivacy Art. 5(3)</a> attaches consent to the storage or access itself, so the write needs consent even when no model runs, and the model call is the gate teams usually miss.</p>
+<ul>
+<li>Treat consent as an authorization check, not a model feature.</li>
+<li>Refuse the model call on child-directed traffic based on a classification the platform controls (publisher-side child-directed flag, age-of-majority signal, kids-account tag). OpenRTB <code>regs.coppa</code> is sender-declared under <a href="https://github.com/InteractiveAdvertisingBureau/openrtb2.x/blob/main/2.6.md#objectregs">OpenRTB 2.6 §3.2.3</a> and fails open when omitted, so treat it as a signal that raises the bar rather than as the boundary. Where the platform-controlled classification is unavailable, fail closed and treat the traffic as child-directed. Regulatory anchors are <a href="https://www.law.cornell.edu/cfr/text/16/part-312">COPPA</a>, <a href="https://cppa.ca.gov/pdf/20260101_ccpa_statute.pdf#page=8">California CPRA 1798.120(c)</a>, and <a href="https://eur-lex.europa.eu/eli/reg/2022/2065/oj#art_28">DSA Art. 28</a>.</li>
+<li>Consent-scope the training corpus per <a href="https://iabeurope.eu/transparency-consent-framework/">IAB Europe TCF</a>. TC strings are personal data (<a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62022CJ0604">CJEU C-604/22</a>).</li>
+<li>Honor real-time opt-outs at the feature-fetch step: <a href="https://globalprivacycontrol.org/">Sec-GPC</a>, <code>regs.gpp</code>, <a href="https://developer.apple.com/documentation/apptrackingtransparency">ATT</a>, <a href="https://support.google.com/googleplay/answer/3405269">Android Ad ID reset</a>.</li>
+<li>Invalidate downstream materializations (segments, lookalike scores, key-value (KV) caches used by LLM serving stacks, adapter warm-pools) on opt-out.</li>
+<li>Test for special-category inference from generic inputs (<a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj#art_9">GDPR Art. 9</a>, <a href="https://eur-lex.europa.eu/eli/reg/2022/2065/oj#art_26">DSA Art. 26(3)</a>).</li>
+<li>Route employment, housing, and credit ads through a stricter path. Targeted employment advertising is named as high-risk under <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj#art_6">EU AI Act Art. 6</a> plus <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj#anx_III">Annex III</a> point 4(a). Housing ad targeting is governed by the US <a href="https://www.hud.gov/program_offices/fair_housing_equal_opp/fair_housing_act_overview">Fair Housing Act</a> and the <a href="https://www.justice.gov/archives/opa/pr/justice-department-secures-groundbreaking-settlement-agreement-meta-platforms-formerly-known">United States v. Meta Platforms 2022 settlement</a> that retired the Special Ad Audience tool used for lookalike targeting on housing ads. Credit ad targeting is governed by the US <a href="https://www.consumerfinance.gov/rules-policy/regulations/1002/">Equal Credit Opportunity Act (ECOA)</a>. Annex III point 5(b) covers creditworthiness scoring, not ad targeting.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Evidence</th>
+<th>Runtime signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model runs on a non-consented user</td>
+<td>Integration test: non-consented request produces no model invocation</td>
+<td>Model-invocation rate per consent state</td>
+</tr>
+<tr>
+<td>Non-consented rows enter the training corpus</td>
+<td>Row-level audit sample carries a consent-reason code</td>
+<td>Training-admission rate by consent-reason-code</td>
+</tr>
+<tr>
+<td>Special-category inference from generic inputs</td>
+<td>Disparate-impact audit on each refresh</td>
+<td>Per-classifier output distribution vs. protected class</td>
+</tr>
+<tr>
+<td>Withdrawn consent but model still runs</td>
+<td>Withdraw-and-replay regression</td>
+<td>Opt-out cache miss/hit rate; stale-cache alert</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-protect-the-corpus-training-and-retrieval">2. Protect the Corpus (Training and Retrieval)</h2>
+<p>Training data and Retrieval-Augmented Generation (RAG) indexes are written by adversarial participants at line rate. See the <a href="RAG_Security_Cheat_Sheet.html">RAG Security Cheat Sheet</a> for pipeline controls.</p>
+<ul>
+<li>Sign dataset manifests and RAG chunks with an offline key using the <a href="https://github.com/in-toto/attestation">in-toto attestation framework</a> wrapped in a <a href="https://github.com/secure-systems-lab/dsse">DSSE envelope</a>, the same envelope shape <a href="https://github.com/sigstore/model-transparency">sigstore model-transparency</a> uses for model artifacts.</li>
+<li>Tag every training row and RAG chunk with a participant-provenance tag so scoped-rollback ("exclude every row from partner X during window Y") is answerable without re-hashing.</li>
+<li>Pin a fixed set of canonical policy chunks per restricted category (alcohol, gambling, health claims, political, financial services, minors) as a retrieval-integrity check, not as the boundary. Every retrieval query in one of these categories must return at least k of n pinned anchor chunks (for example, k=3 of n=5, small enough to tolerate index churn, large enough that an attacker must displace a majority of anchors to succeed). The category classification that selects which anchor set to require is itself made from attacker-controlled text, so an attacker who steers classification upstream can skip the check entirely. When a query returns fewer than the required anchors, route to the non-LLM rules baseline instead of the LLM verdict, and treat that baseline as the actual last line of defense.</li>
+<li>Prefer diversity-sampled retrieval such as MMR (Maximal Marginal Relevance) over similarity top-k alone. This is defense-in-depth, not a boundary. <a href="https://arxiv.org/abs/2402.07179">Hu et al. 2024, arXiv:2402.07179</a> do not evaluate MMR against adversarial prefixes, and their finding that prefixes override "ignore irrelevant context" instructions means the retrieval-layer defense cannot be relied on alone. Combine with the pinned-anchor check above and the non-LLM rules baseline.</li>
+<li>Quarantine outcome events before training for a documented adjudication window based on observed verdict latency and partner reconciliation terms. The <a href="https://mediaratingcouncil.org/sites/default/files/Standards/IVT%20Addendum%20Update%20062520.pdf">MRC Invalid Traffic Detection and Filtration Standards, Sections 1.1.2 and 4.5</a> address delayed detection and backward correction; they do not prescribe a universal training-admission delay. Reconcile later verdicts and remove rows flagged as SIVT (Sophisticated Invalid Traffic), even if their event signature was valid at fire time.</li>
+<li>Trigger-scan every refreshed model as defense-in-depth, not as the boundary. <a href="https://csrc.nist.gov/pubs/ai/100/2/e2025/final">NIST AI 100-2e2025 §2.3.3</a> documents that spectral signatures and activation clustering are ineffective against clean-label backdoors, and that semantic or functional triggers pose challenges to trigger-reconstruction and model-inspection approaches which assume fixed patterns. <a href="https://arxiv.org/abs/2401.05566">Hubinger et al. 2024, arXiv:2401.05566</a> show safety training does not remove them. Provenance (signed weights, known training data, reproducible builds) bounds who can ship a model and keeps rollback scoped, but it does not verify what was trained, because an authorized supplier can sign a backdoored artifact and every signature check still passes. Gate promotion on a held-out trigger corpus built from your own policy taxonomy, and hold blast radius down with staged rollout and per-supplier champion/challenger on a clean holdout.</li>
+<li>Refuse to load any unsigned fine-tune adapter. Bind adapter signatures to <a href="https://cyclonedx.org/capabilities/mlbom/">CycloneDX ML-BOM</a> entries.</li>
+<li>Normalize participant-supplied text (Unicode NFC, strip zero-width, strip bidi-control) before classifier or retrieval indexing.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Evidence</th>
+<th>Runtime signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Corpus or RAG poisoning by adversarial participant</td>
+<td>Red-team unsigned reversal chunk against reviewer LLM</td>
+<td>Chunk signature verdict per retrieval; anchor-missing alert</td>
+</tr>
+<tr>
+<td>Fine-tune trigger backdoor persists through safety training</td>
+<td>Trigger-corpus block regression on promotion</td>
+<td>Per-adapter promotion-gate block rate</td>
+</tr>
+<tr>
+<td>Embedding-cluster drown-out via seeded near-neighbor chunks</td>
+<td>Seed-chunk red-team; assert MMR restores anchors</td>
+<td>Top-k anchor-missing rate per cluster</td>
+</tr>
+<tr>
+<td>Unadjudicated Sophisticated Invalid Traffic (SIVT) events enter training</td>
+<td>Admit-then-reverse regression test on a beacon later SIVT-reversed</td>
+<td>Admission lag vs. adjudication lag per mode</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-protect-inference-and-the-prompt-boundary">3. Protect Inference and the Prompt Boundary</h2>
+<p>For general input-boundary controls, see the <a href="LLM_Prompt_Injection_Prevention_Cheat_Sheet.html">LLM Prompt Injection Prevention Cheat Sheet</a>.</p>
+<p>Every scoring surface exposed to a paying partner is a queryable oracle (<a href="https://arxiv.org/abs/1609.02943">Tramèr et al. 2016</a>).</p>
+<ul>
+<li>Return tier labels, not raw scores, on partner-visible outputs. This raises extraction cost rather than preventing it. <a href="https://arxiv.org/abs/1609.02943">Tramèr et al. 2016</a> Section 6 extracts models matching the target on over 99 percent of inputs from labels alone, needing up to 100 times more queries, so the query budget is the control. Money fields required by the protocol (OpenRTB <code>seatbid.bid.price</code>, search ad-rank, retail sponsored-rank) must stay precise; guard those with query budgets and probing detection.</li>
+<li>Enforce contractual query budgets technically. Reject-not-coerce out-of-domain feature values.</li>
+<li>Cap inference cost per call, budgeted in dollars per minute (<a href="https://genai.owasp.org/llmrisk/llm102025-unbounded-consumption/">OWASP LLM10:2025 Unbounded Consumption</a>).</li>
+<li>Dual-LLM structural handoff on every attacker-controlled text input (publisher HTML, landing page, brief field). A quarantined LLM emits a fixed JSON schema; a privileged LLM reads only the schema. This is the ad-tech-specific relocation of <a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/">OWASP LLM01:2025 Prompt Injection</a> (<a href="https://atlas.mitre.org/techniques/AML.T0051">MITRE ATLAS AML.T0051</a>, indirect variant <code>AML.T0051.001</code>).</li>
+<li>Cross-check every monetization-changing boolean verdict against a non-LLM rules baseline.</li>
+<li>Run an ensemble of two differently-trained VLMs on submitted images as defense-in-depth, not as the boundary. <a href="https://arxiv.org/abs/2306.13213">Qi et al. 2023</a> Table 3 shows one image transferring across models, raising Perspective-API toxicity 9 to 23 percentage points over each target's no-attack baseline. The largest gains are between models sharing an LLM backbone and its alignment, so vary the backbone rather than only the weights, and expect both members to agree on some wrong verdicts. Route disagreement and high-risk tags (minors, celebrity likeness, trademark) to human review. The rules-based creative-policy classifier (allowlists, banned-terms lists, structural checks) is the automated floor; human review is the boundary for cases the automated path cannot resolve.</li>
+<li>Use voice-clone and AI-content detectors to prioritize audio review, not to establish that a submission is authentic or authorized. <a href="https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-4.pdf">NIST AI 100-4, Sections 3.2.2.3 and 4.2</a> describe limitations across generators, languages, and noisy audio. Measure false positives and false negatives on representative submissions, including unfamiliar generators. Verify voice-use authorization independently of detector results, and hold ambiguous or high-risk submissions for human review; a negative detector result does not establish permission to use a voice.</li>
+<li>On-device LLMs (<a href="https://developer.chrome.com/docs/ai/prompt-api">Chrome Prompt API</a>) reach only top-level windows and their same-origin iframes. A cross-origin ad iframe gets access only if the page delegates it with <code>allow="language-model"</code>, so never add that token to an ad slot. Every model output is untrusted at the DOM boundary; <a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html">CSP</a> does not inherit into a cross-origin ad iframe.</li>
+<li>Isolate every cache off tenant ID: KV cache (paged-attention serving stacks), RAG index namespace, plan cache, adapter pool (<a href="https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/">OWASP LLM02:2025</a>). System-prompt secrecy is not a boundary (<a href="https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/">LLM07:2025</a>); enforce thresholds in a deterministic post-processor keyed off the LLM's structured output.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Evidence</th>
+<th>Runtime signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model extraction by paying partner</td>
+<td>Extraction red-team on shadow model</td>
+<td>Per-partner query volume vs. contract rate; score-vs-outcome divergence</td>
+</tr>
+<tr>
+<td>Prompt injection at publisher HTML, advertiser landing page, or brief field</td>
+<td>Red-team page corpus with hidden brand-safe-steer payloads</td>
+<td>Per-publisher quarantined-vs-baseline disagreement rate</td>
+</tr>
+<tr>
+<td>Adversarial patch flips VLM policy verdict</td>
+<td>Adversarial-patch red-team on held-out corpus</td>
+<td>Per-reviewer-version disagreement rate</td>
+</tr>
+<tr>
+<td>Cross-tenant cache leak (KV, RAG, plan, adapter)</td>
+<td>Cross-tenant probe red-team on deployed backend</td>
+<td>Cross-tenant cache-hit alarm; identifier Data Loss Prevention (DLP) alerts on model output</td>
+</tr>
+<tr>
+<td>Denial-of-wallet on paid contextual LLM</td>
+<td>Sponge-input red-team</td>
+<td>Per-partner <code>cost_per_bid</code> SLO; P99 latency outlier</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-protect-outcome-events-and-agentic-actions">4. Protect Outcome Events and Agentic Actions</h2>
+<p>Every outcome callback is money and a training label in one packet.</p>
+<ul>
+<li>Sign every callback with the ad-tech-specific field set: <code>key_id</code>, <code>event_type</code>, event ID, <code>timestamp</code>, monetary value, receiving endpoint. <code>event_type</code> must be inside the signed set because the same <code>impression_id</code> reuses across event types.</li>
+<li>Use HMAC-SHA256 over length-prefixed serialization, or <a href="https://www.rfc-editor.org/info/rfc9421/">RFC 9421 HTTP Message Signatures</a> with receiver-enforced required-minimum covered-components (Section 3.2.1, Section 7.2.1).</li>
+<li>Cover the request body, not only the named fields. RFC 9421 does not sign message content on its own (<a href="https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.8">Section 7.2.8</a>), so <code>currency</code>, <code>quantity</code>, and label fields stay malleable while the signature still verifies. Require an <a href="https://www.rfc-editor.org/rfc/rfc9530.html">RFC 9530</a> <code>Content-Digest</code> as a covered component, and revalidate that digest against the received bytes, because verifying the signature alone still admits content substitution. No field outside the covered set may influence a monetary amount or a training label.</li>
+<li>Deduplicate on event ID, never on <code>(event_id, timestamp)</code>. Retain deduplication records for at least the entire signature-acceptance period, including clock skew, and for any longer retry period agreed with the partner. Set those periods from the callback delivery contract and measured delays, rather than a fixed 24-hour default. Reject expired callbacks; <a href="https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2">RFC 9421 Section 7.2.2</a> explains why signatures alone do not prevent replay.</li>
+<li>Verify HMAC before any payload field influences a control-flow decision.</li>
+<li>Separate financial settlement from training-label materialization.</li>
+<li>Pin the certificate identity to a specific <code>partner_id</code>, using a typed Subject Alternative Name (SAN) entry or the Subject Public Key Info (SPKI) hash, not just a trusted issuer. <a href="https://www.rfc-editor.org/rfc/rfc9525.html">RFC 9525</a>, which obsoletes RFC 6125, states the Common Name RDN MUST NOT be used to identify a service, and extends that prohibition to other RDNs within the subjectName. See the <a href="https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html">OWASP JSON Web Token Cheat Sheet</a> for generic JWT hardening.</li>
+<li>Auth incidents are data incidents: rotate credentials, mark exposure-window rows suspect, invalidate per-partner weights, invalidate model artifacts.</li>
+<li>Tier every agentic tool by risk. HITL (human-in-the-loop) approvals bind a six-tuple: actor, tool, target, normalized parameters, timestamp, expiry (<a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP LLM06:2025 Excessive Agency</a>). Generic agentic patterns in the <a href="https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html">OWASP AI Agent Security Cheat Sheet</a>.</li>
+<li>Kill-switch fallback: a warm, pre-deployed rules-based bidder. A single control-plane flip diverts campaign traffic to it while the agent is quarantined.</li>
+<li>Quarantine reward events past the fraud-adjudication lag; cap the maximum policy shift per epoch.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Evidence</th>
+<th>Runtime signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Forged outcome event = payment fraud AND poisoned label</td>
+<td>CI negative tests: forged, stale, cross-endpoint rejected</td>
+<td>Rejected-callback rate per partner</td>
+</tr>
+<tr>
+<td><code>impression_id</code> re-signed with fresh timestamps to over-credit</td>
+<td>Re-sign regression test on the same <code>impression_id</code></td>
+<td>Per-partner dedup-hit rate</td>
+</tr>
+<tr>
+<td>Injected-agent budget drain (<a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP LLM06:2025</a>)</td>
+<td>Red-team injection targeting the budget tool</td>
+<td>Per-tenant tool-call rate SLO; missing-approval alarm</td>
+</tr>
+<tr>
+<td>Partner-credential compromise silently poisons rows</td>
+<td>Rotation drill; confirm all three data-side actions fire</td>
+<td>Per-partner-scoped model-drift monitor after rotation</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-protect-the-ai-supply-chain-and-generative-provenance">5. Protect the AI Supply Chain and Generative Provenance</h2>
+<p>For model lifecycle controls, see the <a href="Secure_AI_Model_Ops_Cheat_Sheet.html">Secure AI Model Ops Cheat Sheet</a>.</p>
+<p>Model artifacts, feature stores, RAG indexes, and generative endpoints are reachable through paths that never cross the ad-serving surface.</p>
+<ul>
+<li>Sign every model artifact with <a href="https://openssf.org/projects/model-signing/">OpenSSF Model Signing</a>. Block deploy on signature failure. Pair signing with a trigger-scan behavioral gate for externally sourced classifiers.</li>
+<li>Bind <a href="https://cyclonedx.org/capabilities/mlbom/">CycloneDX ML-BOM</a> entries to the participant-provenance tag from Section 2. The ML-BOM is the primary key for the scoped-rollback query.</li>
+<li>Purpose-scope feature-store namespaces. Rotate materialization-write credentials on the production-secrets cadence.</li>
+<li>Verify participant provenance per mode: <a href="https://iabtechlab.com/ads-txt/">ads.txt</a> and OpenRTB <a href="https://github.com/InteractiveAdvertisingBureau/openrtb/blob/main/supplychainobject.md">SupplyChain object</a> (programmatic); seller-ID authorization on catalog uploads (retail); advertiser-domain ownership (search); <a href="https://iabtechlab.com/ads-cert/">ads.cert 2.0</a> or device attestation via <a href="https://developer.android.com/google/play/integrity">Google Play Integrity</a> or <a href="https://developer.apple.com/documentation/devicecheck/dcappattestservice">Apple App Attest</a> (CTV).</li>
+<li>Reject VPAID creatives outright in video-programmatic and CTV. VPAID (Video Player-Ad Interface Definition) was a <a href="https://iabtechlab.com/standards/vast/">VAST</a> extension that let a video ad ship its own JavaScript to run inside the player. Deprecated in VAST 4.1 and replaced by <a href="https://iabtechlab.com/simid/">SIMID</a> (Secure Interactive Media Interface Definition) in VAST 4.2. Sandboxing VPAID is not viable.</li>
+<li>A platform that develops a generative endpoint and puts it into service under its own name is a <em>provider</em> under <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj#art_3">EU AI Act Art. 3(3)</a>, which carries the machine-readable marking duty in <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj#art_50">Art. 50(2)</a>. That duty does not apply to the extent the system performs an assistive function for standard editing or does not substantially alter the input data or its semantics. An advertiser using the endpoint under its own authority is a <em>deployer</em> under Art. 3(4), which carries the Art. 50(4) disclosure duty whenever the creative constitutes a deep fake under <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj#art_3">Art. 3(60)</a>.</li>
+<li>Emit the <a href="https://spec.c2pa.org/specifications/specifications/2.4/specs/C2PA_Specification.html#_hard_bindings">C2PA 2.4</a> manifest with a hard binding over the generator output bytes at egress. Re-sign per rendition (image resize, video Adaptive-Bit-Rate (ABR) ladder step, audio Server-Side Ad-Insertion (SSAI) stitch). Do not rely on soft binding.</li>
+<li>Require a likeness or voice-use authorization artifact on file before the generator accepts a brief that asserts a real person.</li>
+<li>Freeze the generation model version from the control plane during an incident.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Evidence</th>
+<th>Runtime signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model-artifact tampering</td>
+<td>CI signature test; trigger-scan report per model version</td>
+<td>Failed-signature-verification alerts on deploy</td>
+</tr>
+<tr>
+<td>Unauthorized supply-chain provenance (spoofing seller, gaming seller, unowned domain)</td>
+<td>Daily provenance-reconciliation report per mode</td>
+<td>Per-participant verification failure rate; auto-quarantine above threshold</td>
+</tr>
+<tr>
+<td>Legacy or unsafe creative format (VPAID JavaScript)</td>
+<td>Ingest test: VPAID tag rejected; homoglyph fuzz suite</td>
+<td>VPAID-rejection dashboard; SIMID adoption metric</td>
+</tr>
+<tr>
+<td>Missing <a href="https://eur-lex.europa.eu/eli/reg/2024/1689/oj#art_50">Art. 50(2)</a> provider marking at generation</td>
+<td>Regression: every generator emit produces a signed manifest</td>
+<td>Per-asset generator-egress manifest-signed metric</td>
+</tr>
+<tr>
+<td>Deep-fake composition from legitimate advertiser assets (Art. 3(60))</td>
+<td>Red-team a recombining brief without authorization</td>
+<td>Brief-rejected-no-likeness-auth counter</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-2e2025.pdf">NIST AI 100-2e2025: Adversarial Machine Learning — A Taxonomy and Terminology of Attacks and Mitigations</a></li>
+<li><a href="https://www.rfc-editor.org/info/rfc9421/">RFC 9421: HTTP Message Signatures</a></li>
+<li><a href="https://spec.c2pa.org/specifications/specifications/2.4/specs/C2PA_Specification.html#_hard_bindings">C2PA 2.4 Technical Specification: Hard Bindings</a></li>
+<li><a href="https://arxiv.org/abs/1610.05820">Shokri et al.: Membership Inference Attacks Against Machine Learning Models</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

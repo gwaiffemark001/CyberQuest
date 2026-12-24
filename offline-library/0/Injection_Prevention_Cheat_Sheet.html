@@ -1,0 +1,89 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="injection-prevention-cheat-sheet">Injection Prevention Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This article is focused on providing clear, simple, actionable guidance for preventing injection flaws in your applications. Injection attacks, for example <a href="https://owasp.org/www-community/attacks/SQL_Injection">SQL Injection</a>, are unfortunately very common.</p>
+<p>Application accessibility is a very important factor in protection and prevention of injection flaws. Only the minority of all applications within a company/enterprise are developed in house, where as most applications are from external sources. Open source applications give at least the opportunity to fix problems, but closed source applications need a different approach to injection flaws.</p>
+<p>Injection flaws occur when an application sends untrusted data to an interpreter. Injection flaws are very prevalent, particularly in legacy code, often found in SQL queries, LDAP queries, XPath queries, OS commands, program arguments, etc. Injection flaws are easy to discover when examining code, but more difficult via testing. Scanners and fuzzers can help attackers find them.</p>
+<p>Depending on the accessibility different actions must be taken in order to fix them. It is always the best way to fix the problem in source code itself, or even redesign some parts of the applications. But if the source code is not available or it is simply uneconomical to fix legacy software only virtual patching makes sense.</p>
+<h2 id="application-types">Application Types</h2>
+<p>Three classes of applications can usually be seen within a company. Those 3 types are needed to identify the actions which need to take place in order to prevent/fix injection flaws.</p>
+<h3 id="a1-new-application">A1: New Application</h3>
+<p>A new web application in the design phase, or in early stage development.</p>
+<h3 id="a2-productive-open-source-application">A2: Productive Open Source Application</h3>
+<p>An already productive application, which can be easily adapted. A Model-View-Controller (MVC) type application is just one example of having a easily accessible application architecture.</p>
+<h3 id="a3-productive-closed-source-application">A3: Productive Closed Source Application</h3>
+<p>A productive application which cannot or only with difficulty be modified.</p>
+<h2 id="forms-of-injection">Forms of Injection</h2>
+<p>Use the guidance for the query language or interpreter your application uses:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>When</th>
+<th>Reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL injection</td>
+<td>Builds SQL queries</td>
+<td><a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention</a> and <a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization</a></td>
+</tr>
+<tr>
+<td>Object-relational mapper query injection</td>
+<td>Builds query strings with tools such as Hibernate, JPA, LINQ, etc.</td>
+<td><a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention</a> and <a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization</a></td>
+</tr>
+<tr>
+<td>NoSQL injection</td>
+<td>Builds queries for a NoSQL database</td>
+<td><a href="NoSQL_Security_Cheat_Sheet.html">NoSQL Security</a></td>
+</tr>
+<tr>
+<td>Cross-site scripting (XSS)</td>
+<td>Places untrusted data into browser content</td>
+<td><a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross Site Scripting Prevention</a>, <a href="DOM_based_XSS_Prevention_Cheat_Sheet.html">DOM based XSS Prevention</a> and <a href="XSS_Filter_Evasion_Cheat_Sheet.html">XSS Filter Evasion</a></td>
+</tr>
+<tr>
+<td>LDAP injection</td>
+<td>Builds LDAP queries</td>
+<td><a href="LDAP_Injection_Prevention_Cheat_Sheet.html">LDAP Injection Prevention</a></td>
+</tr>
+<tr>
+<td>XPath injection</td>
+<td>Builds XPath queries</td>
+<td><a href="XPath_Injection_Prevention_Cheat_Sheet.html">XPath Injection Prevention</a></td>
+</tr>
+<tr>
+<td>OS command injection</td>
+<td>Invokes operating system commands</td>
+<td><a href="OS_Command_Injection_Defense_Cheat_Sheet.html">OS Command Injection Defense</a></td>
+</tr>
+<tr>
+<td>Argument injection</td>
+<td>Passes untrusted input as command arguments</td>
+<td><a href="OS_Command_Injection_Defense_Cheat_Sheet.html#argument-injection">Argument Injection</a></td>
+</tr>
+</tbody>
+</table>
+<p>For Java-specific guidance, see <a href="Injection_Prevention_in_Java_Cheat_Sheet.html">Injection Prevention in Java</a>.</p>
+<h3 id="query-languages">Query languages</h3>
+<h4 id="xpath-injection">XPath Injection</h4>
+<p>See the <a href="XPath_Injection_Prevention_Cheat_Sheet.html">XPath Injection Prevention Cheat Sheet</a> for defenses and a parameterized query example.</p>
+<h3 id="scripting-languages">Scripting languages</h3>
+<p>All scripting languages used in web applications have a form of an <code>eval</code> call which receives code at runtime and executes it. If code is crafted using unvalidated and unescaped user input code injection can occur which allows an attacker to subvert application logic and eventually to gain local access.</p>
+<p>Every time a scripting language is used, the actual implementation of the 'higher' scripting language is done using a 'lower' language like C. If the scripting language has a flaw in the data handling code '<a href="http://projects.webappsec.org/w/page/13246949/Null%20Byte%20Injection">Null Byte Injection</a>' attack vectors can be deployed to gain access to other areas in memory, which results in a successful attack.</p>
+<h3 id="operating-system-commands">Operating System Commands</h3>
+<p>See the <a href="OS_Command_Injection_Defense_Cheat_Sheet.html">OS Command Injection Defense Cheat Sheet</a> for defenses, argument injection, and language-specific examples.</p>
+<h3 id="network-protocols">Network Protocols</h3>
+<p>Web applications often communicate with network daemons (like SMTP, IMAP, FTP) where user input becomes part of the communication stream. Here it is possible to inject command sequences to abuse an established session.</p>
+<h2 id="injection-prevention-rules">Injection Prevention Rules</h2>
+<h3 id="rule-1-perform-proper-input-validation">Rule #1 (Perform proper input validation)</h3>
+<p>Perform proper input validation. Positive or allowlist input validation with appropriate canonicalization is also recommended, but <strong>is not a complete defense</strong> as many applications require special characters in their input.</p>
+<h3 id="rule-2-use-a-safe-api">Rule #2 (Use a safe API)</h3>
+<p>The preferred option is to use a safe API which avoids the use of the interpreter entirely or provides a parameterized interface. Be careful of APIs, such as stored procedures, that are parameterized, but can still introduce injection under the hood.</p>
+<h3 id="rule-3-contextually-escape-user-data">Rule #3 (Contextually escape user data)</h3>
+<p>If a parameterized API is not available, you should carefully escape special characters using the specific escape syntax for that interpreter.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.oracle.com/javase/tutorial/jdbc/basics/prepared.html">Oracle JDBC: Using Prepared Statements</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

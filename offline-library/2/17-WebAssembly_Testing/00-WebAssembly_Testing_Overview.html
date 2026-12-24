@@ -1,0 +1,47 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-testing-overview">WebAssembly Testing Overview</h1>
+<h2 id="webassembly-introduction">WebAssembly Introduction</h2>
+<p>WebAssembly (abbreviated <em>Wasm</em>) is a binary instruction format for a stack-based virtual machine. Wasm is designed as a portable compilation target for programming languages, enabling deployment on the web for client and server applications. It provides a way to run code written in multiple languages-such as C, C++, Rust, and Go-on the web at near-native speeds.</p>
+<p>The adoption of WebAssembly has been driven by the need for high performance in web applications (for example, video editing, gaming engines, cryptographic libraries) and the desire to port legacy desktop applications to the web without rewriting them in JavaScript.</p>
+<p>As with the introduction of any new architecture, WebAssembly carries unique flaws and vulnerabilities. While the Wasm virtual machine is sandboxed from the host environment, the code executing <em>inside</em> the Wasm module retains the memory-safety vulnerabilities inherent to the source language. Furthermore, the boundary between the host and the Wasm module can provide an unrestricted path to application compromise if not secured properly.</p>
+<p>This chapter attempts to guide the security researcher in the concepts necessary for testing WebAssembly applications, investigating its core technologies, execution environments, and vulnerability paradigms.</p>
+<h2 id="history">History</h2>
+<p>Due to its performance benefits, WebAssembly has rapidly evolved from a browser-specific feature to a versatile technology running across servers, edge networks, and embedded devices.</p>
+<p>WebAssembly was first announced in 2015 as a joint effort by engineers from Mozilla, Google, Microsoft, and Apple. By 2017, the Minimum Viable Product (MVP) was released and shipped by all major browser engines, establishing Wasm as the fourth language to run natively in browsers (alongside HTML, CSS, and JavaScript).</p>
+<p>In December 2019, the World Wide Web Consortium (W3C) published the WebAssembly Core Specification as an official web standard. Around the same time, the WebAssembly System Interface (WASI) was introduced. WASI standardized how WebAssembly modules interact with operating systems, propelling Wasm outside the browser into back-end services, microservices, and serverless edge computing platforms (like Cloudflare Workers and Fastly Compute).</p>
+<h2 id="which-webassembly-environment">Which WebAssembly Environment?</h2>
+<p>Before making assumptions about the attack surface, it is helpful to be aware of the environment in which the WebAssembly module operates. The security researcher may encounter:</p>
+<ul>
+<li>Client-Side (Browser) Wasm: The <code>.wasm</code> file is downloaded and executed by the user's browser. It relies on JavaScript "glue code" to interact with the DOM and Web APIs.</li>
+<li>Server-Side: The Wasm module runs on the back end, processing API requests or performing heavy computations. Vulnerabilities here can lead directly to server compromise.</li>
+<li>Serverless / Edge Computing: Wasm instances are spun up on edge nodes to intercept and process HTTP requests. These environments often reuse memory instances to reduce latency, introducing cross-tenant state leakage risks.</li>
+<li>Standalone WASI: The module runs natively on the OS via runtimes like Wasmtime or Wasmer, governed by a capability-based security model.</li>
+</ul>
+<h2 id="webassembly-core-components">WebAssembly Core Components</h2>
+<p>WebAssembly architecture relies on several fundamental concepts. Understanding these is crucial for analyzing how vulnerabilities manifest.</p>
+<h3 id="modules">Modules</h3>
+<p>A WebAssembly Module is a compiled <code>.wasm</code> binary file. It is stateless and contains the compiled bytecode, type signatures, and data segments. In text format, it is represented as WebAssembly Text Format (WAT).</p>
+<h3 id="linear-memory">Linear Memory</h3>
+<p>Unlike native applications that utilize OS-managed heaps and stacks, a WebAssembly instance stores its runtime data inside a single, contiguous byte array called Linear Memory. This memory is exposed to the host as an <code>ArrayBuffer</code>. The Wasm module's stack, heap, string literals, and global variables all share this unmanaged, flat memory space.</p>
+<h3 id="tables">Tables</h3>
+<p>A Table is an array of opaque values, typically function references. Because WebAssembly enforces Control-Flow Integrity (CFI) and does not allow direct code execution from Linear Memory, source-level function pointers (such as in C, C++, or Rust) and dynamic call targets are compiled into integer indices pointing to specific slots in a Table. Indirect calls (<code>call_indirect</code>) are subsequently executed using these indices.</p>
+<h3 id="imports-and-exports">Imports and Exports</h3>
+<p>WebAssembly cannot interact with the outside world autonomously.</p>
+<ul>
+<li>Imports: Functions or variables provided by the host (for example, a JS function like <code>console.log</code>) that the Wasm module can call.</li>
+<li>Exports: Functions or memory instances inside the Wasm module that are made accessible to the host.</li>
+</ul>
+<h2 id="the-security-paradigm">The Security Paradigm</h2>
+<p>WebAssembly is inherently sandboxed; a module cannot escape its virtual machine to read arbitrary files or network sockets without the host explicitly importing those capabilities.</p>
+<p>However, internal memory safety is not guaranteed. When legacy C/C++ code is compiled to WebAssembly, some native hardening assumptions change:</p>
+<ul>
+<li>No in-module ASLR: Offsets within Linear Memory are deterministic, even if the host process uses ASLR.</li>
+<li>Stack protectors are build-dependent: Canaries may be absent unless explicitly enabled in the toolchain.</li>
+<li>Linear Memory is non-executable, but not integrity-protected: Memory corruption can alter data that influences control flow (for example, function indices used in <code>call_indirect</code>) and application logic.</li>
+</ul>
+<p>Consequently, classic memory corruption vulnerabilities (Buffer Overflows, Use-After-Free, Format Strings) survive compilation. An attacker can overwrite adjacent data in Linear Memory to manipulate application logic, alter indirect call table indices (ret2win), or corrupt output buffers consumed by the host, translating a Wasm vulnerability into DOM-Based XSS or Server-Side Remote Code Execution (RCE).</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://webassembly.github.io/spec/core/">W3C WebAssembly Core Specification</a></li>
+<li><a href="https://wasi.dev/">WebAssembly System Interface (WASI)</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/WebAssembly/Guides/Concepts">MDN Web Docs: WebAssembly Concepts</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

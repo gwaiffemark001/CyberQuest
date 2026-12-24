@@ -1,0 +1,127 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="v5-file-handling">V5 File Handling</h1>
+<h2 id="control-objective">Control Objective</h2>
+<p>The use of files can present a variety of risks to the application, including denial of service, unauthorized access, and storage exhaustion. This chapter includes requirements to address these risks.</p>
+<h2 id="v51-file-handling-documentation">V5.1 File Handling Documentation</h2>
+<p>This section includes a requirement to document the expected characteristics of files accepted by the application, as a necessary precondition for developing and verifying relevant security checks.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>5.1.1</strong></td>
+<td style="text-align: left;">Verify that the documentation defines the permitted file types, expected file extensions, and maximum size (including unpacked size) for each upload feature. Additionally, ensure that the documentation specifies how files are made safe for end-users to download and process, such as how the application behaves when a malicious file is detected.</td>
+<td style="text-align: center;">2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v52-file-upload-and-content">V5.2 File Upload and Content</h2>
+<p>File upload functionality is a primary source of untrusted files. This section outlines the requirements for ensuring that the presence, volume, or content of these files cannot harm the application.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>5.2.1</strong></td>
+<td style="text-align: left;">Verify that the application will only accept files of a size which it can process without causing a loss of performance or a denial of service attack.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.2.2</strong></td>
+<td style="text-align: left;">Verify that when the application accepts a file, either on its own or within an archive such as a zip file, it checks if the file extension matches an expected file extension and validates that the contents correspond to the type represented by the extension. This includes, but is not limited to, checking the initial 'magic bytes', performing image re-writing, and using specialized libraries for file content validation. For L1, this can focus just on files which are used to make specific business or security decisions. For L2 and up, this must apply to all files being accepted.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.2.3</strong></td>
+<td style="text-align: left;">Verify that the application checks compressed files (e.g., zip, gz, docx, odt) against maximum allowed uncompressed size and against maximum number of files before uncompressing the file.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.2.4</strong></td>
+<td style="text-align: left;">Verify that a file size quota and maximum number of files per user are enforced to ensure that a single user cannot fill up the storage with too many files, or excessively large files.</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.2.5</strong></td>
+<td style="text-align: left;">Verify that the application does not allow uploading compressed files containing symlinks unless this is specifically required (in which case it will be necessary to enforce an allowlist of the files that can be symlinked to).</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.2.6</strong></td>
+<td style="text-align: left;">Verify that the application rejects uploaded images with a pixel size larger than the maximum allowed, to prevent pixel flood attacks.</td>
+<td style="text-align: center;">3</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v53-file-storage">V5.3 File Storage</h2>
+<p>This section includes requirements to prevent files from being inappropriately executed after upload, to detect dangerous content, and to avoid untrusted data being used to control where files are being stored.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>5.3.1</strong></td>
+<td style="text-align: left;">Verify that files uploaded or generated by untrusted input and stored in a public folder, are not executed as server-side program code when accessed directly with an HTTP request.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.3.2</strong></td>
+<td style="text-align: left;">Verify that when the application creates file paths for file operations, instead of user-submitted filenames, it uses internally generated or trusted data, or if user-submitted filenames or file metadata must be used, strict validation and sanitization must be applied. This is to protect against path traversal, local or remote file inclusion (LFI, RFI), and server-side request forgery (SSRF) attacks.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.3.3</strong></td>
+<td style="text-align: left;">Verify that server-side file processing, such as file decompression, ignores user-provided path information to prevent vulnerabilities such as zip slip.</td>
+<td style="text-align: center;">3</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v54-file-download">V5.4 File Download</h2>
+<p>This section contains requirements to mitigate risks when serving files to be downloaded, including path traversal and injection attacks. This also includes making sure they don't contain dangerous content.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>5.4.1</strong></td>
+<td style="text-align: left;">Verify that the application validates or ignores user-submitted filenames, including in a JSON, JSONP, or URL parameter and specifies a filename in the Content-Disposition header field in the response.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.4.2</strong></td>
+<td style="text-align: left;">Verify that file names served (e.g., in HTTP response header fields or email attachments) are encoded or sanitized (e.g., following RFC 6266) to preserve document structure and prevent injection attacks.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>5.4.3</strong></td>
+<td style="text-align: left;">Verify that files obtained from untrusted sources are scanned by antivirus scanners to prevent serving of known malicious content.</td>
+<td style="text-align: center;">2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<p>For more information, see also:</p>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html">OWASP File Upload Cheat Sheet</a></li>
+<li><a href="https://hackerone.com/reports/1439593">Example of using symlinks for arbitrary file read</a></li>
+<li><a href="https://en.wikipedia.org/wiki/List_of_file_signatures">Explanation of "Magic Bytes" from Wikipedia</a></li>
+</ul><hr><small>From github.com/OWASP/ASVS, CC BY-SA 4.0. Converted to HTML; images removed.</small>

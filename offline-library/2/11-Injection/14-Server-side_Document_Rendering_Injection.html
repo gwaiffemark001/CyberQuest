@@ -1,0 +1,91 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="server-side-document-rendering-injection">Server-side Document Rendering Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-14</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Many applications turn user-supplied content into documents on the server: invoices, tickets and reports as PDF, web pages as images, uploaded SVG files as thumbnails, office documents converted to PDF, or XML transformed with XSLT. To do this they pass the content to a rendering engine, such as a headless browser driven by Puppeteer or Playwright, an HTML to PDF library, an image conversion tool, an office suite running without a user interface, or an XSLT processor.</p>
+<p>These engines are much more capable than the application usually needs. A headless browser runs JavaScript, follows links to files and internal addresses, and loads fonts, images and style sheets from anywhere. When user input reaches the content being rendered without being escaped, an attacker can use the engine to:</p>
+<ul>
+<li>Read local files or internal web pages, and see the result in the rendered document.</li>
+<li>Send requests to internal services and cloud metadata endpoints, as described in <a href="23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a>.</li>
+<li>Run JavaScript inside the renderer, which can send requests to other URLs and, depending on origin, CORS and the renderer's configuration, may be able to read the responses.</li>
+<li>Exploit vulnerabilities in the engine itself, which are common in libraries that are no longer maintained or in tools that parse many formats.</li>
+</ul>
+<p>Examples include the <a href="https://positive.security/blog/dompdf-rce">dompdf font cache issue (CVE-2022-28368)</a>, where an injected <code>@font-face</code> rule could make the library store a PHP file in its font cache, which can be run if that directory is reachable from the web, and <a href="https://imagetragick.com/">ImageTragick (CVE-2016-3714)</a>, where crafted images led to command execution in ImageMagick. wkhtmltopdf, which is still widely used, is built on QtWebKit, which Qt removed in 2016, and the project's repository has been archived. It only <a href="https://github.com/wkhtmltopdf/wkhtmltopdf/releases/tag/0.12.6">blocks local file access by default since version 0.12.6</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify features that render user-controlled content into documents or images on the server.</li>
+<li>Identify the rendering engine and determine whether it processes HTML, CSS, JavaScript, external resources or style sheets supplied by the user.</li>
+<li>Assess whether the renderer can be used to read local files, reach internal services or run code.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="find-rendering-features">Find Rendering Features</h3>
+<p>Look for features that produce a document from data the user controls, even indirectly:</p>
+<ul>
+<li>Export or download as PDF, print views, and emailed reports or invoices.</li>
+<li>Screenshots, link previews and social media cards generated on the server.</li>
+<li>Profile pictures, attachments and uploads that are converted or resized, especially SVG and office documents.</li>
+<li>Fields that end up in a generated document, such as names, addresses, comments, item descriptions or report titles.</li>
+<li>Features that accept XML together with a style sheet, or a style sheet on its own.</li>
+</ul>
+<h3 id="identify-the-engine">Identify the Engine</h3>
+<p>Download a generated document and read its metadata. In a PDF, the <code>Producer</code> and <code>Creator</code> fields often name the engine and its version. PDFs printed by headless Chrome, for example, report <code>Skia/PDF</code> as the producer, and wkhtmltopdf names itself in the creator field. Tools such as <code>exiftool</code> or <code>pdfinfo</code> show these fields. The fonts embedded in the document, the way pages break, and error messages for malformed input also point to the engine.</p>
+<p>Knowing the engine tells you which features to expect and which known vulnerabilities to check.</p>
+<h3 id="check-whether-markup-is-rendered">Check Whether Markup Is Rendered</h3>
+<p>Put simple markup in each field that appears in the document, such as <code>&lt;b&gt;bold&lt;/b&gt;</code> or <code>&lt;u&gt;test&lt;/u&gt;</code>, and check whether it is rendered or shown as text. If HTML is rendered, try the following, one at a time, and look at the result in the document:</p>
+<ul>
+<li>An image or style sheet from a server you control, for example <code>&lt;img src="https://attacker.example/x.png"&gt;</code> or <code>&lt;link rel="stylesheet" href="https://attacker.example/x.css"&gt;</code>. A request to that server confirms the renderer loads external resources and shows its IP address and <code>User-Agent</code>.</li>
+<li>JavaScript that changes the page, for example <code>&lt;script&gt;document.write(navigator.userAgent)&lt;/script&gt;</code>. If the user agent appears in the document, scripts run, and the renderer's version is visible too.</li>
+<li>Local files, for example <code>&lt;iframe src="file:///etc/passwd" width="800" height="600"&gt;&lt;/iframe&gt;</code>, and on Windows <code>file:///c:/windows/win.ini</code>. Whether this works depends on the engine, its settings, and how the HTML is loaded into it.</li>
+<li>Internal addresses, such as <code>http://127.0.0.1/</code>, <code>http://localhost:8080/</code> and cloud metadata endpoints. See <a href="23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a> for the addresses and bypasses to try.</li>
+</ul>
+<p>When scripts run, check whether a script can send a request to an internal URL and insert the response into the document. Whether the response is readable depends on the origin, CORS and the renderer's configuration, since the same-origin policy still applies in most headless browsers. When it is not readable, the request can still be useful as a blind SSRF probe, and a readable response turns it into a data leak. Also check whether the rendering is done with the user's session or with a service account, since internal pages may then show data the user should not see.</p>
+<p>If the engine is a known library, test for its published issues. For dompdf, check whether remote resources are enabled and fonts can be loaded with <code>@font-face</code>. For older wkhtmltopdf versions, check local file access.</p>
+<h3 id="images-svg-and-office-documents">Images, SVG and Office Documents</h3>
+<p>Converting files also uses a rendering engine:</p>
+<ul>
+<li>SVG files can reference other files and URLs, for example with <code>&lt;image href="file:///etc/passwd"/&gt;</code> or an <code>href</code> to an internal address, and can include XML entities. See <a href="10-XML_Injection.html">XML Injection</a> for entity-based attacks.</li>
+<li>Image conversion tools that guess the format from the content may parse formats the application does not expect. Check the version of the tool against known vulnerabilities, such as ImageTragick for ImageMagick.</li>
+<li>Office documents converted on the server can contain links to external images, linked objects and fields that are fetched or evaluated during conversion.</li>
+</ul>
+<p>Combine these checks with <a href="../14-Business_Logic/09-Upload_of_Malicious_Files.html">Upload of Malicious Files</a> where the content is uploaded.</p>
+<h3 id="xslt">XSLT</h3>
+<p>If the application accepts XML and applies an XSLT style sheet, check whether the style sheet itself, or part of it, can be supplied by the user. An attacker-controlled style sheet can read files with the <code>document()</code> function and, in some processors, call extension functions that run code. Send a style sheet that outputs <code>system-property('xsl:vendor')</code> to identify the processor, then test what its extension functions allow.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a></li>
+<li><a href="07-Server-side_Template_Injection.html">Server-side Template Injection</a></li>
+<li><a href="10-XML_Injection.html">XML Injection</a></li>
+<li><a href="../14-Business_Logic/09-Upload_of_Malicious_Files.html">Upload of Malicious Files</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Escape user input for the format being rendered, the same way as for output to a browser, so it is treated as text rather than markup.</li>
+<li>Disable features the conversion does not need, such as JavaScript, remote resources, local file access and external entities.</li>
+<li>Run the renderer in a sandbox without access to local files, internal networks or cloud metadata endpoints, and with a time and memory limit.</li>
+<li>Do not render with the user's session or with credentials that can reach internal services.</li>
+<li>Keep the rendering engine up to date, and replace engines that are no longer maintained.</li>
+<li>Do not accept style sheets from users. Where XSLT is required, disable extension functions and external document access.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://exiftool.org/">ExifTool</a>, to read document metadata</li>
+<li>A server under your control, or an out-of-band interaction service, to see requests made by the renderer</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://positive.security/blog/dompdf-rce">Positive Security: dompdf RCE through font cache poisoning (CVE-2022-28368)</a></li>
+<li><a href="https://imagetragick.com/">ImageTragick (CVE-2016-3714)</a></li>
+<li><a href="https://wkhtmltopdf.org/status.html">wkhtmltopdf: Status</a></li>
+<li><a href="https://github.com/wkhtmltopdf/wkhtmltopdf/releases/tag/0.12.6">wkhtmltopdf 0.12.6 release notes</a></li>
+<li><a href="https://www.w3.org/TR/xslt-30/">W3C: XSL Transformations (XSLT) Version 3.0</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

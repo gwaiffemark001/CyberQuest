@@ -1,0 +1,66 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="server-side-template-injection-prevention-cheat-sheet">Server-Side Template Injection Prevention Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Server-Side Template Injection (SSTI) happens when a server-side template engine evaluates untrusted input as template code instead of rendering it as data (Common Weakness Enumeration <a href="https://cwe.mitre.org/data/definitions/1336.html">CWE-1336</a>). Engines such as Jinja2, Twig, and FreeMarker have their own expression languages, so injected syntax runs with the engine's access to application objects. Depending on the engine and its configuration, the impact ranges from reading sensitive data and files to remote code execution.</p>
+<p>Untrusted input crosses into template code in three ways:</p>
+<ul>
+<li><strong>Input becomes template source.</strong> Untrusted data, such as request parameters, stored user content, or third-party files, is concatenated into a template string, even inside an expression like <code>"Hello {{" + name + "}}"</code>, or passed to a string-to-template API such as Jinja2's <code>from_string()</code> or Flask's <code>render_template_string()</code>.</li>
+<li><strong>A template evaluates input as code.</strong> A fixed template passes a value to a feature that parses strings as template code, such as FreeMarker's <code>?interpret</code> and <code>?eval</code> built-ins or Twig's <code>template_from_string()</code> function.</li>
+<li><strong>Input chooses the template.</strong> User input selects a template name, path, or include target, which can make the engine load files it should not.</li>
+</ul>
+<p>Do not try to filter template syntax out of input. Syntax differs between engines and contexts, so a denylist will miss payloads.</p>
+<p>This cheat sheet covers prevention. To test a running application, use the <a href="https://wstg.owasp.org/latest/11-Injection/07-Server-side_Template_Injection/">OWASP Web Security Testing Guide (WSTG-INJT-07)</a>.</p>
+<h2 id="prevention">Prevention</h2>
+<h3 id="treat-templates-as-code">Treat templates as code</h3>
+<p>Keep templates with the application source, review changes to them like code, and never build them from untrusted data. Do not let untrusted data choose a template name, path, or include target either: map the user's choice to a fixed list of template names on the server. If users must author templates, follow the User-Supplied Templates section below.</p>
+<h3 id="pass-untrusted-input-only-as-data">Pass untrusted input only as data</h3>
+<p>Render a fixed template and pass user values as named variables, the same way a parameterized query keeps data out of SQL.</p>
+<h3 id="keep-the-render-context-minimal">Keep the render context minimal</h3>
+<p>A template can read everything in its render context and, depending on the engine, call methods on the objects you pass. Pass only the values a template needs. Do not pass secrets, configuration, service clients, or objects whose methods have side effects. This limits what an injected template can reach, but it does not stop code execution in an engine that is not sandboxed.</p>
+<h3 id="prefer-the-least-powerful-engine">Prefer the least powerful engine</h3>
+<p>Choose an engine that <a href="https://cwe.mitre.org/data/definitions/1336.html#Potential_Mitigations">limits the power of its expressions, function calls, or commands</a>, such as a logic-less engine like Mustache, unless you need more. Custom helpers and lambdas you register still run as application code.</p>
+<h3 id="keep-output-escaping-on">Keep output escaping on</h3>
+<p>Auto-escaping helps prevent <a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html">cross-site scripting</a> in HTML output. It does not prevent SSTI, because escaping applies to the values a template prints, not to template code the engine has already parsed. Keep it enabled and never mark untrusted values as safe.</p>
+<h3 id="find-vulnerable-template-code">Find vulnerable template code</h3>
+<ul>
+<li>Inventory every place the application renders templates, including email and notification bodies, PDF and report generation, prompts for large language models, and every feature that lets users create or edit templates. Treat templates that ship in third-party files as templates you did not write.</li>
+<li>Search for string-to-template APIs and features, such as Jinja2's <code>from_string()</code>, Flask's <code>render_template_string()</code>, Twig's <code>createTemplate()</code> and <code>template_from_string()</code>, and FreeMarker's <code>Template</code> constructor and <code>?interpret</code> and <code>?eval</code> built-ins. Also search for code that builds template source or template names from input.</li>
+<li>For each call site, confirm that untrusted data reaches only render variables and that no template passes it to a feature that evaluates strings as code.</li>
+</ul>
+<h2 id="engine-configuration">Engine Configuration</h2>
+<p>Frameworks can change engine defaults, so check the effective settings in your application. For other engines, consult their documentation for restrictions on untrusted templates.</p>
+<table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Restrictions for untrusted templates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Jinja2</td>
+<td>Use <a href="https://jinja.palletsprojects.com/en/stable/sandbox/"><code>SandboxedEnvironment</code></a>, or <code>ImmutableSandboxedEnvironment</code> to also block changes to lists, sets, and dictionaries. Restrict attributes further by overriding <code>is_safe_attribute()</code>, and decorate dangerous methods with <code>unsafe()</code>.</td>
+</tr>
+<tr>
+<td>Twig</td>
+<td>Twig treats templates as trusted code, so its <a href="https://twig.symfony.com/doc/3.x/sandbox.html">sandbox</a> is the only boundary for untrusted authors. Give the sandbox its own environment and a strict <code>SecurityPolicy</code> that allowlists the tags, filters, functions, tests, methods, and properties templates may use. The <code>Sandbox</code> class requires Twig 3.29 or later. Never allow <a href="https://twig.symfony.com/doc/3.x/functions/template_from_string.html"><code>template_from_string()</code></a> in sandboxed templates.</td>
+</tr>
+<tr>
+<td>FreeMarker</td>
+<td>Follow the <a href="https://freemarker.apache.org/docs/app_faq.html#faq_template_uploading_security">FAQ on uploaded templates</a>: set the <code>?new</code> class resolver to <code>ALLOWS_NOTHING_RESOLVER</code>, not <code>SAFER_RESOLVER</code>; keep <code>?api</code> disabled (the default), restrict member access with <code>SimpleObjectWrapper</code> or a <code>WhitelistMemberAccessPolicy</code>, disable DOM node wrapping, and use a template loader that only loads approved files.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="user-supplied-templates">User-Supplied Templates</h2>
+<p>Some products let users write templates by design, such as email builders, content management system themes, and report designers. Treat this as a privileged feature that runs user-written code:</p>
+<ul>
+<li>Limit template editing to authorized roles and log template changes for audit.</li>
+<li>Render with the engine's sandbox or restricted configuration from the table above and keep the engine up to date.</li>
+<li>Register only filters, functions, and globals that are safe to call with any arguments a template author chooses. The sandbox does not limit what your own code does once it is called.</li>
+<li>Contain what the sandbox does not. As <a href="https://twig.symfony.com/doc/3.x/sandbox.html#what-the-sandbox-does-not-protect-against">Twig's documentation explains</a>, a sandbox does not limit CPU or memory use or make the rendered output safe, and Jinja2 and FreeMarker give the same warning about resources. Treat the output as untrusted, and render in an isolated process or container with time and memory limits, no secrets, and restricted network access.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cwe.mitre.org/data/definitions/1336.html">CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine</a></li>
+<li><a href="https://twig.symfony.com/doc/3.x/sandbox.html">Twig Documentation: Twig Sandbox</a></li>
+<li><a href="https://freemarker.apache.org/docs/app_faq.html#faq_template_uploading_security">Apache FreeMarker FAQ: Can I allow users to upload templates?</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

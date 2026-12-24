@@ -1,0 +1,98 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="format-string-injection">Format String Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-09</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>A format string is a null-terminated character sequence that also contains conversion specifiers interpreted or converted at runtime. If server-side code <a href="https://www.invicti.com/blog/web-security/string-concatenation-format-string-vulnerabilities">concatenates a user's input with a format string</a>, an attacker can append additional conversion specifiers to cause a runtime error, information disclosure, or buffer overflow.</p>
+<p>The worst case for format strings vulnerabilities occur in languages that don't check arguments and also include a <code>%n</code> specifier that writes to memory. These functions, if exploited by an attacker modifying a format string, could cause <a href="https://en.wikipedia.org/wiki/Uncontrolled_format_string">information disclosure and code execution</a>:</p>
+<ul>
+<li>C and C++ <a href="https://en.cppreference.com/w/c/io/fprintf">printf</a> and similar methods fprintf, sprintf, snprintf</li>
+<li>Perl <a href="https://perldoc.perl.org/functions/printf.html">printf</a> and sprintf</li>
+</ul>
+<p>These format string functions cannot write to memory, but attackers can still cause information disclosure by changing format strings to output values the developers did not intend to send:</p>
+<ul>
+<li>Python <a href="https://docs.python.org/3/library/stdtypes.html#str.format">str.format</a> can be abused by injecting format strings that reach <a href="https://lucumr.pocoo.org/2016/12/29/careful-with-str-format/">other variables</a> in the formatting context</li>
+</ul>
+<p>The following format string functions can cause runtime errors if the attacker adds conversion specifiers:</p>
+<ul>
+<li>Java <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html#format%28java.util.Locale%2Cjava.lang.String%2Cjava.lang.Object...%29">String.format</a> and <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/io/PrintStream.html#format%2528java.util.Locale%252Cjava.lang.String%252Cjava.lang.Object...%2529">PrintStream.format</a></li>
+<li>PHP <a href="https://www.php.net/manual/es/function.printf.php">printf</a></li>
+</ul>
+<p>The code pattern that causes a format string vulnerability is a call to a string format function that contains unsanitized user input. The following example shows how a debug <code>printf</code> could make a program vulnerable:</p>
+<p>The example in C:</p>
+<pre><code class="language-c">char *userName = /* input from user controlled field */;
+
+printf(&quot;DEBUG Current user: &quot;);
+// Vulnerable debugging code
+printf(userName);
+</code></pre>
+<p>The example in Java:</p>
+<pre><code class="language-java">final String userName = /* input from user controlled field */;
+
+System.out.printf(&quot;DEBUG Current user: &quot;);
+// Vulnerable code:
+System.out.printf(userName);
+</code></pre>
+<p>In this particular example, if the attacker set their <code>userName</code> to have one or more conversion specifiers, there would be unwanted behavior. The C example would <a href="https://www.defcon.org/images/defcon-18/dc-18-presentations/Haas/DEFCON-18-Haas-Adv-Format-String-Attacks.pdf">print out memory contents</a> if <code>userName</code> contained <code>%p%p%p%p%p</code>, and it can corrupt memory contents if there is a <code>%n</code> in the string. In the Java example, a <code>username</code> containing any specifier that needs an input (including <code>%x</code> or <code>%s</code>) would cause the program to crash with <code>IllegalFormatException</code>. Although the examples are still subject to other problems, the vulnerability can be fixed by printf arguments of <code>printf("DEBUG Current user: %s", userName)</code>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Assess whether injecting format string conversion specifiers into user-controlled fields causes undesired behavior from the application.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Tests include analysis of the code and injecting conversion specifiers as user input to the application under test.</p>
+<h3 id="static-analysis">Static Analysis</h3>
+<p>Static analysis tools can find format string vulnerabilities in either the code or in binaries. Examples of tools include:</p>
+<ul>
+<li>C and C++: <a href="https://dwheeler.com/flawfinder/">Flawfinder</a></li>
+<li>Java: FindSecurityBugs rule <a href="https://find-sec-bugs.github.io/bugs.htm#FORMAT_STRING_MANIPULATION">FORMAT_STRING_MANIPULATION</a></li>
+<li>PHP: <a href="https://phpstan.org/">PHPStan</a> checks that calls to <code>sprintf()</code>, <code>printf()</code> and related functions pass as many values as the format string has placeholders (<a href="https://github.com/phpstan/phpstan-src/blob/2.4.x/src/Rules/Functions/PrintfParametersRule.php"><code>PrintfParametersRule</code></a>)</li>
+</ul>
+<h3 id="manual-code-inspection">Manual Code Inspection</h3>
+<p>Static analysis may miss more subtle cases including format strings generated by complex code. To look for vulnerabilities manually in a codebase, a tester can look for all calls in the codebase that accept a format string and trace back to make sure untrusted input cannot change the format string.</p>
+<h3 id="conversion-specifier-injection">Conversion Specifier Injection</h3>
+<p>Testers can check at the unit test or full system test level by sending conversion specifiers in any string input. <a href="https://owasp.org/www-community/Fuzzing">Fuzz</a> the program using all of the conversion specifiers for all languages the system under test uses. See the <a href="https://owasp.org/www-community/attacks/Format_string_attack">OWASP Format string attack</a> page for possible inputs to use. If the test fails, the program will crash or display an unexpected output. If the test passes, the attempt to send a conversion specifier should be blocked, or the string should go through the system with no issues as with any other valid input.</p>
+<p>The examples in the following subsections have a URL of this form:</p>
+<p><code>https://vulnerable_host/userinfo?username=x</code></p>
+<ul>
+<li>The user-controlled value is <code>x</code> (for the <code>username</code> parameter).</li>
+</ul>
+<h4 id="manual-injection">Manual Injection</h4>
+<p>Testers can perform a manual test using a web browser or other web API debugging tools. Browse to the web application or site such that the query has conversion specifiers. Consider that most conversion specifiers need <a href="https://datatracker.ietf.org/doc/html/rfc3986#section-2.1">encoding</a> if sent inside a URL because they contain special characters including <code>%</code> and <code>{</code>. The test can introduce a string of specifiers <code>%s%s%s%n</code> by browsing with the following URL:</p>
+<p><code>https://vulnerable_host/userinfo?username=%25s%25s%25s%25n</code></p>
+<p>If the web site is vulnerable, the browser or tool should receive an error, which may include a timeout or an HTTP return code 500.</p>
+<p>The Java code returns the error</p>
+<p><code>java.util.MissingFormatArgumentException: Format specifier '%s'</code></p>
+<p>Depending on the C implementation, the process may crash completely with <code>Segmentation Fault</code>.</p>
+<h4 id="tool-assisted-fuzzing">Tool Assisted Fuzzing</h4>
+<p>Fuzzing tools including <a href="https://github.com/ffuf/ffuf">ffuf</a> can automate injection tests. Start with a text file (fuzz.txt in this example) with one input per line:</p>
+<p>fuzz.txt:</p>
+<pre><code class="language-text">alice
+%s%s%s%n
+%p%p%p%p%p
+{event.__init__.__globals__[CONFIG][SECRET_KEY]}
+</code></pre>
+<p>The <code>fuzz.txt</code> file contains the following:</p>
+<ul>
+<li>A valid input <code>alice</code> to verify the application can process a normal input</li>
+<li>Two strings with C-like conversion specifiers</li>
+<li>One Python conversion specifier to attempt to read global variables</li>
+</ul>
+<p>To send the fuzzing input file to the web application under test, use the following command:</p>
+<p><code>ffuf -u "https://vulnerable_host/userinfo?username=FUZZ" -w fuzz.txt -enc "FUZZ:urlencode" -mc all</code></p>
+<p>In the above call, <code>-enc "FUZZ:urlencode"</code> enables the appropriate escaping for the strings, <code>-mc all</code> shows responses with any status code, and <code>FUZZ</code> (with the capital letters) tells the tool where to introduce the inputs.</p>
+<p>An example output, from a PHP application that passes <code>username</code> to <code>printf()</code> as the format string, is as follows:</p>
+<pre><code class="language-text">%25p%25p%25p%25p%25p    [Status: 500, Size: 0, Words: 1, Lines: 1, Duration: 0ms]
+alice                   [Status: 200, Size: 11, Words: 2, Lines: 1, Duration: 2ms]
+%25s%25s%25s%25n        [Status: 500, Size: 0, Words: 1, Lines: 1, Duration: 2ms]
+%7Bevent.__init__.__globals__%5BCONFIG%5D%5BSECRET_KEY%5D%7D [Status: 200, Size: 54, Words: 2, Lines: 1, Duration: 3ms]
+</code></pre>
+<p>The above result validates the application's weakness to the injection of C-like conversion specifiers <code>%s</code> and <code>%p</code>. The vulnerable code passes no arguments to <code>printf()</code>, so PHP raises an <code>ArgumentCountError</code> for both payloads: it checks the argument count before validating the specifiers, so even the unsupported <code>%p</code> fails this way rather than with the <code>ValueError</code> that PHP raises for an unknown specifier when an argument is supplied. If the application shows errors, the response may instead have status 200 and contain the error message, so also compare the response sizes.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

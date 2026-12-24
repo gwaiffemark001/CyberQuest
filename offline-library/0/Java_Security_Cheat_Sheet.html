@@ -1,0 +1,26 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="java-security-cheat-sheet">Java Security Cheat Sheet</h1>
+<p>This cheat sheet highlights some specific topics for Java applications and references specific Cheat Sheets for more details.</p>
+<p>See as well:</p>
+<ul>
+<li><a href="JAAS_Cheat_Sheet.html">JAAS Cheat Sheet</a></li>
+<li><a href="Bean_Validation_Cheat_Sheet.html">Bean Validation Cheat Sheet</a></li>
+</ul>
+<h2 id="serialization">Serialization</h2>
+<p>Java Serialization can potentially be used to trigger arbitrary code execution (<a href="https://www.oracle.com/java/technologies/javase/seccodeguide.html#8">Oracle Secure Coding Guidelines for Java SE, section 8</a>):</p>
+<ul>
+<li>Do not deserialize untrusted data.</li>
+<li>Even deserializing trusted data coming from a database could be a security risk. A compromised database could be exploited to execute arbitrary code in your application.</li>
+</ul>
+<p>See the <a href="Deserialization_Cheat_Sheet.html">Deserialization Cheat Sheet</a> for more information on this topic.</p>
+<h2 id="sql-and-jpa-injections">SQL and JPA injections</h2>
+<p>See the following Cheat Sheets for protection against SQL injection protection:</p>
+<ul>
+<li><a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention Cheat Sheet</a>;</li>
+<li><a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization Cheat Sheet</a>.</li>
+</ul>
+<p>Using an ORM such as JPA/Hibernate does not constitute a blanket protection against injection attacks. JPA/Hibernate applications may be vulnerable to <a href="https://wstg.owasp.org/latest/11-Injection/01.6-ORM_Injection/">JPQL/HQL injection attacks</a>. Query parameterization is still necessary. See the <a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization Cheat Sheet</a> for example of JPA/Hibernate usage.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.oracle.com/java/technologies/javase/seccodeguide.html#8">Oracle: Secure Coding Guidelines for Java SE</a></li>
+<li><a href="https://wstg.owasp.org/latest/11-Injection/01.6-ORM_Injection/">OWASP WSTG: ORM Injection</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

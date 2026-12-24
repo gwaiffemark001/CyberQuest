@@ -1,0 +1,486 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="multifactor-authentication-cheat-sheet">Multifactor Authentication Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Multifactor Authentication (MFA) requires evidence from at least two distinct authentication factors: something you know, something you have, and something you are. Location and other risk signals can inform authentication decisions, but do not substitute for an authentication factor, as explained in <a href="https://pages.nist.gov/800-63-4/sp800-63b/aal/">NIST SP 800-63B-4</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Factor</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#something-you-know">Something You Know</a></td>
+<td><a href="#passwords-and-pins">Passwords and PINs</a></td>
+</tr>
+<tr>
+<td><a href="#something-you-have">Something You Have</a></td>
+<td><a href="#one-time-password-tokens">OTP Tokens</a>, <a href="#universal-second-factor">U2F Tokens</a>, <a href="#certificates">Certificates</a>, <a href="#smart-cards">Smart Cards</a>, <a href="#sms-messages-and-phone-calls">SMS and Phone Calls (restricted)</a></td>
+</tr>
+<tr>
+<td><a href="#something-you-are">Something You Are</a></td>
+<td><a href="#biometrics">Fingerprints, Facial Recognition, Iris Scans</a>, <a href="#something-you-do">Behavioral Biometrics</a></td>
+</tr>
+</tbody>
+</table>
+<p>It should be noted that requiring multiple instances of the same authentication factor (such as needing both a password and a PIN) <strong>does not constitute MFA</strong> and offers minimal additional security. The factors used should be independent of each other and should not be able to be compromised by the same attack. While the following sections discuss the disadvantage and weaknesses of various different types of MFA, in many cases these are only relevant against targeted attacks. <strong>Any MFA is better than no MFA</strong>.</p>
+<h2 id="advantages">Advantages</h2>
+<p>The most common way that user accounts get compromised on applications is through weak, re-used or stolen passwords. Despite any technical security controls implemented on the application, users are liable to choose weak passwords, or to use the same password on different applications. As developers or system administrators, it should be assumed that users' passwords will be compromised at some point, and the system should be designed in order to defend against this.</p>
+<p>MFA is by far the best defense against the majority of password-related attacks, including brute-force, <a href="Credential_Stuffing_Prevention_Cheat_Sheet.html">credential stuffing</a> and password spraying, with analysis by Microsoft suggesting that it would have stopped <a href="https://techcommunity.microsoft.com/t5/Azure-Active-Directory-Identity/Your-Pa-word-doesn-t-matter/ba-p/731984">99.9% of account compromises</a>.</p>
+<h2 id="disadvantages">Disadvantages</h2>
+<p>The biggest disadvantage of MFA is the increase in management complexity for both administrators and end users. Many less technical users may find it difficult to configure and use MFA. Additionally, there are a number of other common issues encountered:</p>
+<ul>
+<li>Types of MFA that require users to have specific hardware can introduce significant costs and administrative overheads.</li>
+<li>Users may become locked out of their accounts if they lose or are unable to use their other factors.</li>
+<li>MFA introduces additional complexity into the application.</li>
+<li>Many MFA solutions add external dependencies to systems, which can introduce security vulnerabilities or single points of failure.</li>
+<li>Processes implemented to allow users to bypass or reset MFA may be exploitable by attackers.</li>
+<li>Requiring MFA may prevent some users from accessing the application.</li>
+</ul>
+<h2 id="quick-recommendations">Quick Recommendations</h2>
+<p>Exactly when and how MFA is implemented in an application will vary on a number of different factors, including the threat model of the application, the technical level of the users, and the level of administrative control over the users. These need to be considered on a per-application basis.</p>
+<p>However, the following recommendations are generally appropriate for most applications, and provide an initial starting point to consider.</p>
+<ul>
+<li>Require some form of MFA for all users.</li>
+<li>Provide the option for users to enable MFA on their accounts using <a href="#software-otp-tokens">TOTP</a>.</li>
+<li>Require MFA for administrative or other high privileged users.</li>
+<li>Implement a secure procedure to allow users to reset their MFA.</li>
+<li>Consider <a href="#consider-using-a-third-party-service">MFA as a service</a>.</li>
+</ul>
+<h2 id="implementing-mfa">Implementing MFA</h2>
+<p>MFA is a critical security control, and is recommended for all applications. The following sections provide guidance on how to implement MFA, and the considerations that should be taken into account.</p>
+<h3 id="regulatory-and-compliance-requirements">Regulatory and Compliance Requirements</h3>
+<p>Many industries and countries have regulations that require the use of MFA. This is particularly common in the finance and healthcare sectors, and is often required in order to comply with the General Data Protection Regulation (GDPR) in the European Union. It is important to consider these requirements when implementing MFA.</p>
+<h3 id="when-to-require-mfa">When to Require MFA</h3>
+<p>The most important place to require MFA on an application is when the user logs in. However, depending on the functionality available, it may also be appropriate to require MFA for performing sensitive actions, such as:</p>
+<ul>
+<li>Changing passwords or security questions.</li>
+<li>Changing the email address associated with the account.</li>
+<li>Disabling MFA.</li>
+<li>Elevating a user session to an administrative session.</li>
+</ul>
+<p>If the application provides multiple ways for a user to authenticate these should all require MFA, or have other protections implemented. A common area that is missed is if the application provides a separate API that can be used to login, or has an associated mobile application.</p>
+<h3 id="one-time-password-otp-handling-and-storage">One-Time Password (OTP) Handling and Storage</h3>
+<p>OTPs are authentication secrets and should be handled with password-like hygiene. While their security traits differ from long-lived passwords, improper handling can still lead to user account compromise.</p>
+<p>At a minimum, OTP implementations SHOULD:</p>
+<ul>
+<li>Enforce a short time-to-live (TTL)</li>
+<li>Ensure OTPs are single use</li>
+<li>Apply strict attempt limits</li>
+<li>Invalidate the OTP on successful verification</li>
+</ul>
+<p>OTP implementations SHOULD NOT:</p>
+<ul>
+<li>Log OTP values</li>
+<li>Store OTPs in long-term plaintext form</li>
+</ul>
+<p>To further reduce risk and limit exposure, it is RECOMMENDED to:</p>
+<ul>
+<li>Generate OTPs using a cryptographically secure random number generator</li>
+<li>Consider 8-digit or longer codes where usability allows</li>
+<li>On "resend", generate a new OTP and overwrite the old record</li>
+</ul>
+<h4 id="hashing-otps">Hashing OTPs</h4>
+<p>Hashing OTPs is still recommended, but for different reasons than password hashing. OTPs typically have a very small keyspace (for example, ~1 million possibilities for a 6-digit code), which means a database attacker can brute-force any OTP hash quickly.</p>
+<p>As a result, hashing OTPs does not provide strong offline attack resistance in the way password hashing does.</p>
+<p>However, hashing remains useful to:</p>
+<ul>
+<li>Prevent accidental disclosure via logs, metrics, or debugging tools</li>
+<li>Reduce blast radius if the database is briefly exposed during the OTP’s validity window</li>
+<li>Enforce good secret-handling discipline and avoid plaintext storage by default</li>
+</ul>
+<p>The goal is short-term exposure protection, not long-term cryptographic secrecy.</p>
+<h4 id="totp-seeds-and-validation-window">TOTP Seeds and Validation Window</h4>
+<p>The storage guidance above is for OTPs the server generates and sends. With TOTP the server instead keeps a long-lived shared seed and computes the expected codes from it, so the seed can't be hashed, and anyone who obtains it can generate valid codes until the user enrolls a new one. Strict attempt limits still apply to TOTP verification.</p>
+<ul>
+<li>Store TOTP seeds encrypted, ideally with a key held in a hardware security module (HSM) or managed by a key management service (KMS), and decrypt a seed only while verifying a code (<a href="https://www.rfc-editor.org/rfc/rfc6238.html#section-5.1">RFC 6238 section 5.1</a>). Never return the seed to the client after enrollment.</li>
+<li>Accept the current time step and at most one previous step for network delay (<a href="https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2">RFC 6238 section 5.2</a>). To handle clock drift, record the drift detected for each token instead of widening the window for everyone (<a href="https://www.rfc-editor.org/rfc/rfc6238.html#section-6">RFC 6238 section 6</a>).</li>
+<li>Reject a code that has already been accepted for that user, even if it is still inside the window (<a href="https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2">RFC 6238 section 5.2</a>). For example, store the last accepted time step per token, reject that step and any earlier one, and update the record atomically so parallel verifier instances can't both accept the same code. This stops a code that was observed or captured after use from being replayed, but it does not stop a real-time phishing proxy that relays the code before the user submits it.</li>
+<li>If a seed may have been exposed, for example in a database breach, have the user enroll a new seed. Changing the password or other credentials does not invalidate the old seed.</li>
+</ul>
+<h3 id="improving-user-experience">Improving User Experience</h3>
+<h4 id="risk-based-authentication">Risk Based Authentication</h4>
+<p>Having to frequently login with MFA creates an additional burden for users, and may cause them to disable MFA on the application. Risk based authentication can be used to reduce the frequency of MFA prompts, by only requiring MFA when the user is performing an action that is considered to be high risk. Some examples of this include:</p>
+<ul>
+<li>Requiring MFA when the user logs in from a new device or location.</li>
+<li>Requiring MFA when the user logs in from a location that is considered to be high risk.</li>
+<li>Using corporate IP ranges or <a href="#geolocation">geolocation</a> as risk signals when deciding whether to require additional authentication.</li>
+</ul>
+<h4 id="passkeys">Passkeys</h4>
+<p>Passkeys can provide phishing-resistant MFA by combining possession of the credential private key with local <a href="#passwords-and-pins">PIN</a> or <a href="#biometrics">biometric</a> verification. When using passkeys as MFA, require user verification and <a href="https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion">validate the returned user-verification flag on the server</a>; a touch confirming user presence alone is not a second factor. The credential key pair is created during <a href="https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential">registration</a>; authentication uses the existing private key to sign a challenge. For registration, verification, and recovery guidance, see the <a href="Passkey_Security_Cheat_Sheet.html">Passkey Security Cheat Sheet</a>.</p>
+<h3 id="failed-login-attempts">Failed Login Attempts</h3>
+<p>When a user enters their password, but fails to authenticate using a second factor, this could mean one of two things:</p>
+<ul>
+<li>The user has lost their second factor, or doesn't have it available (for example, they don't have their mobile phone, or have no signal).</li>
+<li>The user's password has been compromised.</li>
+</ul>
+<p>There are a number of steps that should be taken when this occurs:</p>
+<ul>
+<li>Prompt the user to try another form of MFA.</li>
+<li>Allow the user to attempt to <a href="#resetting-mfa">reset their MFA</a>.</li>
+<li>Notify the user of the failed login attempt, and encourage them to change their password if they don't recognize it.<ul>
+<li>The notification should include the time, browser and geographic location of the login attempt.</li>
+<li>This should be displayed next time they login, and optionally emailed to them as well.</li>
+</ul>
+</li>
+</ul>
+<h3 id="resetting-mfa">Resetting MFA</h3>
+<p>One of the biggest challenges with implementing MFA is handling users who forget or lose their additional factors. There are many ways this could happen, such as:</p>
+<ul>
+<li>Re-installing a workstation without backing up digital certificates.</li>
+<li>Wiping or losing a phone without backing up OTP codes.</li>
+<li>Changing mobile numbers.</li>
+</ul>
+<p>In order to prevent users from being locked out of the application, there needs to be a mechanism for them to regain access to their account if they can't use their existing MFA; however it is also crucial that this doesn't provide an attacker with a way to bypass MFA and hijack their account.</p>
+<p>There is no definitive "best way" to do this, and what is appropriate will vary hugely based on the security of the application, and also the level of control over the users. Solutions that work for a corporate application where all the staff know each other are unlikely to be feasible for a publicly available application with thousands of users all over the world. Every recovery method has its own advantages and disadvantages, and these need to be evaluated in the context of the application.</p>
+<p>Some suggestions of possible methods include:</p>
+<ul>
+<li>Providing the user with a number of single-use recovery codes when they first setup MFA.</li>
+<li>Requiring the user to setup multiple types of MFA (such as a digital certificate, OTP core and phone number for SMS), so that they are unlikely to lose access to all of them at once.</li>
+<li>Mailing a one-use recovery code (or new hardware token) to the user's registered address.</li>
+<li>Requiring the user contact the support team and having a rigorous process in place to verify their identity.</li>
+<li>Requiring another trusted user to vouch for them.</li>
+</ul>
+<h3 id="changing-mfa-factors">Changing MFA Factors</h3>
+<p>Users may need to update their authentication factors, such as changing a phone number, migrating to a new authenticator app, or replacing a lost hardware token. Because attackers can exploit this process to take over accounts, it must be strictly secured.</p>
+<p>Best practices include:</p>
+<ul>
+<li>Require reauthentication with an existing enrolled factor before allowing changes.</li>
+<li>Do not rely solely on the active session, as it may be hijacked.</li>
+<li>Treat factor replacement as a high-risk action and apply risk-based checks (e.g., new device, unusual location).</li>
+<li>Notify the user through out-of-band channels (such as email or push notification) whenever an MFA factor is changed.</li>
+<li>Consider applying delays or step-up verification for high-value accounts.</li>
+</ul>
+<p>This ensures that even if a session is compromised, attackers cannot silently replace the user’s MFA factors and lock the legitimate user out.</p>
+<h3 id="consider-using-a-third-party-service">Consider Using a Third Party Service</h3>
+<p>There are a number of third party services that provide MFA as a service. These can be a good option for applications that don't have the resources to implement MFA themselves, or for applications that require a high level of assurance in their MFA. However, it is important to consider the security of the third party service, and the implications of using it. For example, if the third party service is compromised, it could allow an attacker to bypass MFA on all of the applications that use it.</p>
+<h2 id="something-you-know">Something You Know</h2>
+<p>Knowledge-based, the most common type of authentication is based on something the users knows - typically a password. The biggest advantage of this factor is that it has very low requirements for both the developers and the end user, as it does not require any special hardware, or integration with other services.</p>
+<h3 id="passwords-and-pins">Passwords and PINs</h3>
+<p>Passwords and PINs are the most common form of authentication due to the simplicity of implementing them. The <a href="Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls">Authentication Cheat Sheet</a> has guidance on how to implement a strong password policy, and the <a href="Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a> has guidance on how to securely store passwords. Most multifactor authentication systems make use of a password, as well as at least one other factor.</p>
+<h4 id="pros">Pros</h4>
+<ul>
+<li>Simple and well understood.</li>
+<li>Native support in every authentication framework.</li>
+<li>Easy to implement.</li>
+</ul>
+<h4 id="cons">Cons</h4>
+<ul>
+<li>Users are prone to choosing weak passwords.</li>
+<li>Passwords are commonly re-used between systems.</li>
+<li>Susceptible to phishing.</li>
+</ul>
+<h3 id="security-questions">Security Questions</h3>
+<p><strong>Security questions are no longer recognized as an acceptable authentication factor</strong> per <a href="https://pages.nist.gov/800-63-3/sp800-63b.html">NIST SP 800-63</a>. Account recovery is just an alternate way to authenticate so it should be no weaker than regular authentication.</p>
+<h4 id="pros_1">Pros</h4>
+<ul>
+<li>None that are not also present in passwords.</li>
+</ul>
+<h4 id="cons_1">Cons</h4>
+<ul>
+<li>No longer recognized as an acceptable authentication factor.</li>
+<li>Questions often have easily guessable answers.</li>
+<li>Answers to questions can often be obtained from social media or other sources.</li>
+<li>Questions must be carefully chosen so that users will remember answers years later.</li>
+<li>Susceptible to phishing.</li>
+</ul>
+<h2 id="something-you-have">Something You Have</h2>
+<p>Possession-based authentication is based on the user having a physical or digital item that is required to authenticate. This is the most common form of MFA, and is often used in conjunction with passwords. The most common types of possession-based authentication are hardware and software tokens, and digital certificates. If properly implemented then this can be significantly more difficult for a remote attacker to compromise; however it also creates an additional administrative burden on the user, as they must keep the authentication factor with them whenever they wish to use it.</p>
+<h3 id="one-time-password-tokens">One-Time Password Tokens</h3>
+<p>One-Time Password (OTP) tokens are a form of possession-based authentication, where the user is required to submit a constantly changing numeric code in order to authenticate. The most common of which is Time-based One-Time Password (TOTP) tokens, which can be both hardware and software based.</p>
+<h4 id="hardware-otp-tokens">Hardware OTP Tokens</h4>
+<p>Hardware OTP Tokens generate a constantly changing numeric codes, which must be submitted when authenticating. Most well-known of these is the <a href="https://en.wikipedia.org/wiki/RSA_SecurID">RSA SecureID</a>, which generates a six digit number that changes every 60 seconds.</p>
+<h5 id="pros_2">Pros</h5>
+<ul>
+<li>As the tokens are separate physical devices, they are almost impossible for an attacker to compromise remotely.</li>
+<li>Tokens can be used without requiring the user to have a mobile phone or other device.</li>
+</ul>
+<h5 id="cons_2">Cons</h5>
+<ul>
+<li>Deploying physical tokens to users is expensive and complicated.</li>
+<li>If a user loses their token it could take a significant amount of time to purchase and ship them a new one.</li>
+<li>Some implementations require a backend server, which can introduce new vulnerabilities as well as a single point of failure.</li>
+<li>Stolen tokens can be used without a PIN or device unlock code.</li>
+<li>Susceptible to phishing (although short-lived).</li>
+</ul>
+<h4 id="software-otp-tokens">Software OTP Tokens</h4>
+<p>A cheaper and easier alternative to hardware tokens is using software to generate Time-based One-Time Password (TOTP) codes. This would typically involve the user installing a TOTP application on their mobile phone, and then scanning a QR code provided by the web application which provides the initial seed. The authenticator app generates a numeric code using a configured time step; <a href="https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2">RFC 6238 recommends a default of 30 seconds</a>. The app and server must use the same time-step value.</p>
+<p>Most websites use standardized TOTP tokens, allowing the user to install any authenticator app that supports TOTP. However, a small number of applications use their own variants of this (such as Symantec), which requires the users to install a specific app in order to use the service. This should be avoided in favor of a standards-based approach.</p>
+<h5 id="pros_3">Pros</h5>
+<ul>
+<li>The absence of physical tokens greatly reduces the cost and administrative overhead of implementing the system.</li>
+<li>When users lose access to their TOTP app, a new one can be configured without needing to ship a physical token to them.</li>
+<li>TOTP is widely used, and many users will already have at least one TOTP app installed.</li>
+<li>A screen lock reduces theft risk but does not guarantee protection if the phone is stolen while unlocked. Enable authenticator-app access protection where available; for example, <a href="https://support.google.com/accounts/answer/1066447?hl=en-rd">Google Authenticator’s Privacy Screen</a> requires device verification before app use.</li>
+</ul>
+<h5 id="cons_3">Cons</h5>
+<ul>
+<li>TOTP apps are usually installed on mobile devices, which are vulnerable to compromise.</li>
+<li>The TOTP app may be installed on the same mobile device (or workstation) that is used to authenticate.</li>
+<li>Users may store the backup seeds insecurely.</li>
+<li>Not all users have mobile devices to use with TOTP.</li>
+<li>If the user's mobile device is lost, stolen or out of battery, they will be unable to authenticate.</li>
+<li>Susceptible to phishing (although short-lived).</li>
+</ul>
+<h3 id="universal-second-factor">Universal Second Factor</h3>
+<p>Hardware U2F tokens</p>
+<p>Universal Second Factor (U2F) is a standard for USB/NFC hardware tokens that  implement challenge-response based authentication, rather than requiring the user to manually enter the code. This would typically be done by the user pressing a button on the token, or tapping it against their NFC reader. The most common U2F token is the <a href="https://www.yubico.com/products/yubikey-hardware/">YubiKey</a>.</p>
+<p><a href="https://fidoalliance.org/specs/mds/fido-metadata-statement-v3.1-ps-20250521.html#dom-metadatastatement-authenticationalgorithms">U2F (CTAP1) supports only ECDSA on P-256</a>, which this series treats as broken. <a href="Passkey_Security_Cheat_Sheet.html#secure-passkey-registration">Register a replacement credential</a> and check its algorithm: FIDO2 can still select ES256. Test login with the approved replacement before revoking the old credential server-side. Where replacement is blocked, give the exception an owner and expiry.</p>
+<h4 id="pros_4">Pros</h4>
+<ul>
+<li>U2F tokens are resistant to phishing since the private key never leaves the token.</li>
+<li>Users can simply press a button rather than typing in a code.</li>
+<li>As the tokens are separate physical devices, they are almost impossible for an attacker to compromise remotely.</li>
+<li>U2F is natively supported by a number of major web browsers.</li>
+<li>U2F tokens can be used without requiring the user to have a mobile phone or other device.</li>
+</ul>
+<h4 id="cons_4">Cons</h4>
+<ul>
+<li>As with hardware OTP tokens, the use of physical tokens introduces significant costs and administrative overheads.</li>
+<li>Stolen tokens can be used without a PIN or device unlock code.</li>
+<li>As the tokens are usually connected to the workstation via USB, users are more likely to forget them.</li>
+</ul>
+<h3 id="certificates">Certificates</h3>
+<p>Digital certificates are files that are stored on the user's device which are automatically provided alongside the user's password when authenticating. The most common type is X.509 certificates more commonly known as <a href="Transport_Layer_Security_Cheat_Sheet.html#client-certificates-and-mutual-tls">client certificates</a>. Certificates are supported by all major web browsers, and once installed require no further interaction from the user. The certificates should be linked to an individual's user account in order to prevent users from trying to authenticate against other accounts.</p>
+<h4 id="pros_5">Pros</h4>
+<ul>
+<li>There is no need to purchase and manage hardware tokens.</li>
+<li>Once installed, certificates are very simple for users.</li>
+<li>Certificates can be centrally managed and revoked.</li>
+<li>Resistant to phishing.</li>
+</ul>
+<h4 id="cons_5">Cons</h4>
+<ul>
+<li>Using digital certificates requires a backend Private Key Infrastructure (PKI).</li>
+<li>Installing certificates can be difficult for users, particularly in a highly restricted environment.</li>
+<li>Enterprise proxy servers which perform SSL decryption will prevent the use of certificates.</li>
+<li>The certificates are stored on the user's workstation, and as such can be stolen if their system is compromised.</li>
+</ul>
+<h3 id="smart-cards">Smart Cards</h3>
+<p>Smartcards are credit-card size cards with a chip containing a digital certificate for the user, which is unlocked with a PIN. They are commonly used for operating system authentication, but are rarely used in web applications.</p>
+<h4 id="pros_6">Pros</h4>
+<ul>
+<li>Stolen smartcards cannot be used without the PIN.</li>
+<li>Smartcards can be used across multiple applications and systems.</li>
+<li>Resistant to phishing.</li>
+</ul>
+<h4 id="cons_6">Cons</h4>
+<ul>
+<li>Managing and distributing smartcards has the same costs and overheads as hardware tokens.</li>
+<li>Smartcards are not natively supported by modern browsers, so require third party software.</li>
+<li>Although most business-class laptops have smartcard readers built-in, home systems often do not.</li>
+<li>The use of smartcards requires backend PKIs.</li>
+</ul>
+<h3 id="sms-messages-and-phone-calls">SMS Messages and Phone Calls</h3>
+<blockquote>
+<p>[!WARNING]
+NIST SP 800-63B-4 designates SMS and PSTN-delivered codes as a <em>restricted</em> authenticator because of SS7 interception, SIM-swap, and number-porting attacks. Do not use SMS for high-value or PII-handling applications. Where it is the only available factor, document the risk acceptance, enforce per-account rate limits, monitor for SIM-swap signals, and plan migration to TOTP, push notifications, or WebAuthn/FIDO2.</p>
+</blockquote>
+<p>SMS messages or phone calls can be used to provide users with a single-use code that they must submit as an additional factor. Due to the risks posed by these methods, they should not be used to protect applications that hold Personally Identifiable Information (PII) or where there is financial risk. e.g. healthcare and banking. <a href="https://pages.nist.gov/800-63-3/sp800-63b.html">NIST SP 800-63B</a> classifies these as restricted authenticators and discourages their use for applications containing PII.</p>
+<h4 id="pros_7">Pros</h4>
+<ul>
+<li>Relatively simple to implement.</li>
+<li>Requires user to link their account to a mobile number.</li>
+</ul>
+<h4 id="cons_7">Cons</h4>
+<ul>
+<li>Requires the user to have a mobile device or landline.</li>
+<li>Require user to have signal or internet access to receive the call or message.</li>
+<li>Calls and SMS messages may cost money to send need to protect against attackers requesting a large number of messages to exhaust funds.</li>
+<li>Susceptible to SIM swapping attacks.</li>
+<li>SMS messages may be received on the same device the user is authenticating from.</li>
+<li>Susceptible to phishing.</li>
+<li>SMS may be previewed when the device is locked.</li>
+<li>SMS may be read by malicious or insecure applications.</li>
+</ul>
+<h3 id="email">Email</h3>
+<p>Email verification requires that the user enters a code or clicks a link sent to their email address. There is some debate as to whether email constitutes a form of MFA, because if the user does not have MFA configured on their email account, it simply requires knowledge of the user's email password (which is often the same as their application password). However, it is included here for completeness.</p>
+<h4 id="pros_8">Pros</h4>
+<ul>
+<li>Very easy to implement.</li>
+<li>No requirements for separate hardware or a mobile device.</li>
+</ul>
+<h4 id="cons_8">Cons</h4>
+<ul>
+<li>Relies entirely on the security of the email account, which often lacks MFA.</li>
+<li>Email passwords are commonly the same as application passwords.</li>
+<li>Provides no protection if the user's email is compromised first.</li>
+<li>Email may be received by the same device the user is authenticating from.</li>
+<li>Susceptible to phishing.</li>
+</ul>
+<h2 id="something-you-are">Something You Are</h2>
+<p>Inherence-based authentication is based on the physical attributes of the user. This is less common for web applications as it requires the user to have specific hardware, and is often considered to be the most invasive in terms of privacy. However, it is commonly used for operating system authentication, and is also used in some mobile applications.</p>
+<h3 id="biometrics">Biometrics</h3>
+<p>The are a number of common types of biometrics that are used, including:</p>
+<ul>
+<li>Fingerprint scans</li>
+<li>Facial recognition</li>
+<li>Iris scans</li>
+<li>Voice recognition</li>
+</ul>
+<h4 id="pros_9">Pros</h4>
+<ul>
+<li>Well-implemented biometrics are hard to spoof, and require a targeted attack.</li>
+<li>Fast and convenient for users.</li>
+</ul>
+<h4 id="cons_9">Cons</h4>
+<ul>
+<li>Manual enrollment is required for the user.</li>
+<li>Custom (sometimes expensive) hardware is often required to read biometrics.</li>
+<li>Privacy concerns: Sensitive physical information must be stored about users.</li>
+<li>If compromised, biometric data can be difficult to change.</li>
+<li>Hardware may be vulnerable to additional attack vectors.</li>
+</ul>
+<h2 id="somewhere-you-are">Somewhere You Are</h2>
+<p>Location can inform access restrictions and risk-based authentication decisions. It is not an independent authentication factor: a password combined with a trusted IP address or location does not constitute MFA. <a href="https://pages.nist.gov/800-63-4/sp800-63b/aal/">NIST SP 800-63B-4</a> explicitly distinguishes these risk signals from authentication factors.</p>
+<h3 id="source-ip-address">Source IP Address</h3>
+<p>The source IP address the user is connecting from can be used as a risk signal or access restriction, typically in an allow-list based approach. This could either be based on a static list (such as corporate office ranges) or a dynamic list (such as previous IP addresses the user has authenticated from).</p>
+<h4 id="pros_10">Pros</h4>
+<ul>
+<li>Very easy for users.</li>
+<li>Requires minimal configuration and management from administrative staff.</li>
+</ul>
+<h4 id="cons_10">Cons</h4>
+<ul>
+<li>Doesn't provide any protection if the user's system is compromised.</li>
+<li>Doesn't provide any protection against rogue insiders.</li>
+<li>Trusted IP addresses must be carefully restricted (for example, if the open guest Wi-Fi uses the main corporate IP range).</li>
+</ul>
+<h3 id="geolocation">Geolocation</h3>
+<p>Rather than using the exact IP address of the user, the geographic location that the IP address is registered to can be used. This is less precise, but may be more feasible to implement in environments where IP addresses are not static. A common usage would be to require additional authentication factors when an authentication attempt is made from outside of the user's normal country.</p>
+<h4 id="pros_11">Pros</h4>
+<ul>
+<li>Very easy for users.</li>
+</ul>
+<h4 id="cons_11">Cons</h4>
+<ul>
+<li>Doesn't provide any protection if the user's system is compromised.</li>
+<li>Doesn't provide any protection against rogue insiders.</li>
+<li>Easy for an attacker to bypass by obtaining IP addresses in the trusted country or location.</li>
+<li>Privacy features such as Apple's <a href="https://support.apple.com/en-us/102602">iCloud Private Relay</a> and VPNs can make this less accurate.</li>
+</ul>
+<h3 id="geofencing">Geofencing</h3>
+<p>Geofencing is a more precise version of geolocation, which allows the user to define a specific area in which they are allowed to authenticate. This is often used in mobile applications, where the user's location can be determined with a high degree of accuracy using geopositioning hardware like GPS.</p>
+<h4 id="pros_12">Pros</h4>
+<ul>
+<li>Very easy for users.</li>
+<li>Provides a high level of protection against remote attackers.</li>
+</ul>
+<h4 id="cons_12">Cons</h4>
+<ul>
+<li>Doesn't provide any protection if the user's system is compromised.</li>
+<li>Doesn't provide any protection against rogue insiders.</li>
+<li>Doesn't provide any protection against attackers who are physically close to the trusted location.</li>
+</ul>
+<h2 id="something-you-do">Something You Do</h2>
+<p>Behavioral biometrics, such as keystroke patterns or gait, are a form of "something you are," not a separate authentication factor. Under <a href="https://pages.nist.gov/800-63-4/sp800-63b.html#biometric_use">NIST's biometric requirements</a>, biometric comparison must be combined with an authenticated physical authenticator. General activity signals, such as login times or navigation patterns, can inform risk decisions but do not by themselves constitute MFA.</p>
+<h3 id="behavioral-profiling">Behavioral Profiling</h3>
+<p>Behavioral profiling is based on the way the user interacts with the application, such as the time of day they log in, the devices they use, and the way they navigate the application. This is rapidly becoming more common in web applications when combined with <a href="#risk-based-authentication">Risk Based Authentication</a> and <a href="https://learn.microsoft.com/en-us/azure/sentinel/identify-threats-with-entity-behavior-analytics">User and Entity Behavior Analytics</a> (UEBA) systems.</p>
+<h4 id="pros_13">Pros</h4>
+<ul>
+<li>Doesn't require user interaction.</li>
+<li>Can be used to continuously authenticate the user.</li>
+<li>Combines well with other factors to increase the level of assurance in the user's identity.</li>
+</ul>
+<h4 id="cons_13">Cons</h4>
+<ul>
+<li>Early implementations of behavioral profiling were often inaccurate and caused a significant number of false positives.</li>
+<li>Requires large amounts of data and processing power to analyze the user's behavior.</li>
+<li>May be difficult to implement in environments where the user's behavior is likely to change frequently.</li>
+</ul>
+<h3 id="keystroke-mouse-dynamics">Keystroke &amp; Mouse Dynamics</h3>
+<p>Keystroke and mouse dynamics are based on the way the user types and moves their mouse. For example, the time between key presses, the time between key presses and releases, and the speed and acceleration of the mouse. Largely theoretical, and not widely used in practice.</p>
+<h4 id="pros_14">Pros</h4>
+<ul>
+<li>Can be used without requiring any additional hardware.</li>
+<li>Can be used without requiring any additional interaction from the user.</li>
+<li>Can be used to continuously authenticate the user.</li>
+<li>Can be used to detect when the user is not the one using the system.</li>
+<li>Can be used to detect when the user is under duress.</li>
+<li>Can be used to detect when the user is not in a fit state to use the system.</li>
+</ul>
+<h4 id="cons_14">Cons</h4>
+<ul>
+<li>Unlikely to be accurate enough to be used as a standalone factor.</li>
+<li>May be spoofed by AI or other advanced attacks.</li>
+</ul>
+<h3 id="gait-analysis">Gait Analysis</h3>
+<p>Gait analysis is based on the way the user walks using cameras and sensors. They are often used in physical security systems, but are not widely used in web applications. Mobile device applications may be able to use the accelerometer to detect the user's gait and use this as an additional factor, however this is still largely theoretical.</p>
+<h4 id="pros_15">Pros</h4>
+<ul>
+<li>Very difficult to spoof.</li>
+<li>May be used without requiring any additional interaction from the user.</li>
+</ul>
+<h4 id="cons_15">Cons</h4>
+<ul>
+<li>Requires specific hardware to implement.</li>
+<li>Use outside of physical security systems is not widely tested.</li>
+</ul>
+<h2 id="adaptive-or-risk-based-authentication">Adaptive or Risk-Based Authentication</h2>
+<p>Adaptive (or Risk-Based) Authentication adjusts authentication requirements dynamically based on the context of the login attempt. This technique helps improve user experience while strengthening security by applying additional verification steps only when risk is elevated.</p>
+<p>Common signals used to determine risk include:</p>
+<ul>
+<li>Geolocation and IP reputation</li>
+<li>Device fingerprinting</li>
+<li>Time of access (e.g., 3 AM login)</li>
+<li>Behavioral biometrics (e.g., typing speed or mouse movements)</li>
+<li>Known compromised credentials</li>
+</ul>
+<p>If risk is detected, the system may:</p>
+<ul>
+<li>Prompt for an additional factor (e.g., OTP)</li>
+<li>Enforce re-authentication</li>
+<li>Deny access and trigger alerting or account protection flows</li>
+</ul>
+<p>For more details on when to trigger reauthentication after high-risk events—such as account recovery or suspicious activity—see the <a href="Authentication_Cheat_Sheet.html#re-authentication-after-risk-events">Reauthentication After Risk Events</a> section in the Authentication Cheat Sheet</p>
+<p>This method is widely used in modern authentication systems to balance usability and security. However, developers must ensure that risk signals cannot be spoofed and that fallback mechanisms are not weaker than the primary MFA methods.</p>
+<p><strong>Example Use Case</strong>: A user logs in from a trusted device in a usual location — no additional prompt is needed. But if they log in from a new country using a Tor exit node, the system requires SMS verification or triggers an account lock until further verification.</p>
+<h2 id="mfa-attack-patterns-and-mitigations">MFA Attack Patterns and Mitigations</h2>
+<p>Attackers increasingly target weaknesses in MFA deployments and authentication workflows rather than attempting to defeat MFA itself. The following sections describe common attack patterns and recommended mitigations based on guidance from <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST SP 800-63B</a>, <a href="https://www.cisa.gov/sites/default/files/publications/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf">CISA's Implementing Phishing-Resistant MFA</a>, the <a href="https://fidoalliance.org/specifications/">FIDO Alliance Specifications</a>, and <a href="https://datatracker.ietf.org/doc/rfc9700/">OAuth 2.0 Security Best Current Practice (RFC 9700)</a>.</p>
+<h3 id="general-mitigation-primary-phishing-resistant-control">General Mitigation: Primary Phishing-Resistant Control</h3>
+<p>Prefer phishing-resistant authenticators (FIDO2/WebAuthn), which bind authentication to the legitimate origin and resist credential theft, MFA fatigue, and reverse-proxy phishing. See the Passkeys section for additional guidance.</p>
+<h3 id="mfa-fatigue-push-notification-bombing">MFA Fatigue (Push Notification Bombing)</h3>
+<p>Attackers repeatedly send MFA push notifications, often combined with social engineering, hoping the user eventually approves one.</p>
+<h4 id="mitigations">Mitigations</h4>
+<ul>
+<li>Require challenge-response push authentication (for example, number matching) to prevent blind approval of authentication requests.</li>
+<li>Rate-limit or cap push notifications to prevent repeated prompt abuse.</li>
+<li>Monitor for anomalous authentication activity, such as multiple push prompts in a short period or new-device token reuse.</li>
+</ul>
+<h3 id="real-time-phishing-using-reverse-proxies">Real-Time Phishing Using Reverse Proxies</h3>
+<p>Attackers use reverse-proxy phishing frameworks (such as Evilginx, Modlishka, and Muraena) to present convincing copies of legitimate login pages. These frameworks relay authentication traffic between the user and the legitimate service, allowing attackers to capture credentials and session tokens in real-time.</p>
+<h4 id="mitigations_1">Mitigations</h4>
+<ul>
+<li>Monitor for anomalous authentication and session activity that may indicate credential or session compromise (for example, impossible travel, new ASN, or sudden MFA method changes).</li>
+<li>Use phishing-resistant authenticators (see Passkeys section), which bind authentication to the legitimate origin and are resistant to real-time phishing attacks.</li>
+</ul>
+<h3 id="sim-swap-and-phone-number-takeover">SIM Swap and Phone Number Takeover</h3>
+<p>Attackers convince a telecommunications provider to transfer a victim's phone number, allowing interception of SMS or voice-based one-time passwords.</p>
+<h4 id="mitigations_2">Mitigations</h4>
+<ul>
+<li>Encourage carrier account PINs or port-out protection where available to reduce unauthorized number transfers.</li>
+<li>Monitor for unexpected phone-number changes or SIM replacement events.</li>
+<li>Prefer phishing-resistant authenticators or TOTP instead of SMS/voice OTP.</li>
+<li>See also: <a href="#sms-messages-and-phone-calls">SMS Messages and Phone Calls</a>.</li>
+</ul>
+<h3 id="device-binding-bypass">Device Binding Bypass</h3>
+<p>Attackers attempt to bypass device-based authentication by extracting exportable cryptographic keys or replaying cloned device attributes when authenticators are not hardware-protected.</p>
+<h4 id="mitigations_3">Mitigations</h4>
+<ul>
+<li>Prefer hardware-backed, non-exportable cryptographic keys (for example, platform authenticators backed by TPM, Secure Enclave, or Android StrongBox).</li>
+<li>Validate authenticator attestation where required by organizational policy.</li>
+</ul>
+<h3 id="mfa-downgrade-attacks">MFA Downgrade Attacks</h3>
+<p>Attackers attempt to force authentication through legacy protocols or authentication flows that do not enforce the same MFA requirements as modern authentication methods. Weak fallback mechanisms or legacy authentication endpoints can allow users to authenticate with lower-assurance factors than intended.</p>
+<h4 id="mitigations_4">Mitigations</h4>
+<ul>
+<li>Disable legacy authentication protocols and endpoints that cannot enforce MFA consistently.</li>
+<li>Prevent fallback from phishing-resistant authenticators to lower-assurance authentication methods unless required by a documented security policy.</li>
+<li>Follow OAuth 2.0 Security Best Current Practice (RFC 9700) to prevent OAuth protocol-level downgrade and mix-up attacks.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST SP 800-63B-4: Authentication and Authenticator Management</a></li>
+<li><a href="https://www.w3.org/TR/webauthn-3/">W3C Web Authentication Level 3</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6238">RFC 6238: Time-Based One-Time Password Algorithm</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

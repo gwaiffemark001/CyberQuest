@@ -1,0 +1,4 @@
+CyberQuest fictional evidence sample.
+Case: CQ-IR-014
+Evidence item: training-note.txt
+This file is intentionally harmless.

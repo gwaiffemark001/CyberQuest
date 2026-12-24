@@ -1,0 +1,91 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="dotnet-security-cheat-sheet">DotNet Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This cheat sheet focuses on security decisions for modern .NET and ASP.NET Core. Guidance for existing .NET Framework applications is separated at the end.</p>
+<p>Keep the runtime and packages supported and patched. Follow the <a href="https://github.com/dotnet/announcements/issues?q=is%3Aopen+is%3Aissue+label%3ASecurity">.NET security announcements</a>, which include ASP.NET Core advisories.</p>
+<h2 id="authentication-and-authorization">Authentication and authorization</h2>
+<p>Use <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity?view=aspnetcore-10.0">ASP.NET Core Identity</a> or a supported identity provider integration. Do not implement password recovery or session management from scratch.</p>
+<h3 id="account-protection">Account protection</h3>
+<ul>
+<li>Use a store that supports lockout and enable it for the affected users (<code>LockoutEnabled</code>). Configure <code>IdentityOptions.Lockout</code> and pass <code>lockoutOnFailure: true</code> to <code>PasswordSignInAsync</code> so failed password attempts count toward lockout. See <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0#lockout">Identity lockout configuration</a>.</li>
+<li>Apply <a href="Authentication_Cheat_Sheet.html#login-throttling">login throttling</a> and <a href="Multifactor_Authentication_Cheat_Sheet.html">multifactor authentication</a>. Protect registration and password recovery too; login lockout does not cover those flows.</li>
+<li>Return consistent <a href="Authentication_Cheat_Sheet.html#authentication-responses">authentication responses</a>, including comparable timing, so login, registration, and recovery do not disclose whether an account exists.</li>
+</ul>
+<h3 id="passwords">Passwords</h3>
+<ul>
+<li>Use Identity's <a href="https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/consumer-apis/password-hashing?view=aspnetcore-10.0"><code>PasswordHasher&lt;TUser&gt;</code></a>; do not call <code>KeyDerivation.Pbkdf2</code> directly to store passwords.</li>
+<li>Configure <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0#password-hasher-options"><code>PasswordHasherOptions.IterationCount</code></a> for the hash algorithm used by your Identity version to meet the <a href="Password_Storage_Cheat_Sheet.html#pbkdf2">Password Storage Cheat Sheet's PBKDF2 guidance</a>. Benchmark the work factor on the deployment hardware; do not assume the framework default meets current guidance.</li>
+<li>Set <code>IdentityOptions.Password.RequiredLength</code> according to the <a href="Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls">password strength guidance</a>. Disable the <code>RequireDigit</code>, <code>RequireLowercase</code>, <code>RequireUppercase</code>, and <code>RequireNonAlphanumeric</code> composition rules. Update scaffolded registration and password-reset validation to match; see <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0#password">Identity password configuration</a>. Also screen for common and breached passwords; length and composition settings do not provide that check.</li>
+</ul>
+<h3 id="authentication-cookies">Authentication cookies</h3>
+<p>Configure Identity's application cookie through <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0"><code>ConfigureApplicationCookie</code></a>:</p>
+<ul>
+<li>Set <code>Cookie.HttpOnly = true</code> and <code>Cookie.SecurePolicy = CookieSecurePolicy.Always</code>. Choose <code>Cookie.SameSite</code> to fit the authentication flow; test federated sign-in before tightening it. <code>HttpOnly</code> prevents script access to the cookie, but does not stop injected scripts from making authenticated requests.</li>
+<li>Set an appropriate <code>ExpireTimeSpan</code>. With <code>SlidingExpiration = true</code>, activity renews the authentication ticket; it is not an absolute session limit. See <a href="https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.authentication.cookies.cookieauthenticationoptions">cookie authentication options</a> and <a href="Session_Management_Cheat_Sheet.html#automatic-session-expiration">session expiration</a>.</li>
+<li>Ensure security-sensitive changes update the user's security stamp, calling <code>UserManager.UpdateSecurityStampAsync(user)</code> when the operation does not already do so. Keep Identity's <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0#isecuritystampvalidator-and-signout-everywhere">security stamp validation</a> enabled. Existing cookies are rejected at the next stamp validation, subject to <code>SecurityStampValidatorOptions.ValidationInterval</code>; revocation is not necessarily immediate.</li>
+</ul>
+<h3 id="authorization">Authorization</h3>
+<p>Prefer a <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authorization/policies?view=aspnetcore-10.0#require-global-user-authentication">fallback policy requiring authentication</a>, and mark intentionally public endpoints with <code>[AllowAnonymous]</code> or <code>AllowAnonymous()</code>. It covers only requests that reach the authorization middleware; static files served earlier are not protected by it.</p>
+<p>Authentication alone does not grant permission. Apply role or named-policy requirements, such as <code>[Authorize(Policy = "...")]</code> or <code>RequireAuthorization("...")</code>, to privileged operations. Named policies do not inherit the fallback policy; include the authentication requirement.</p>
+<p>For object-specific permissions, use <a href="https://learn.microsoft.com/en-us/aspnet/core/security/authorization/resource-based?view=aspnetcore-10.0"><code>IAuthorizationService.AuthorizeAsync</code></a> with the resource and requested operation before returning or changing it. Neither the fallback policy nor an <code>[Authorize]</code> attribute alone performs this resource check. See <a href="Authorization_Cheat_Sheet.html">Authorization</a> and <a href="Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html">Insecure Direct Object Reference Prevention</a>.</p>
+<h3 id="redirects">Redirects</h3>
+<p>For local return URLs, use <a href="https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0"><code>LocalRedirect</code> or check <code>Url.IsLocalUrl</code></a> before redirecting. If external destinations are required, select them from a server-controlled allowlist; see <a href="Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html#preventing-unvalidated-redirects-and-forwards">Unvalidated Redirects and Forwards</a>.</p>
+<h2 id="input-handling">Input handling</h2>
+<h3 id="sql-injection">SQL injection</h3>
+<ul>
+<li>Prefer Entity Framework LINQ queries. For SQL text, use the <a href="https://learn.microsoft.com/en-us/ef/core/querying/sql-queries#passing-parameters">parameterized API supported by your EF Core version</a>, such as <code>FromSql</code> or <code>FromSqlInterpolated</code>. Never concatenate untrusted values into SQL text passed to <code>FromSqlRaw</code> or other command APIs.</li>
+<li>Parameters represent values, not table or column names. Map any dynamic identifier to a fixed allowlist. Parameterization does not replace authorization or a database account with minimal privileges.</li>
+<li>See <a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization</a> and <a href="Database_Security_Cheat_Sheet.html">Database Security</a> for examples and database access controls.</li>
+</ul>
+<h3 id="os-command-injection">OS command injection</h3>
+<p>See the <a href="OS_Command_Injection_Defense_Cheat_Sheet.html#net">.NET guidance in the OS Command Injection Defense Cheat Sheet</a>.</p>
+<h3 id="cross-site-request-forgery">Cross-site request forgery</h3>
+<p>When the browser sends credentials automatically, including cookies and Windows, Basic, or Digest authentication, protect state-changing operations with <a href="https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0">ASP.NET Core antiforgery validation</a>. Do not change state in GET requests.</p>
+<ul>
+<li>In MVC applications, register <code>AutoValidateAntiforgeryTokenAttribute</code> globally for unsafe HTTP methods. Razor Pages provide antiforgery protection by default. These MVC filters are not a substitute for the antiforgery configuration required by other endpoint types.</li>
+<li>Pair token generation with server-side validation. For forms not covered by automatic token generation, use <code>@Html.AntiForgeryToken()</code> explicitly. JavaScript requests must send the request token in the configured header or form field, along with the antiforgery cookie.</li>
+<li>Do not add <code>IgnoreAntiforgeryToken</code> merely to make a failing request succeed. Verify how the endpoint authenticates requests and why CSRF protection is unnecessary before excluding it.</li>
+</ul>
+<p>See <a href="Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">Cross-Site Request Forgery Prevention</a> for the threat model and controls beyond framework configuration.</p>
+<h3 id="cross-site-scripting-xss">Cross-site scripting (XSS)</h3>
+<p>Razor <a href="https://learn.microsoft.com/en-us/aspnet/core/security/cross-site-scripting?view=aspnetcore-10.0">encodes ordinary variable output in HTML contexts</a>. Do not bypass it with <code>Html.Raw</code> or <code>HtmlString</code> for untrusted content. HTML encoding does not make a value safe inside JavaScript, CSS, or a URL; follow the context-specific guidance in <a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross-Site Scripting Prevention</a>.</p>
+<p>Input validation is not a replacement for output encoding. If users must submit HTML, sanitize it with a maintained HTML sanitizer. Use <a href="Content_Security_Policy_Cheat_Sheet.html">Content Security Policy</a> as an additional defense.</p>
+<h3 id="serialization-and-xml">Serialization and XML</h3>
+<ul>
+<li>Do not use <a href="https://learn.microsoft.com/en-us/dotnet/standard/serialization/binaryformatter-security-guide"><code>BinaryFormatter</code></a>; it cannot be made secure. Prefer a data-only format such as JSON with <code>System.Text.Json</code>, and deserialize into application-defined types. Validate the resulting values before use.</li>
+<li>Review serializer-specific risks in the <a href="Deserialization_Cheat_Sheet.html#net-csharp">.NET deserialization guidance</a>. A different serializer does not remove the need to validate data or constrain custom converters and type selection.</li>
+<li>For XML, disable unnecessary external resource resolution and follow the <a href="XML_External_Entity_Prevention_Cheat_Sheet.html#net">settings for your .NET parser</a>. Defaults differ by API and framework version.</li>
+</ul>
+<h2 id="data-protection">Data protection</h2>
+<h3 id="encryption-for-storage">Encryption for storage</h3>
+<ul>
+<li>For Windows-local secrets, <a href="https://learn.microsoft.com/en-us/dotnet/standard/security/how-to-use-data-protection"><code>ProtectedData</code> uses the Windows Data Protection API (DPAPI)</a>. Choose the scope deliberately: user scope binds decryption to that account, while machine scope permits other accounts on that computer to decrypt. This does not protect against code running with the decrypting account's privileges.</li>
+<li>Protect ASP.NET Core's Data Protection keys as well as the data they protect. When <a href="https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/implementation/key-storage-providers?view=aspnetcore-10.0">overriding key persistence</a>, configure encryption at rest explicitly and restrict access to the key repository.</li>
+<li>For other stored data, follow <a href="Cryptographic_Storage_Cheat_Sheet.html">Cryptographic Storage</a>. If using <code>AesGcm</code> directly, use the <a href="https://learn.microsoft.com/en-us/dotnet/fundamentals/syslib-diagnostics/syslib0053">constructor with an explicit tag size</a> and <a href="https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.aesgcm.encrypt?view=net-10.0">never reuse a nonce with the same key</a>.</li>
+</ul>
+<h3 id="encryption-for-transmission">Encryption for transmission</h3>
+<p>Use TLS, not a custom key-exchange protocol. For browser applications, configure <a href="https://learn.microsoft.com/en-us/aspnet/core/security/enforcing-ssl"><code>UseHttpsRedirection</code> and <code>UseHsts</code></a>, or enforce them at the reverse proxy. APIs should reject insecure HTTP requests; a redirect cannot undo disclosure in the original request. See <a href="Transport_Layer_Security_Cheat_Sheet.html">Transport Layer Security</a>.</p>
+<h2 id="configuration-and-deployment">Configuration and deployment</h2>
+<ul>
+<li>Keep secrets out of source code and checked-in configuration. Use <a href="https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets">User Secrets</a> only for development; it is not encrypted storage. Obtain production credentials from a managed secret store. Follow <a href="Secrets_Management_Cheat_Sheet.html">Secrets Management</a>.</li>
+<li>Run production applications outside the <code>Development</code> environment. Use <a href="https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-10.0">exception handling middleware</a> and return generic errors; keep stack traces, credentials, and request details out of responses.</li>
+<li>Apply <a href="HTTP_Headers_Cheat_Sheet.html">HTTP security headers</a> in the application or reverse proxy, with one place responsible for each policy. Avoid copying a generic header configuration without testing the application's requirements.</li>
+<li>Use operating-system permissions and isolation for untrusted components. <a href="https://learn.microsoft.com/en-us/dotnet/standard/security/secure-coding-guidelines">Code Access Security and partial trust are not supported security boundaries</a>.</li>
+</ul>
+<h2 id="legacy-net-framework">Legacy .NET Framework</h2>
+<p>For secrets, .NET Framework 4.7.1 and later can use <a href="https://learn.microsoft.com/en-us/aspnet/config-builder">Configuration Builders</a> to load values from external sources instead of embedding them in <code>web.config</code>.</p>
+<h3 id="aspnet-mvc-and-web-forms">ASP.NET MVC and Web Forms</h3>
+<ul>
+<li>In MVC, generate tokens with <code>@Html.AntiForgeryToken()</code> and validate them with <code>[ValidateAntiForgeryToken]</code> on state-changing actions. For AJAX, follow <a href="https://learn.microsoft.com/en-us/aspnet/web-api/overview/security/preventing-cross-site-request-forgery-csrf-attacks#anti-csrf-and-ajax">Microsoft's Framework antiforgery guidance</a>.</li>
+<li>In Web Forms, set <a href="https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5368"><code>ViewStateUserKey</code></a> during <code>Page_Init</code> or <code>OnInit</code> to an unpredictable value unique to the session. This helps protect ViewState postbacks; endpoints that do not validate ViewState still need CSRF protection.</li>
+<li>Keep production debugging and tracing disabled and configure custom error responses. Use context-appropriate output encoding; request validation alone does not prevent XSS. See <a href="https://learn.microsoft.com/en-us/aspnet/whitepapers/request-validation">ASP.NET request validation</a>.</li>
+</ul>
+<h3 id="forms-authentication">Forms authentication</h3>
+<p>In <a href="https://learn.microsoft.com/en-us/dotnet/api/system.web.configuration.formsauthenticationconfiguration?view=netframework-4.8.1">Forms Authentication settings</a>, set <code>cookieless="UseCookies"</code>, <code>requireSSL="true"</code>, and an appropriate <code>timeout</code>. This keeps authentication tickets out of URLs and restricts their cookies to HTTPS.</p>
+<h3 id="windows-communication-foundation-wcf">Windows Communication Foundation (WCF)</h3>
+<p>Choose a binding and security mode that provide the required confidentiality and authentication. <a href="https://learn.microsoft.com/en-us/dotnet/framework/wcf/feature-details/bindings-and-security">WCF bindings and security</a> documents their differences: <code>BasicHttpBinding</code> is unsecured by default but supports HTTPS when configured; <code>TransportWithMessageCredential</code> combines transport protection with message credentials. Do not assume a binding name or HTTP method alone secures a service.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/dotnet/standard/security/secure-coding-guidelines">Microsoft: Secure coding guidelines for .NET</a></li>
+<li><a href="https://learn.microsoft.com/en-us/aspnet/core/security/authentication/identity-configuration?view=aspnetcore-10.0">Microsoft: Configure ASP.NET Core Identity</a></li>
+<li><a href="https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery?view=aspnetcore-10.0">Microsoft: Prevent cross-site request forgery in ASP.NET Core</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

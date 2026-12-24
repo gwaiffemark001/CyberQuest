@@ -1,0 +1,262 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="nodejs-security-cheat-sheet">NodeJS Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This cheat sheet lists actions developers can take to develop secure Node.js applications. Each item has a brief explanation and solution that is specific to the Node.js environment.</p>
+<h2 id="context">Context</h2>
+<p>Node.js applications are increasing in number and they are no different from other frameworks and programming languages. Node.js applications are prone to all kinds of web application vulnerabilities.</p>
+<h2 id="objective">Objective</h2>
+<p>This cheat sheet aims to provide a list of best practices to follow during development of Node.js applications.</p>
+<h2 id="recommendations">Recommendations</h2>
+<p>There are several recommendations to enhance security of your Node.js applications. These are categorized as:</p>
+<ul>
+<li><strong>Application Security</strong></li>
+<li><strong>Error &amp; Exception Handling</strong></li>
+<li><strong>Server Security</strong></li>
+<li><strong>Platform Security</strong></li>
+</ul>
+<h3 id="application-security">Application Security</h3>
+<h4 id="set-request-size-limits">Set request size limits</h4>
+<p>Buffering and parsing unconstrained incoming request bodies consumes server memory and CPU, which attackers can exploit to cause resource exhaustion and denial of service (DoS). In Node.js applications, configure request body parsers with explicit size limits tailored to the expected payload size and content type.</p>
+<p>In Express, configure size limits on specific routes using <a href="https://expressjs.com/en/5x/api/express/">Express API options</a>. Middleware runs in registration order: a global parser that reads the body first prevents a later route-specific parser from enforcing its limit. Remove or scope overlapping global parsers so the first parser handling each request enforces the intended endpoint limit:</p>
+<pre><code class="language-javascript">// Illustrative limits; configure thresholds appropriate for each route
+app.post('/json', express.json({ limit: '100kb' }), handler);
+app.post('/form', express.urlencoded({ extended: true, limit: '50kb' }), handler);
+</code></pre>
+<p>When implementing request size limits, apply the following controls:</p>
+<ul>
+<li><strong>Tailor limits per endpoint and payload type:</strong> A single global limit may not suit all endpoints. Parsing JSON payloads blocks the event loop and requires conservative limits. File-upload or media endpoints may need larger limits; for multipart uploads, use streaming parsers rather than full in-memory buffering. Streaming alone does not prevent disk exhaustion, so configure explicit limits on file size and the number of files, fields, and parts.</li>
+<li><strong>Enforce content-type validation and ingress limits:</strong> Express body parsers only process requests whose declared <code>Content-Type</code> matches their configured type. If a request provides an unexpected media type, parsers skip it without error; reject unsupported media types rather than assuming a parser has bounded the body. In addition to application-level parser limits, enforce an overall request size limit at the reverse proxy or ingress layer to reject oversized payloads before they reach Node.js.</li>
+<li><strong>Enforce limits on custom streams:</strong> If parsing raw request streams directly (such as signature verification on webhooks), use maintained utilities such as <a href="https://github.com/stream-utils/raw-body"><code>raw-body</code></a> with an explicit <code>limit</code> parameter, which rejects a body once it exceeds the allowed size instead of buffering all of it. <code>raw-body</code> <a href="https://github.com/stream-utils/raw-body#getrawbodystream-options-callback">leaves the stream open on error</a>, so handle the error and close or drain the request.</li>
+</ul>
+<h4 id="do-not-block-the-event-loop">Do not block the event loop</h4>
+<p>Node.js is very different from common application platforms that use threads. Node.js has a single-thread event-driven architecture. By means of this architecture, throughput becomes high and the programming model becomes simpler. Node.js is implemented around a non-blocking I/O event loop. With this event loop, there is no waiting on I/O or context switching. The event loop looks for events and dispatches them to handler functions. Because of this, when CPU intensive JavaScript operations are executed, the event loop waits for them to finish. This is why such operations are called "blocking". To overcome this problem, Node.js allows assigning callbacks to IO-blocked events. This way, the main application is not blocked and callbacks run asynchronously. Therefore, as a general principle, all blocking operations should be done asynchronously so that the event loop is not blocked.</p>
+<p>Even if you perform blocking operations asynchronously, your application may still not serve as expected. This happens if there is a code outside the callback that relies on the code within the callback to run first. For example, consider the following code:</p>
+<pre><code class="language-JavaScript">const fs = require('fs');
+fs.readFile('/file.txt', (err, data) =&gt; {
+  // perform actions on file content
+});
+fs.unlinkSync('/file.txt');
+</code></pre>
+<p>In the above example, <code>unlinkSync</code> function may run before the callback, which will delete the file before the desired actions on the file content is done. Such race conditions can also affect the security of your application. An example would be a scenario where authentication is performed in a callback and authenticated actions are run synchronously. In order to eliminate such race conditions, you can write all operations that rely on each other in a single non-blocking function. By doing so, you can guarantee that all operations are executed in the correct order. For example, above code example can be written in a non-blocking way as follows:</p>
+<pre><code class="language-JavaScript">const fs = require('fs');
+fs.readFile('/file.txt', (err, data) =&gt; {
+  // perform actions on file content
+  fs.unlink('/file.txt', (err) =&gt; {
+    if (err) throw err;
+  });
+});
+</code></pre>
+<p>In the above code, call to unlink the file and other file operations are within the same callback. This provides the correct order of operations.</p>
+<h4 id="perform-input-validation">Perform input validation</h4>
+<p>Input validation is a crucial part of application security. Input validation failures can result in many types of application attacks. These include SQL Injection, Cross-Site Scripting, Command Injection, Local/Remote File Inclusion, Denial of Service, Directory Traversal, LDAP Injection and many other injection attacks. In order to avoid these attacks, input to your application should be sanitized first. The best input validation technique is to use a list of accepted inputs. However, if this is not possible, input should be first checked against expected input scheme and dangerous inputs should be escaped. In order to ease input validation in Node.js applications, there are some modules like <a href="https://www.npmjs.com/package/validator">validator</a> and <a href="https://www.npmjs.com/package/express-mongo-sanitize">express-mongo-sanitize</a>.
+For detailed information on input validation, please refer to <a href="https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html">Input Validation Cheat Sheet</a>.</p>
+<p>JavaScript is a dynamic language and depending on how the framework parses a URL, the data seen by the application code can take many forms. Here are some examples after parsing a query string in express.js:</p>
+<table>
+<thead>
+<tr>
+<th>URL</th>
+<th>Content of request.query.foo in code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>?foo=bar</code></td>
+<td><code>'bar'</code> (string)</td>
+</tr>
+<tr>
+<td><code>?foo=bar&amp;foo=baz</code></td>
+<td><code>['bar', 'baz']</code> (array of string)</td>
+</tr>
+<tr>
+<td><code>?foo[]=bar</code></td>
+<td><code>['bar']</code> (array of string)</td>
+</tr>
+<tr>
+<td><code>?foo[]=bar&amp;foo[]=baz</code></td>
+<td><code>['bar', 'baz']</code> (array of string)</td>
+</tr>
+<tr>
+<td><code>?foo[bar]=baz</code></td>
+<td><code>{ bar : 'baz' }</code> (object with a key)</td>
+</tr>
+<tr>
+<td><code>?foo[]baz=bar</code></td>
+<td><code>['bar']</code> (array of string - postfix is lost)</td>
+</tr>
+<tr>
+<td><code>?foo[][baz]=bar</code></td>
+<td><code>[ { baz: 'bar' } ]</code> (array of object)</td>
+</tr>
+<tr>
+<td><code>?foo[bar][baz]=bar</code></td>
+<td><code>{ foo: { bar: { baz: 'bar' } } }</code> (object tree)</td>
+</tr>
+<tr>
+<td><code>?foo[10]=bar&amp;foo[9]=baz</code></td>
+<td><code>[ 'baz', 'bar' ]</code> (array of string - notice order)</td>
+</tr>
+<tr>
+<td><code>?foo[toString]=bar</code></td>
+<td><code>{}</code> (object where calling <code>toString()</code> will fail)</td>
+</tr>
+</tbody>
+</table>
+<h4 id="perform-output-escaping">Perform output escaping</h4>
+<p>Use output encoding that matches the destination context to prevent cross-site scripting (XSS). <a href="https://github.com/component/escape-html#escapehtmlstring">escape-html</a> supports ordinary HTML text and quoted ordinary-text attribute values; it does not safely encode JavaScript, CSS, or URL contexts. Follow the <a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html#output-encoding">XSS Prevention Cheat Sheet</a> for context-specific controls. When you need to render user-supplied HTML (rather than escape it), use a maintained sanitizer such as <a href="https://github.com/cure53/DOMPurify">DOMPurify</a> (with <code>jsdom</code> for server-side use) or <a href="https://www.npmjs.com/package/sanitize-html"><code>sanitize-html</code></a>. Avoid <code>node-esapi</code>, which is no longer actively maintained.</p>
+<h4 id="perform-application-activity-logging">Perform application activity logging</h4>
+<p>Ensure Node.js applications log security-relevant events—such as authentication failures, authorization decisions, input validation failures, administrative actions, and unhandled errors—to support incident detection and response.</p>
+<p>Use an actively maintained logging framework, such as <a href="https://github.com/pinojs/pino">Pino</a> or <a href="https://github.com/winstonjs/winston">Winston</a>, to generate structured logs (such as JSON). Structured logging separates event metadata from log message text, simplifying automated ingestion, correlation, and querying in centralized log management systems. When logging untrusted input, sanitize or encode newline characters and control sequences to mitigate log injection attacks, as structured serializers do not automatically neutralize all injection risks in downstream log viewers or SIEM pipelines.</p>
+<p>Never write sensitive data to application logs, including passwords, API keys, session tokens, authorization headers, or sensitive personal data. When logging HTTP requests or error contexts, explicitly filter, redact, or mask sensitive fields and headers before outputting log records.</p>
+<p>For comprehensive guidance on security event taxonomies, data sanitization, log protection, and tamper resistance, see the <a href="Logging_Cheat_Sheet.html">Logging Cheat Sheet</a>.</p>
+<h4 id="monitor-the-event-loop">Monitor the event loop</h4>
+<p>When your application server is under heavy network traffic, it may not be able to serve its users. This is essentially a type of <a href="https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html">Denial of Service (DoS)</a> attack. The <a href="https://www.npmjs.com/package/toobusy-js">toobusy-js</a> module allows you to monitor the event loop. It keeps track of the response time, and when it goes beyond a certain threshold, this module can indicate your server is too busy. In that case, you can stop processing incoming requests and send them <code>503 Server Too Busy</code> message so that your application stay responsive. Example use of the <a href="https://www.npmjs.com/package/toobusy-js">toobusy-js</a> module is shown here:</p>
+<pre><code class="language-JavaScript">const toobusy = require('toobusy-js');
+const express = require('express');
+const app = express();
+app.use(function(req, res, next) {
+    if (toobusy()) {
+        // log if you see necessary
+        res.status(503).send(&quot;Server Too Busy&quot;);
+    } else {
+    next();
+    }
+});
+</code></pre>
+<h4 id="take-precautions-against-brute-forcing">Take precautions against brute-forcing</h4>
+<p><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#protect-against-automated-attacks">Brute-force attacks</a> attempt to obtain valid credentials through repeated authentication attempts. Apply rate limiting to sensitive authentication-related endpoints, including login, password reset, account recovery, and verification flows. Consider the complete authentication flow rather than protecting only the login page.</p>
+<p>For account lockout considerations when applying rate limits to authentication flows, see <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#account-lockout">Account Lockout</a> in the Authentication Cheat Sheet.</p>
+<p>For Express applications, <a href="https://github.com/express-rate-limit/express-rate-limit">express-rate-limit</a> is a maintained middleware that can be used to implement request rate limits. Consult its <a href="https://express-rate-limit.mintlify.app/overview">documentation</a> for configuration and deployment details. When deploying behind a reverse proxy, configure Express <a href="https://expressjs.com/en/guide/behind-proxies/"><code>trust proxy</code></a> for the actual proxy topology using a hop count or an explicit list of trusted proxy addresses; do not set it to <code>true</code>, because that trusts client-controlled <code>X-Forwarded-For</code> values and can allow IP-based rate-limit bypasses (<a href="https://express-rate-limit.mintlify.app/reference/error-codes#err_erl_permissive_trust_proxy">express-rate-limit error code</a>).</p>
+<p>In deployments with multiple application instances, an in-memory store on each instance does not provide a coordinated limit. Use a shared store or another centralized rate-limiting mechanism so that requests handled by different instances contribute to the same limits. See the <a href="https://express-rate-limit.mintlify.app/reference/stores">supported store options</a> for available implementations.</p>
+<p>For broader guidance on rate limiting and quotas across automated traffic, see <a href="https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html#rate-limiting-and-quotas">Rate Limiting and Quotas</a> in the Bot Management Cheat Sheet.</p>
+<h4 id="use-anti-csrf-tokens">Use Anti-CSRF tokens</h4>
+<p>For Node.js applications that rely on cookies or other credentials browsers attach automatically, check for and use framework-provided cross-site request forgery (CSRF) protection mechanisms first. If the framework does not provide built-in CSRF defenses, validate anti-CSRF tokens on all state-changing requests that rely on those credentials using actively maintained middleware. Avoid deprecated legacy packages such as <a href="https://www.npmjs.com/package/csurf">csurf</a>, whose upstream repository is archived. Setting <code>SameSite</code> cookie attributes provides defense-in-depth (see <a href="#set-cookie-flags-appropriately">Set cookie flags appropriately</a>), but must not be treated as the only CSRF mitigation.</p>
+<p>For comprehensive prevention strategies and token architecture, see the <a href="Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">Cross-Site Request Forgery Prevention Cheat Sheet</a>.</p>
+<h4 id="remove-unnecessary-routes">Remove unnecessary routes</h4>
+<p>A web application should not contain any page that is not used by users, as it may increase the attack surface of the application. Therefore, all unused API routes should be disabled in Node.js applications. This occurs especially in frameworks like <a href="https://sailsjs.com">Sails</a> and <a href="https://feathersjs.com">Feathers</a>, as they automatically generate REST API endpoints. For example, in <a href="https://sailsjs.com">Sails</a>, if a URL does not match a custom route, it may match one of the automatic routes and still generate a response. This situation may lead to results ranging from information leakage to arbitrary command execution. Therefore, before using such frameworks and modules, it is important to know the routes they automatically generate and remove or disable these routes.</p>
+<h4 id="prevent-http-parameter-pollution">Prevent HTTP Parameter Pollution</h4>
+<p><a href="https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/07-Input_Validation_Testing/04-Testing_for_HTTP_Parameter_Pollution.html">HTTP Parameter Pollution(HPP)</a> is an attack in which attackers send multiple HTTP parameters with the same name and this causes your application to interpret them unpredictably. When multiple parameter values are sent, Express populates them in an array. In order to solve this issue, you can use <a href="https://www.npmjs.com/package/hpp">hpp</a> module. When used, this module will ignore all values submitted for a parameter in <code>req.query</code> and/or <code>req.body</code> and just select the last parameter value submitted. You can use it as follows:</p>
+<pre><code class="language-JavaScript">const hpp = require('hpp');
+app.use(hpp());
+</code></pre>
+<h4 id="only-return-what-is-necessary">Only return what is necessary</h4>
+<p>Information about the users of an application is among the most critical information about the application. User tables generally include fields like ID, username, full name, email address, birth date, password and in some cases social security numbers. Therefore, when querying and using user objects, you need to return only needed fields as it may be vulnerable to personal information disclosure. This is also correct for other objects stored on the database. If you just need a certain field of an object, you should only return the specific fields required. As an example, you can use a function like the following whenever you need to get information on a user. By doing so, you can only return the fields that are needed for your specific operation. In other words, if you only need to list names of the users available, you are not returning their email addresses or credit card numbers in addition to their full names.</p>
+<pre><code class="language-JavaScript">exports.sanitizeUser = function(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    fullName: user.fullName
+  };
+};
+</code></pre>
+<h4 id="use-access-control-lists">Use access control lists</h4>
+<p>Authorization prevents users from acting outside of their intended permissions. In order to do so, users and their roles should be determined with consideration of the principle of least privilege. Each user role should only have access to the resources they must use. For your Node.js applications, you can use the <a href="https://www.npmjs.com/package/acl">acl</a> module to provide ACL (access control list) implementation. With this module, you can create roles and assign users to these roles.</p>
+<h3 id="permissions">Permissions</h3>
+<p>Starting with Node.js v20, a Permission Model is available to restrict application privileges. As of Node.js v23.5.0 and v22.13.0, the model is considered stable and can be enabled using the <code>--permission</code> flag (earlier versions require <code>--experimental-permission</code>).</p>
+<h4 id="usage">Usage</h4>
+<pre><code class="language-bash">node --permission [--allow-&lt;type&gt;=...] app.js
+</code></pre>
+<h4 id="examples">Examples</h4>
+<p>Use only <code>--permission</code> to restrict all permissions by default:</p>
+<pre><code class="language-bash">node --permission index.js
+</code></pre>
+<p>Use <code>--allow-fs-read</code> to specify which files or directories Node.js is allowed to read. This is especially useful to prevent Local File Inclusion (LFI) vulnerabilities:</p>
+<pre><code class="language-bash">node --permission --allow-fs-read=/uploads/ index.js
+</code></pre>
+<p>Use <code>--allow-fs-write</code> to specify where Node.js is allowed to write files:</p>
+<pre><code class="language-bash">node --permission --allow-fs-write=/uploads/ index.js
+</code></pre>
+<p>Unauthorized access triggers a runtime error:</p>
+<pre><code class="language-text">Error: Access to this API has been restricted
+code: 'ERR_ACCESS_DENIED'
+permission: 'FileSystemRead'
+resource: '/path/to/file'
+</code></pre>
+<p>Other flags:</p>
+<ul>
+<li><code>--allow-child-process</code> — allows using <code>child_process</code> APIs</li>
+<li><code>--allow-worker</code> — allows usage of <code>worker_threads</code> APIs</li>
+<li><code>--allow-addons</code> — enables loading native addons</li>
+<li><code>--allow-wasi</code> — enables usage of WASI modules</li>
+</ul>
+<p><strong>Important note:</strong> Symbolic links are followed even if they point outside the allowed paths. This means that relative symlinks can bypass restrictions and grant unintended access. To stay secure make sure no allowed paths include relative symbolic links when using the permission model.</p>
+<p>For more details refer to the <a href="https://nodejs.org/api/permissions.html">official documentation</a>.</p>
+<h3 id="error-exception-handling">Error &amp; Exception Handling</h3>
+<h4 id="handle-uncaughtexception">Handle uncaughtException</h4>
+<p>Use the <a href="https://nodejs.org/api/process.html#event-uncaughtexception"><code>uncaughtException</code> event</a> only as a last resort. An uncaught exception leaves the application in an undefined state, so normal execution must not resume. If a handler is installed, perform only synchronous cleanup of allocated resources (such as file descriptors or handles) and synchronous crash reporting, then terminate the process with <a href="https://nodejs.org/api/process.html#process_process_exit_code"><code>process.exit(1)</code></a>. Always pass a non-zero code: an <code>uncaughtException</code> handler overrides Node.js's default fatal-exception behavior, and <code>process.exit()</code> without a code can exit with status <code>0</code>. Setting <code>process.exitCode = 1</code> alone is not enough, because an open server or pending timer keeps the event loop running in the undefined state. <code>process.exit()</code> does not wait for pending asynchronous I/O, so write crash reports synchronously before calling it. Keep stack traces and internal error details in protected server-side logs rather than exposing them in user-facing responses.</p>
+<h4 id="listen-to-errors-when-using-eventemitter">Listen to errors when using EventEmitter</h4>
+<p>In Node.js, an <code>EventEmitter</code> treats <code>'error'</code> events as a special case: if an <code>'error'</code> event is emitted when no listener is registered for <code>'error'</code>, Node.js throws the error, prints a stack trace, and terminates the process. Always register an <code>'error'</code> listener on emitters that may emit errors (such as streams, servers, or custom <code>EventEmitter</code> instances), and handle or report the error rather than silently ignoring it. See the <a href="https://nodejs.org/api/events.html#error-events">Node.js <code>EventEmitter</code> error events documentation</a> for details.</p>
+<h4 id="handle-errors-in-asynchronous-calls">Handle errors in asynchronous calls</h4>
+<p>Errors that occur within asynchronous callbacks are easy to miss. Therefore, as a general principle first argument to the asynchronous calls should be an Error object. Also, express routes handle errors itself, but it should be always remembered that errors occurred in asynchronous calls made within express routes are not handled, unless an Error object is sent as a first argument.</p>
+<p>Errors in these callbacks can be propagated as many times as possible. Each callback that the error has been propagated to can ignore, handle or propagate the error.</p>
+<h3 id="server-security">Server Security</h3>
+<h4 id="set-cookie-flags-appropriately">Set cookie flags appropriately</h4>
+<p>Generally, session information is sent using cookies in web applications. However, improper use of HTTP cookies can render an application to several session management vulnerabilities. Some flags can be set for each cookie to prevent these kinds of attacks. <code>httpOnly</code>, <code>Secure</code> and <code>SameSite</code> flags are very important for session cookies. <code>httpOnly</code> flag prevents the cookie from being accessed by client-side JavaScript. This is an effective counter-measure for XSS attacks. <code>Secure</code> flag lets the cookie to be sent only if the communication is over HTTPS. <code>SameSite</code> flag can prevent cookies from being sent in cross-site requests that helps protect against Cross-Site Request Forgery (CSRF) attacks. Apart from these, there are other flags like domain, path and expires. Setting these flags appropriately is encouraged, but they are mostly related to cookie scope not the cookie security. Sample usage of these flags is given in the following example:</p>
+<pre><code class="language-JavaScript">const session = require('express-session');
+app.use(session({
+    secret: 'your-secret-key',
+    name: 'cookieName',
+    cookie: { secure: true, httpOnly: true, path: '/user', sameSite: true}
+}));
+</code></pre>
+<h4 id="use-appropriate-security-headers">Use appropriate security headers</h4>
+<p>Node.js web applications should set defensive HTTP security headers to restrict browser features, control resource loading, and enforce transport security. Use maintained middleware such as <a href="https://github.com/helmetjs/helmet">Helmet</a> for Express or <a href="https://github.com/fastify/fastify-helmet"><code>@fastify/helmet</code></a> for Fastify to manage security headers centrally:</p>
+<pre><code class="language-javascript">const express = require('express');
+const helmet = require('helmet');
+
+const app = express();
+
+app.use(helmet());
+</code></pre>
+<p>For Fastify applications, select a <code>@fastify/helmet</code> version that matches the application's Fastify major version, as documented in the <a href="https://github.com/fastify/fastify-helmet#compatibility"><code>@fastify/helmet</code> compatibility table</a>.</p>
+<p>By default, <code>helmet()</code> sets defensive defaults for common security headers (including <code>Content-Security-Policy</code>, <code>Strict-Transport-Security</code>, and <code>X-Content-Type-Options</code>) and removes identifying headers like <code>X-Powered-By</code>.</p>
+<p>When deploying security headers in production, consider the following controls:</p>
+<ul>
+<li><strong>Review and customize Content Security Policy (CSP):</strong> The default CSP directives may block external resources, inline scripts, or styles required by the application. Audit and configure directives to match expected application assets.</li>
+<li><strong>Review HSTS before deploying Helmet's defaults:</strong> Helmet enables HTTP Strict Transport Security (HSTS) by default with a one-year <code>max-age</code> and the <code>includeSubDomains</code> directive. Deploy this default only after HTTPS is correctly configured for the application host and all its subdomains. Otherwise, configure or disable <code>strictTransportSecurity</code> according to the deployment requirements.</li>
+<li><strong>Understand legacy XSS filter handling:</strong> Helmet sets <code>X-XSS-Protection: 0</code> by default to disable buggy or deprecated browser XSS auditors that can introduce client-side vulnerabilities. This setting disables the legacy filter rather than providing active protection; protect against XSS using context-appropriate output encoding alongside a robust Content Security Policy.</li>
+<li><strong>Set caching headers yourself:</strong> Helmet does not set <code>Cache-Control</code>. Send <code>Cache-Control: no-store</code> on responses that contain sensitive data (see <a href="HTTP_Headers_Cheat_Sheet.html#cache-control">Cache-Control</a>).</li>
+</ul>
+<p>For detailed explanations, browser support, and recommended directives for each header, see the <a href="HTTP_Headers_Cheat_Sheet.html">HTTP Security Response Headers Cheat Sheet</a>.</p>
+<h3 id="platform-security">Platform Security</h3>
+<h4 id="keep-your-packages-up-to-date">Keep your packages up-to-date</h4>
+<p>Security of your application depends directly on how secure the third-party packages you use in your application are. Therefore, it is important to keep your packages up-to-date. It should be noted that <a href="https://owasp.org/www-project-top-ten/OWASP_Top_Ten_2017/Top_10-2017_A9-Using_Components_with_Known_Vulnerabilities">Using Components with Known Vulnerabilities</a> is still in the OWASP Top 10. You can use <a href="https://jeremylong.github.io/DependencyCheck/analyzers/nodejs.html">OWASP Dependency-Check</a> to see if any of the packages used in the project has a known vulnerability. Also, you can use <a href="https://github.com/retirejs/retire.js/">Retire.js</a> to check JavaScript libraries with known vulnerabilities.</p>
+<p>Starting with version 6, <code>npm</code> introduced <code>audit</code>, which will warn about vulnerable packages:</p>
+<pre><code class="language-bash">npm audit
+</code></pre>
+<p><code>npm</code> also introduced a simple way to upgrade the affected packages:</p>
+<pre><code class="language-bash">npm audit fix
+</code></pre>
+<p>There are several other tools you can use to check your dependencies. A more comprehensive list can be found in <a href="https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html#tools">Vulnerable Dependency Management CS</a>.</p>
+<h4 id="do-not-use-dangerous-functions">Do not use dangerous functions</h4>
+<p>There are some JavaScript functions that are dangerous and should only be used where necessary or unavoidable. The first example is the <code>eval()</code> function. This function takes a string argument and executes it as any other JavaScript source code. Combined with user input, this behavior inherently leads to remote code execution vulnerability. Similarly, calls to <code>child_process.exec</code> are also very dangerous. This function acts as a bash interpreter and sends its arguments to /bin/sh. By injecting input to this function, attackers can execute arbitrary commands on the server.</p>
+<p>In addition to these functions, some modules require special care when being used. As an example, <code>fs</code> module handles filesystem operations. However, if improperly sanitized user input is fed into this module, your application may become vulnerable to file inclusion and directory traversal vulnerabilities. The <a href="https://nodejs.org/api/vm.html"><code>node:vm</code> module</a> compiles and runs code in V8 contexts, but it is not a security mechanism. Do not use it to execute untrusted code.</p>
+<p>It would not be fair to say that these functions and modules should not be used whatsoever, however, they should be used carefully especially when they use with user input. Also, there are <a href="https://github.com/wisec/domxsswiki/wiki/Direct-Execution-Sinks">some other functions</a> that may render your application vulnerable.</p>
+<h4 id="stay-away-from-evil-regexes">Stay away from evil regexes</h4>
+<p>The Regular expression Denial of Service (ReDoS) is a Denial of Service attack, that exploits the fact that most Regular Expression implementations may reach extreme situations that cause them to work very slowly (exponentially related to input size). An attacker can then cause a program using a Regular Expression to enter these extreme situations and then hang for a very long time.</p>
+<p><a href="https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS">The Regular Expression Denial of Service (ReDoS)</a> is a type of Denial of Service attack that uses regular expressions. Some Regular Expression (Regex) implementations cause extreme situations that makes the application very slow. Attackers can use such regex implementations to cause application to get into these extreme situations and hang for a long time.  Such regexes are called evil if application can be stuck on crafted input.  Generally, these regexes are exploited by grouping with repetition and alternation with overlapping. For example, the following regular expression <code>^(([a-z])+.)+[A-Z]([a-z])+$</code> can be used to specify Java class names. However, a very long string (aaaa...aaaaAaaaaa...aaaa) can also match with this regular expression. There are some tools to check if a regex has a potential for causing denial of service. One example is <a href="https://github.com/davisjam/vuln-regex-detector">vuln-regex-detector</a>.</p>
+<h4 id="run-security-linters">Run security linters</h4>
+<p>When developing code, keeping all security tips in mind can be really difficult. Also, keeping all team members obey these rules is nearly impossible. As JavaScript is a dynamic and loosely-typed language, linting tools are really essential in the software development life cycle. <a href="https://eslint.org/">ESLint</a> and <a href="https://jshint.com/">JSHint</a> are commonly used linters for JavaScript: they do not include security checks by default. They might catch some general problems which could actually be security issues. For this reason, enforcing strict linting rules is usually a good idea for security.</p>
+<p>More importantly, some third-party rulesets can be used to flag dangerous patterns such as <code>eval()</code>, <code>child_process</code>:</p>
+<ul>
+<li><a href="https://github.com/eslint-community/eslint-plugin-security">eslint-plugin-security</a>;</li>
+<li><a href="https://eslint.interlace.tools/docs/security/plugin-node-security">eslint-plugin-node-security</a></li>
+</ul>
+<p>The linting rules should be reviewed periodically and the findings should be audited. Another advantage of these tools is the feature that you can add custom rules for patterns that you may see dangerous.</p>
+<p>Even with dedicated rulesets, linters are not a replacement for dedicated Static Analysis Security Testing (SAST) tools which typically include code flow tracking and can detect complex vulnerabilities.</p>
+<h4 id="use-strict-mode">Use strict mode</h4>
+<p>JavaScript has a number of unsafe and dangerous legacy features that should not be used. In order to remove these features, ES5 included a strict mode for developers. With this mode, errors that were silent previously are thrown. It also helps JavaScript engines perform optimizations. With strict mode, previously accepted bad syntax causes real errors. Because of these improvements, you should always use strict mode in your application. In order to enable strict mode, you just need to write <code>"use strict";</code> on top of your code.</p>
+<p>The following code will generate a <code>ReferenceError: Can't find variable: y</code> on the console, which will not be displayed unless strict mode is used:</p>
+<pre><code class="language-JavaScript">&quot;use strict&quot;;
+
+func();
+function func() {
+  y = 3.14;   // This will cause an error (y is not defined)
+}
+</code></pre>
+<h4 id="adhere-to-general-application-security-principles">Adhere to general application security principles</h4>
+<p>This list mainly focuses on issues that are common in Node.js applications, with recommendations and examples. In addition to these, there are general <a href="https://wiki.owasp.org/index.php/Security_by_Design_Principles">security by design principles</a> that apply to web applications regardless of technologies used in application server. You should also keep those principles in mind while developing your applications. You can always refer to <a href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a> to learn more about web application vulnerabilities and mitigation techniques used against them.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://nodejs.org/learn/getting-started/security-best-practices">Node.js Security Best Practices</a></li>
+<li><a href="https://nodejs.org/api/permissions.html">Node.js Permissions</a></li>
+<li><a href="https://expressjs.com/en/advanced/best-practice-security/">Express: Production Security Best Practices</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

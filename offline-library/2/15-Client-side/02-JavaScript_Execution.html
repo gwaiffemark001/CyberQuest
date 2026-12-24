@@ -1,0 +1,44 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="javascript-execution">JavaScript Execution</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>A JavaScript injection vulnerability is a subtype of cross site scripting (XSS) that involves the ability to inject arbitrary JavaScript code that is executed by the application inside the victim's browser. This vulnerability can have many consequences, like the disclosure of a user's session cookies that could be used to impersonate the victim, or, more generally, it can allow the attacker to modify the page content seen by the victims or the application's behavior.</p>
+<p>JavaScript injection vulnerabilities can occur when the application lacks proper user-supplied input and output validation. As JavaScript is used to dynamically populate web pages, this injection occurs during this content processing phase and consequently affects the victim.</p>
+<p>When testing for this vulnerability, consider that some characters are treated differently by different browsers. For reference, see <a href="https://owasp.org/www-community/attacks/DOM_Based_XSS">DOM-based XSS</a>.</p>
+<p>Here is an example of a script that does not perform any validation of the variable <code>rr</code>. The variable contains user-supplied input via the query string, and additionally does not apply any form of encoding:</p>
+<pre><code class="language-js">var rr = location.search.substring(1);
+if(rr) {
+    window.location=decodeURIComponent(rr);
+}
+</code></pre>
+<p>This implies that an attacker could inject JavaScript code simply by submitting the following query string: <code>www.victim.com/?javascript:alert(1)</code>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify sinks and possible JavaScript injection points.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Consider a page that contains the following script:</p>
+<pre><code class="language-html">&lt;script&gt;
+function loadObj(){
+    var cc=eval('('+aMess+')');
+    document.getElementById('mess').textContent=cc.message;
+}
+
+if(window.location.hash.indexOf('message')==-1) {
+    var aMess='({&quot;message&quot;:&quot;Hello User!&quot;})';
+} else {
+    var aMess=location.hash.substr(window.location.hash.indexOf('message=')+8)
+}
+&lt;/script&gt;
+</code></pre>
+<p>The above code contains a source <code>location.hash</code> that is controlled by the attacker that can inject directly in the <code>message</code> value a JavaScript Code to take the control of the user browser.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

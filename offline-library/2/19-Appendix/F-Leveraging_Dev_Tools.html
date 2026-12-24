@@ -1,0 +1,306 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="f-leveraging-dev-tools-leveraging-dev-tools">F. Leveraging Dev Tools {#leveraging-dev-tools}</h1>
+<p>This appendix outlines various details for using in-browser Developer Tools functionality to aid in security testing activities.</p>
+<p>In-browser functionality is not a substitute for Dynamic Application Security Testing (DAST) tools, Static Application Security Testing (SAST) tools, or a tester's experience. However, it can be leveraged for some testing activities and report production related tasks.</p>
+<h2 id="accessing-dev-tools">Accessing Dev Tools</h2>
+<p>You can open Dev Tools in several ways.</p>
+<ol>
+<li>Via the keyboard shortcut <code>F12</code>.</li>
+<li>Via the keyboard shortcut <code>ctrl</code> + <code>shift</code> + <code>i</code> on Windows.</li>
+<li>Via the keyboard shortcut <code>cmd</code> + <code>option</code> + <code>i</code> on Mac.</li>
+<li>Via the web page right-click context menu and then selecting <code>Inspect</code> in Google Chrome.</li>
+<li>Via the web page right-click context menu and then selecting <code>Inspect Element</code> in Mozilla Firefox.</li>
+<li>Via the triple dot 'kabob' menu in Google Chrome then selecting <code>More Tools</code> and then <code>Developer Tools</code>.</li>
+<li>Via the triple line 'hamburger' (or 'pancake') menu in Mozilla Firefox then selecting <code>More tools</code> and then <code>Web Developer Tools</code>.</li>
+</ol>
+<blockquote>
+<p>Note: The majority of the instructions below assume that Dev Tools is already open or active.</p>
+</blockquote>
+<h2 id="capabilities">Capabilities</h2>
+<table>
+<thead>
+<tr>
+<th>Functionality</th>
+<th style="text-align: center;">Chrome*</th>
+<th style="text-align: center;">Firefox</th>
+<th style="text-align: center;">Safari</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User-Agent Switching</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+</tr>
+<tr>
+<td>Edit/Resend Requests</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">N</td>
+</tr>
+<tr>
+<td>Cookie Editing</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">N</td>
+</tr>
+<tr>
+<td>Local Storage Editing</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">N</td>
+</tr>
+<tr>
+<td>Disable CSS</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+</tr>
+<tr>
+<td>Disable JavaScript</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+</tr>
+<tr>
+<td>View HTTP Headers</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+</tr>
+<tr>
+<td>Screenshots</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">N</td>
+</tr>
+<tr>
+<td>Offline Mode</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">N</td>
+</tr>
+<tr>
+<td>Encoding and Decoding</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+</tr>
+<tr>
+<td>Responsive Design Mode</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+<td style="text-align: center;">Y</td>
+</tr>
+</tbody>
+</table>
+<p><code>*</code> Anything that applies to Google Chrome should be applicable to all Chromium-based applications. This includes Microsoft Edge, which moved to Chromium around 2019 and 2020.</p>
+<h2 id="user-agent-switching">User-Agent Switching</h2>
+<h3 id="related-testing">Related Testing</h3>
+<ul>
+<li><a href="../08-Authentication/05-Browser_Cache_Weaknesses.html">Browser Cache Weaknesses</a></li>
+</ul>
+<h3 id="google-chrome">Google Chrome</h3>
+<ol>
+<li>Click on triple dot 'kabob' menu on the right side of the Developer Tools pane, select <code>More tools</code> then select <code>Network conditions</code>.</li>
+<li>In the <code>User agent</code> section, clear the <code>Use browser default</code> checkbox.</li>
+<li>Select the user agent from dropdown menu or enter a custom user agent.</li>
+</ol>
+<p>The override only applies while Dev Tools is open in that tab.</p>
+<h3 id="mozilla-firefox">Mozilla Firefox</h3>
+<ol>
+<li>Open <code>Responsive Design Mode</code> (see <a href="#responsive-design-mode">Responsive Design Mode</a>).</li>
+<li>Enter the <a href="https://developers.whatismybrowser.com/useragents/explore/">User-Agent</a> you need in the user agent field of the toolbar at the top of the page.</li>
+</ol>
+<p>To change it for the whole browser instead:</p>
+<ol>
+<li>Navigate to Firefox’s <code>about:config</code> page and click <code>Accept the Risk and Continue</code>.</li>
+<li>Enter <code>general.useragent.override</code> into the search field.</li>
+<li>If the preference doesn't exist, select <code>String</code> and click the <code>+</code> (Add) button.</li>
+<li>Set the value to the user agent you need.</li>
+</ol>
+<p>Later click the <code>Delete</code> button to the right of the <code>general.useragent.override</code> preference to switch back to the default user agent.</p>
+<h2 id="editresend-requests">Edit/Resend Requests</h2>
+<h3 id="related-testing_1">Related Testing</h3>
+<ul>
+<li><a href="../08-Authentication/README.html">Authentication Testing</a></li>
+<li><a href="../09-Authorization/README.html">Authorization Testing</a></li>
+<li><a href="../10-Session_Management/README.html">Session Management Testing</a></li>
+<li><a href="../11-Injection/README.html">Injection Testing</a></li>
+<li><a href="../14-Business_Logic/README.html">Business Logic Testing</a></li>
+</ul>
+<h3 id="mozilla-firefox_1">Mozilla Firefox</h3>
+<ol>
+<li>Select the <code>Network</code> tab.</li>
+<li>Perform any action in the web application.</li>
+<li>Right-click on the HTTP request from the list and select <code>Edit and Resend</code>.</li>
+<li>Make desired modifications and click on the <code>Send</code> button.</li>
+<li>Right-click on the modified request and select <code>Open in New Tab</code>.</li>
+</ol>
+<h3 id="google-chrome_1">Google Chrome</h3>
+<ol>
+<li>Select the <code>Network</code> tab.</li>
+<li>Perform any action in the web application.</li>
+<li>Right-click on the HTTP request from the list and select <code>Copy &gt; Copy as fetch</code>.</li>
+<li>Paste the provided JavaScript code into the <code>Console</code> tab.</li>
+<li>Make any required modifications, and then hit enter to send the request.</li>
+</ol>
+<h2 id="cookie-editing">Cookie Editing</h2>
+<h3 id="related-testing_2">Related Testing</h3>
+<ul>
+<li><a href="../08-Authentication/README.html">Authentication Testing</a></li>
+<li><a href="../09-Authorization/README.html">Authorization Testing</a></li>
+<li><a href="../10-Session_Management/README.html">Session Management Testing</a></li>
+<li><a href="../10-Session_Management/02-Cookies_Attributes.html">Cookies Attributes</a></li>
+</ul>
+<h3 id="google-chrome_2">Google Chrome</h3>
+<ol>
+<li>Click the <code>Application</code> tab.</li>
+<li>Expand <code>Cookies</code> under the <code>Storage</code> heading.</li>
+<li>Select the relevant domain name.</li>
+<li>Double-click in the <code>Value</code> column to edit any cookie value.</li>
+</ol>
+<blockquote>
+<p>Note: Cookies can be deleted once selected by pressing the <code>delete</code> key, or from the right-click context menu.</p>
+</blockquote>
+<h3 id="mozilla-firefox_2">Mozilla Firefox</h3>
+<ol>
+<li>Click the <code>Storage</code> tab.</li>
+<li>Expand the <code>Cookies</code> section.</li>
+<li>Select the relevant domain name.</li>
+<li>Double-click in the <code>Value</code> column to edit any cookie value.</li>
+</ol>
+<blockquote>
+<p>Note: Cookies can be deleted once selected by pressing the <code>delete</code> key, or with various options from the right-click context menu.</p>
+</blockquote>
+<h2 id="local-storage-editing">Local Storage Editing</h2>
+<h3 id="related-testing_3">Related Testing</h3>
+<ul>
+<li><a href="../15-Client-side/11-Browser_Storage.html">Browser Storage</a></li>
+</ul>
+<h3 id="google-chrome_3">Google Chrome</h3>
+<ol>
+<li>Click the <code>Application</code> tab.</li>
+<li>Expand <code>Local Storage</code> under the <code>Storage</code> heading.</li>
+<li>Select the relevant domain name.</li>
+<li>Double-click in the applicable Cell to edit the <code>Key</code> or <code>Value</code>.</li>
+</ol>
+<blockquote>
+<p>Note: Editing <code>Session Storage</code> or <code>IndexedDB</code> follows essentially the same steps.</p>
+<p>Note: Items can be added or deleted via the right-click context menu.</p>
+</blockquote>
+<h3 id="mozilla-firefox_3">Mozilla Firefox</h3>
+<ol>
+<li>Click the <code>Storage</code> tab.</li>
+<li>Expand the <code>Local Storage</code> section.</li>
+<li>Select the relevant domain name.</li>
+<li>Double-click in the applicable Cell to edit the <code>Key</code> or <code>Value</code>.</li>
+</ol>
+<blockquote>
+<p>Note: Editing <code>Session Storage</code> or <code>IndexedDB</code> follows essentially the same steps.</p>
+<p>Note: Items can be added or deleted via the right-click context menu.</p>
+</blockquote>
+<h2 id="disable-css">Disable CSS</h2>
+<h3 id="related-testing_4">Related Testing</h3>
+<ul>
+<li><a href="../15-Client-side/06-Client-side_Resource_Manipulation.html">Client-side Resource Manipulation</a></li>
+</ul>
+<h3 id="general">General</h3>
+<p>All major browsers support manipulating CSS leveraging the Dev Tools Console and JavaScript functionality. In the Console, <code>$</code> is a shortcut for <code>document.querySelector()</code> and only returns the first match unless the page loads jQuery, so these use <code>document.querySelectorAll()</code>:</p>
+<ul>
+<li>To remove all external style sheets: <code>document.querySelectorAll('link[rel="stylesheet"]').forEach(el =&gt; el.remove());</code></li>
+<li>To remove all internal style sheets: <code>document.querySelectorAll('style').forEach(el =&gt; el.remove());</code></li>
+<li>To remove all in-line styles: <code>document.querySelectorAll('[style]').forEach(el =&gt; el.removeAttribute('style'));</code></li>
+<li>To remove everything from head tag: <code>document.head.remove();</code></li>
+</ul>
+<h3 id="mozilla-firefox_4">Mozilla Firefox</h3>
+<p>Firefox can also turn off all page styles without the Console: press <code>alt</code> to show the menu bar, then select <code>View</code>, <code>Page Style</code> and <code>No Style</code>.</p>
+<h2 id="disable-javascript">Disable JavaScript</h2>
+<h3 id="google-chrome_4">Google Chrome</h3>
+<ol>
+<li>Click on triple dot 'kabob' menu on the right side of the web developer toolbar and click on <code>Settings</code>.</li>
+<li>On the <code>Preferences</code> tab, under the <code>Debugger</code> section, check the <code>Disable JavaScript</code> checkbox.</li>
+</ol>
+<p>Alternatively, open the Command Menu with <code>ctrl</code> + <code>shift</code> + <code>p</code> (<code>cmd</code> + <code>shift</code> + <code>p</code> on Mac), type <code>Disable JavaScript</code> and press enter.</p>
+<h3 id="mozilla-firefox_5">Mozilla Firefox</h3>
+<ol>
+<li>On the dev tools <code>Debugger</code> tab, click on the settings gear button in the upper right corner of the developer toolbar.</li>
+<li>Select <code>Disable JavaScript</code> from the dropdown (this is an enable/disable menu item; when JavaScript is disabled, the menu item has a check mark).</li>
+</ol>
+<h2 id="view-http-headers">View HTTP Headers</h2>
+<h3 id="related-testing_5">Related Testing</h3>
+<ul>
+<li><a href="../05-Information_Gathering/README.html">Information Gathering</a></li>
+</ul>
+<h3 id="google-chrome_5">Google Chrome</h3>
+<ol>
+<li>On the <code>Network</code> tab in Dev Tools select any URL or request.</li>
+<li>In the pane that opens next to the request list, select the <code>Headers</code> tab.</li>
+</ol>
+<h3 id="mozilla-firefox_6">Mozilla Firefox</h3>
+<ol>
+<li>On the <code>Network</code> tab in Dev Tools select any URL or request.</li>
+<li>In the pane that opens next to the request list, select the <code>Headers</code> tab. Turn on the <code>Raw</code> toggle to see the headers as they were sent.</li>
+</ol>
+<h2 id="screenshots">Screenshots</h2>
+<h3 id="related-testing_6">Related Testing</h3>
+<ul>
+<li><a href="../18-Reporting/README.html">Reporting</a></li>
+</ul>
+<h3 id="google-chrome_6">Google Chrome</h3>
+<ol>
+<li>Press on the <code>Toggle Device Toolbar</code> button or press <code>ctrl</code> + <code>shift</code> + <code>m</code>.</li>
+<li>Click the triple dot 'kabob' menu in the Device Toolbar.</li>
+<li>Select <code>Capture screenshot</code> or <code>Capture full size screenshot</code>.</li>
+</ol>
+<p>The same commands are available from the Command Menu (<code>ctrl</code> + <code>shift</code> + <code>p</code>) without the Device Toolbar.</p>
+<h3 id="mozilla-firefox_7">Mozilla Firefox</h3>
+<ol>
+<li>Press <code>ctrl</code> + <code>shift</code> + <code>s</code> (<code>cmd</code> + <code>shift</code> + <code>s</code> on Mac), or right-click the page and select <code>Take Screenshot</code>.</li>
+<li>Select either the <code>Save full page</code> or <code>Save visible</code> option, or drag to select an area.</li>
+</ol>
+<h2 id="offline-mode">Offline Mode</h2>
+<h3 id="google-chrome_7">Google Chrome</h3>
+<ol>
+<li>Navigate to <code>Network</code> tab.</li>
+<li>In the throttling dropdown (<code>No throttling</code> by default) select <code>Offline</code>.</li>
+</ol>
+<h3 id="mozilla-firefox_8">Mozilla Firefox</h3>
+<ol>
+<li>Press <code>alt</code> to show the menu bar, then select <code>File</code> and <code>Work Offline</code>.</li>
+</ol>
+<h2 id="encoding-and-decoding">Encoding and Decoding</h2>
+<h3 id="related-testing_7">Related Testing</h3>
+<ul>
+<li>Many (perhaps even most) types of <a href="../04-Introduction_and_Objectives/README.html">Web Application Security Testing</a> can benefit from various types of encoding.</li>
+</ul>
+<h3 id="general_1">General</h3>
+<p>All major browsers support encoding and decoding strings in various ways leveraging the Dev Tools Console and JavaScript functionality:</p>
+<ul>
+<li>base64 encode: <code>btoa("string-to-encode")</code> &amp; base64 decode: <code>atob("string-to-decode")</code> - built-in JavaScript functions that are used to encode a string to base64 and decode a string from base64.</li>
+<li>URL encode: <code>encodeURIComponent("string-to-encode")</code> &amp; URL decode: <code>decodeURIComponent("string-to-decode")</code> - It encodes and decodes user-supplied input that will be used as a part of a URL, and it encodes all characters that have special meanings in a URL, including reserved characters.</li>
+<li>URI encode: <code>encodeURI()</code> and URI decode: <code>decodeURI()</code> are functions used to encode and decode a complete URI, such as query parameters, path segments, or fragments, including special characters but excluding the reserved characters such as <code>:/?#[]@!$'()*+,;=</code> which have special meanings in a URL.</li>
+</ul>
+<p>For an example that combines percent-encoding and Base64, see <a href="D-Fuzzing.html#layered-encoding">Layered Encoding</a>.</p>
+<h2 id="responsive-design-mode">Responsive Design Mode</h2>
+<h3 id="related-testing_8">Related Testing</h3>
+<ul>
+<li><a href="../08-Authentication/05-Browser_Cache_Weaknesses.html">Browser Cache Weaknesses</a></li>
+<li><a href="../08-Authentication/09-Weaker_Authentication_in_Alternative_Channel.html">Weaker Authentication in Alternative Channel</a></li>
+<li><a href="../15-Client-side/08-Clickjacking.html">Clickjacking</a></li>
+</ul>
+<h3 id="google-chrome_8">Google Chrome</h3>
+<ol>
+<li>Click the <code>Toggle device toolbar</code> button or press <code>ctrl</code> + <code>shift</code> + <code>m</code>.</li>
+</ol>
+<h3 id="mozilla-firefox_9">Mozilla Firefox</h3>
+<ol>
+<li>Click the <code>Responsive Design Mode</code> button or press <code>ctrl</code> + <code>shift</code> + <code>m</code>.</li>
+</ol>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://web.archive.org/web/20240228195355/https://getmantra.com/web-app-security-testing-with-browsers/">Web App Security Testing with Browsers</a></li>
+<li><a href="https://www.blackhillsinfosec.com/webcast-free-tools-how-to-use-developer-tools-and-javascript-in-webapp-pentests/">Black Hills Information Security - Webcast: Free Tools! How to Use Developer Tools and JavaScript in Webapp Pentests</a></li>
+<li><a href="https://github.com/gregmalcolm/wacky-wandas-wicked-weapons-frontend/blob/fix-it/README.md">Greg Malcolm - Chrome Developer Tools: Raiding the Armory</a></li>
+<li><a href="https://techblog.willshouse.com/2012/01/03/most-common-user-agents/">List of UserAgent Strings</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

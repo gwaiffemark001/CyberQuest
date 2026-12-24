@@ -1,0 +1,50 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="user-registration-process">User Registration Process</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-IDNT-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Some websites offer a user registration process that automates (or semi-automates) the provisioning of system access to users. The identity requirements for access vary from positive identification to none at all, depending on the security requirements of the system. Many public applications completely automate the registration and provisioning process because the size of the user base makes it impossible to manage manually. However, many corporate applications will provision users manually, so this test case may not apply.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Verify that the identity requirements for user registration are aligned with business and security requirements.</li>
+<li>Validate the registration process.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Verify that the identity requirements for user registration are aligned with business and security requirements:</p>
+<ol>
+<li>Can anyone register for access?</li>
+<li>Are registrations vetted by a human prior to provisioning, or are they automatically granted if the criteria are met?</li>
+<li>Can the same person or identity register multiple times?</li>
+<li>Can users register for different roles or permissions?</li>
+<li>What proof of identity is required for a registration to be successful?</li>
+<li>Are registered identities verified?</li>
+</ol>
+<p>Validate the registration process:</p>
+<ol>
+<li>Can identity information be easily forged or faked?</li>
+<li>Can the exchange of identity information be manipulated during registration?</li>
+</ol>
+<h3 id="example">Example</h3>
+<p>In the WordPress example below, registration asks only for a username and an email address. The password is set through a link sent to that address, so the only identification requirement is access to the mailbox.</p>
+<p>\
+<em>Figure 7.2-1: WordPress Registration Page</em></p>
+<p>In contrast, <a href="https://support.google.com/accounts/answer/27441">creating a Google Account</a> requires a name, birthday, gender, username, and password, and offers to add and verify a phone number. The username can be a new Gmail address or an existing email address. Only the phone number and an existing email address can be verified, but the identification requirements are still stricter than WordPress.</p>
+<p>Some applications may also automatically grant privileged roles to users when they register an account with an email address from a trusted domain. If ownership of the email address is not validated as part of the registration process, this could allow an attacker to gain access to a privileged account by registering a new user on that domain.</p>
+<p>Alternatively, if the application only performs partial matching of the domain, it may be possible to register a privileged account using other similar domains. For example, if the application checks for email addresses ending in <code>example.org</code>, it may be possible to use the <code>notexample.org</code> domain. If it checks for <code>@example.org</code> anywhere in the email address, it may be possible to use <code>@example.org.attacker.com</code>.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Implement identification and verification requirements that correspond to the security requirements of the information the credentials protect.</p>
+<h2 id="tools">Tools</h2>
+<p>An HTTP proxy can be a useful tool to test this control.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://mashable.com/2011/06/09/user-registration-design/">User Registration Design</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

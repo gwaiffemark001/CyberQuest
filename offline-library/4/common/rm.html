@@ -1,0 +1,30 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="rm">rm</h1>
+<blockquote>
+<p>Remove files or directories.
+See also: <code>rmdir</code>, <code>trash</code>.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/rm-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/rm-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Remove specific files:</li>
+</ul>
+<p><code>rm {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Remove specific files ignoring nonexistent ones:</li>
+</ul>
+<p><code>rm {{[-f|--force]}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Remove specific files interactively prompting before each removal:</li>
+</ul>
+<p><code>rm {{[-i|--interactive]}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Remove specific files printing info about each removal:</li>
+</ul>
+<p><code>rm {{[-v|--verbose]}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Remove specific files and directories recursively:</li>
+</ul>
+<p><code>rm {{[-r|--recursive]}} {{path/to/file_or_directory1 path/to/file_or_directory2 ...}}</code></p>
+<ul>
+<li>Remove empty directories (this is considered the safe method):</li>
+</ul>
+<p><code>rm {{[-d|--dir]}} {{path/to/directory}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,146 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="xml-security-cheat-sheet">XML Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>While the specifications for XML and XML schemas provide you with the tools needed to protect XML applications, they also include multiple security flaws. They can be exploited to perform multiple types of attacks, including file retrieval, server side request forgery, port scanning, and brute forcing. This cheat sheet will make you aware of how attackers can exploit the different possibilities in XML used in libraries and software using two possible attack surfaces:</p>
+<ul>
+<li><strong>Malformed XML Documents</strong>: Exploiting vulnerabilities that occur when applications encounter XML documents that are not well-formed.</li>
+<li><strong>Invalid XML Documents</strong>: Exploiting vulnerabilities that occur when documents that do not have the expected structure.</li>
+</ul>
+<h2 id="dealing-with-malformed-xml-documents">Dealing with malformed XML documents</h2>
+<p>An XML document is malformed if it does not adhere to the XML syntax. A conforming parser rejects a malformed document and stops processing it, and the application should display an error message rather than continue. This is a syntax-level failure, distinct from a document that is well-formed but invalid against its schema. Typical causes are a missing end tag, elements ordered into a nonsensical structure, and forbidden characters.</p>
+<p><strong>To deal with malformed documents, use an XML processor that follows the W3C specifications, accept only well-formed documents, verify the contents of each element, and process only values within predefined boundaries.</strong></p>
+<p>Malformed input can also be expensive: some parsers take longer on malformed documents than on well-formed ones, which enables an asymmetric resource-consumption attack that becomes a denial of service when the attacker can send many documents. Compare the processing time of a malformed document with its well-formed equivalent to judge the exposure.</p>
+<p>Some parsers can be configured to run in recovery mode, which accepts and corrects some malformed documents. Recovery has no predefined rules, so the result depends on the parser and its version, and two parsers can disagree about what the document contains. For example, <code>lxml</code> and PHP accept nested comments in recovery mode, although the specification forbids <code>--</code> inside comments. Content obtained this way cannot be trusted for integrity-sensitive processing. <strong>Do not enable recovery mode (for example, <code>recover=True</code> in lxml or <code>XML_PARSE_RECOVER</code> in libxml2) for untrusted input.</strong></p>
+<p>Separately, canonicalization replaces CDATA sections with their character content and escapes the special characters in it (<a href="https://www.w3.org/TR/xml-c14n11/">W3C: Canonical XML 1.1</a>). The parsed value stays the same, but the serialized bytes change, and this happens to well-formed input too. Code that compares, signs, or filters the serialized form must account for this.</p>
+<p><strong>Coercive parsing</strong> is a separate attack on nesting depth: deeply nested elements can deplete the parser's resources and overflow the stack (<a href="https://www.ioactive.com/wp-content/uploads/2018/05/Arnaboldi-XML-Schema-Vulnerabilities-1.pdf">Arnaboldi, Assessing and Exploiting XML Schema's Vulnerabilities, section 1.3</a>). Leaving out the end tags only halves the payload size. The same attack works with a well-formed document, so disabling recovery mode does not prevent it. Arnaboldi reports a denial-of-service attack on Firefox that used 30,000 unterminated elements, tracked for Firefox 3.0.x as <a href="https://nvd.nist.gov/vuln/detail/CVE-2009-1232">CVE-2009-1232</a>. Limit nesting depth as well as total size. A simplified example:</p>
+<pre><code class="language-xml">&lt;A1&gt;
+ &lt;A2&gt;
+  &lt;A3&gt;
+   ...
+    &lt;A30000&gt;
+</code></pre>
+<h2 id="violation-of-xml-specification-rules">Violation of XML Specification Rules</h2>
+<p>Unexpected consequences may result from manipulating documents using parsers that do not follow W3C specifications. <strong>It may be possible to achieve crashes and/or code execution when the software does not properly verify how to handle incorrect XML structures. Feeding the software with fuzzed XML documents may expose this behavior.</strong></p>
+<h2 id="dealing-with-invalid-xml-documents">Dealing with invalid XML documents</h2>
+<p><strong>Attackers may introduce unexpected values in documents to take advantage of an application that does not verify whether the document contains a valid set of values.</strong> Treat schema validation as a fail-closed contract: accept a document only after the entire document passes validation; otherwise reject it. More than one schema language can be layered (structural validation first, value restrictions second, for example). Streaming validators can deliver content before reporting a later validation failure, so do not commit application effects until all validation succeeds, and discard buffered results on failure.</p>
+<p>Each XML document should be validated against a precisely defined <a href="https://www.w3.org/TR/xmlschema-2/">XML Schema</a> (not a <a href="https://www.w3schools.com/xml/xml_dtd_intro.asp">DTD</a>) in which every element and attribute carries explicit restrictions. The principles:</p>
+<ul>
+<li><strong>Validate against a strict, versioned, local schema.</strong> Compile the schema from files kept with the application (or from a known-good, integrity-checked repository) instead of following the schema location hints embedded in the document. If schema files are retrieved remotely, use secure, encrypted transport. Hint-driven loading fetches attacker-influenced URLs, and the Java Development Kit (JDK) documentation notes that "the use of schema location hints introduces a vulnerability to denial-of-service attacks" (<a href="https://docs.oracle.com/javase/8/docs/api/javax/xml/validation/SchemaFactory.html">javax.xml.validation.SchemaFactory</a>). Keep the schema under version control, and re-validate whenever either the schema or the documents change.</li>
+<li><strong>Reject, do not repair.</strong> If validation fails, refuse the entire document. "Mostly valid" documents are exactly the shape used to smuggle a semantics-changing element past review.</li>
+<li><strong>Restrict every value with the schema's own <a href="https://www.w3.org/TR/xmlschema-2/#facets">facets</a>.</strong> For strings, use <code>length</code> for a fixed length, or <code>minLength</code> and <code>maxLength</code> for a range, together with <code>pattern</code> or <code>enumeration</code> for allowed values. For numbers and amounts, use decimal types with <code>minInclusive</code>/<code>maxInclusive</code> and <code>totalDigits</code>/<code>fractionDigits</code> rather than floating point. Specify explicit units for measures, and explicit formats where a value is consumed by a legacy backend instead of the schema-checked pipeline.</li>
+<li><strong>Type by meaning, not by length.</strong> Where the receiving system enforces its own type (a database column, a currency type), the schema type should express the same size and range so the two layers cannot disagree about what was stored.</li>
+<li><strong>Keep documents small and shallow.</strong> Enforce document-size, nesting-depth, and element-count limits when receiving and parsing XML. In the schema, set an appropriate finite <code>maxOccurs</code> for repeated elements rather than <code>maxOccurs="unbounded"</code>. Follow the <a href="https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html">XML External Entity Prevention Cheat Sheet</a> for DTD and external-entity hardening. Schema validation is a second line of defense, not a replacement for parser hardening and resource limits.</li>
+</ul>
+<p>Schema validity is not data authorization: a valid document can still come from an unprivileged user, so value-level authorization (resolving identifiers against server-side state instead of trusting document content, for example) remains the application's job.</p>
+<p>The following element definition is the concise example for this section; facets restrict both its size and its vocabulary:</p>
+<pre><code class="language-xml">&lt;xs:element name=&quot;country&quot;&gt;
+ &lt;xs:simpleType&gt;
+  &lt;xs:restriction base=&quot;xs:string&quot;&gt;
+   &lt;xs:length value=&quot;2&quot;/&gt;
+   &lt;xs:pattern value=&quot;[A-Z]{2}&quot;/&gt;
+  &lt;/xs:restriction&gt;
+ &lt;/xs:simpleType&gt;
+&lt;/xs:element&gt;
+</code></pre>
+<h3 id="jumbo-payloads">Jumbo Payloads</h3>
+<p>Large XML documents can exhaust server resources through buffering, parsing, validation, or application processing. Small documents can also trigger disproportionate resource use through entity expansion or external resource retrieval. Both can lead to <a href="https://cwe.mitre.org/data/definitions/400.html">uncontrolled resource consumption</a>.</p>
+<h4 id="traditional-jumbo-payloads">Traditional Jumbo Payloads</h4>
+<p>Traditional jumbo payloads make the document itself very large, in one of two ways:</p>
+<ul>
+<li><strong>Depth attack:</strong> a huge number of elements, element names, and/or element values.</li>
+<li><strong>Width attack:</strong> a huge number of attributes, attribute names, and/or attribute values.</li>
+</ul>
+<pre><code class="language-xml">&lt;SOAPENV:ENVELOPE XMLNS:SOAPENV=&quot;HTTP://SCHEMAS.XMLSOAP.ORG/SOAP/ENVELOPE/&quot;
+                  XMLNS:EXT=&quot;HTTP://COM/IBM/WAS/WSSAMPLE/SEI/ECHO/B2B/EXTERNAL&quot;&gt;
+ &lt;SOAPENV:HEADER LARGENAME1=&quot;LARGEVALUE&quot;
+                 LARGENAME2=&quot;LARGEVALUE2&quot;
+                 LARGENAME3=&quot;LARGEVALUE3&quot; …&gt;
+ ...
+</code></pre>
+<h4 id="small-jumbo-payloads">"Small" Jumbo Payloads</h4>
+<p>A very small document can have the same effect. An attacker can send it many times per second to consume most or all of the available resources:</p>
+<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot;?&gt;
+&lt;!DOCTYPE root [
+ &lt;!ENTITY file SYSTEM &quot;http://attacker/huge.xml&quot; &gt;
+]&gt;
+&lt;root&gt;&amp;file;&lt;/root&gt;
+</code></pre>
+<h4 id="limiting-jumbo-payloads">Limiting Jumbo Payloads</h4>
+<p>Enforce the size, depth, and count limits from <a href="#dealing-with-invalid-xml-documents">Dealing with invalid XML documents</a> while parsing, before excessive resources are consumed, and also limit text and attribute-value lengths. These limits on the original input do not bound entity expansion or external resource retrieval. For those, follow <a href="#xml-entity-expansion">XML Entity Expansion</a>.</p>
+<h3 id="schema-poisoning">Schema Poisoning</h3>
+<p><strong>When an attacker is capable of introducing modifications to a schema, there could be multiple high-risk consequences. In particular, the effect of these consequences will be more dangerous if the schemas are using <a href="https://www.w3schools.com/xml/xml_dtd_intro.asp">DTD</a> (e.g., file retrieval, denial of service).</strong> An attacker could exploit this type of vulnerability in numerous scenarios, always depending on the location of the schema.</p>
+<h4 id="local-schema-poisoning">Local Schema Poisoning</h4>
+<p><strong>Local schema poisoning happens when schemas are available in the same host, whether or not the schemas are embedded in the same XML document.</strong></p>
+<h5 id="embedded-schema">Embedded Schema</h5>
+<p><strong>The most trivial type of schema poisoning takes place when the schema is defined within the same XML document.</strong> Consider the following, unknowingly vulnerable example provided by the W3C :</p>
+<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot;?&gt;
+&lt;!DOCTYPE note [
+ &lt;!ELEMENT note (to,from,heading,body)&gt;
+ &lt;!ELEMENT to (#PCDATA)&gt;
+ &lt;!ELEMENT from (#PCDATA)&gt;
+ &lt;!ELEMENT heading (#PCDATA)&gt;
+ &lt;!ELEMENT body (#PCDATA)&gt;
+]&gt;
+&lt;note&gt;
+ &lt;to&gt;Tove&lt;/to&gt;
+ &lt;from&gt;Jani&lt;/from&gt;
+ &lt;heading&gt;Reminder&lt;/heading&gt;
+ &lt;body&gt;Don't forget me this weekend&lt;/body&gt;
+&lt;/note&gt;
+</code></pre>
+<p>All restrictions on the note element could be removed or altered, allowing the sending of any type of data to the server. Furthermore, if the server is processing external entities, the attacker could use the schema, for example, to read remote files from the server. <strong>This type of schema only serves as a suggestion for sending a document, but it must contain a way to check the embedded schema integrity to be used safely. Attacks through embedded schemas are commonly used to exploit external entity expansions. Embedded XML schemas can also assist in port scans of internal hosts or brute force attacks.</strong></p>
+<h5 id="incorrect-permissions">Incorrect Permissions</h5>
+<p><strong>You can often circumvent the risk of using remotely tampered versions by processing a local schema.</strong></p>
+<pre><code class="language-xml">&lt;!DOCTYPE note SYSTEM &quot;note.dtd&quot;&gt;
+&lt;note&gt;
+ &lt;to&gt;Tove&lt;/to&gt;
+ &lt;from&gt;Jani&lt;/from&gt;
+ &lt;heading&gt;Reminder&lt;/heading&gt;
+ &lt;body&gt;Don't forget me this weekend&lt;/body&gt;
+&lt;/note&gt;
+</code></pre>
+<p><strong>However, if the local schema does not contain the correct permissions, an internal attacker could alter the original restrictions.</strong> The following line exemplifies a schema using permissions that allow any user to make modifications:</p>
+<pre><code class="language-text">-rw-rw-rw-  1 user  staff  743 Jan 15 12:32 note.dtd
+</code></pre>
+<p>The permissions set on <code>name.dtd</code> allow any user on the system to make modifications. This vulnerability is clearly not related to the structure of an XML or a schema, but since these documents are commonly stored in the filesystem, it is worth mentioning that an attacker could exploit this type of problem.</p>
+<h4 id="remote-schema-poisoning">Remote Schema Poisoning</h4>
+<p><strong>Schemas defined by external organizations are normally referenced remotely. If capable of diverting or accessing the network's traffic, an attacker could cause a victim to fetch a distinct type of content rather than the one originally intended.</strong></p>
+<h5 id="man-in-the-middle-mitm-attack">Man-in-the-Middle (MitM) Attack</h5>
+<p>When documents reference remote schemas using the unencrypted Hypertext Transfer Protocol (HTTP), the communication is performed in plain text and an attacker could easily tamper with traffic. <strong>When XML documents reference remote schemas using an HTTP connection, the connection could be sniffed and modified before reaching the end user:</strong></p>
+<pre><code class="language-xml">&lt;!DOCTYPE note SYSTEM &quot;http://example.com/note.dtd&quot;&gt;
+&lt;note&gt;
+ &lt;to&gt;Tove&lt;/to&gt;
+ &lt;from&gt;Jani&lt;/from&gt;
+ &lt;heading&gt;Reminder&lt;/heading&gt;
+ &lt;body&gt;Don't forget me this weekend&lt;/body&gt;
+&lt;/note&gt;
+</code></pre>
+<p>The remote file <code>note.dtd</code> could be susceptible to tampering when transmitted using the unencrypted HTTP protocol. One tool available to facilitate this type of attack is mitmproxy .</p>
+<h5 id="dns-cache-poisoning">DNS-Cache Poisoning</h5>
+<p>Domain Name System (DNS) cache poisoning can change the IP address returned by a forward hostname lookup and redirect a schema connection. With HTTPS, the client must also <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-4.3.4">verify the certificate against the requested hostname</a>. DNS redirection alone does not let an attacker substitute schema content when that verification succeeds.</p>
+<p>The previous example referenced the host <code>example.com</code> using an unencrypted protocol.</p>
+<p>When switching to HTTPS, the location of the remote schema is <code>https://example.com/note.dtd</code>. Suppose a hostname lookup normally returns the following address:</p>
+<pre><code class="language-bash">$ host example.com
+example.com has address 1.1.1.1
+</code></pre>
+<p>If an attacker compromises the DNS being used, the previous hostname could now point to a new, different IP controlled by the attacker <code>2.2.2.2</code>:</p>
+<pre><code class="language-bash">$ host example.com
+example.com has address 2.2.2.2
+</code></pre>
+<p>The redirected HTTPS connection must fail if the attacker cannot present a certificate trusted for <code>example.com</code>. Content substitution requires an additional failure, such as disabled certificate verification or compromise of the certificate trust chain or legitimate server credentials. Keep certificate and hostname verification enabled and stop schema retrieval on verification failure. HTTPS authenticates the server; it does not make a schema safe if the legitimate host is compromised.</p>
+<h5 id="evil-employee-attack">Evil Employee Attack</h5>
+<p>When third parties host and define schemas, the contents are not under the control of the schemas' users. <strong>Any modifications introduced by a malicious employee-or an external attacker in control of these files-could impact all users processing the schemas. Subsequently, attackers could affect the confidentiality, integrity, or availability of other services (especially if the schema in use is <a href="https://www.w3schools.com/xml/xml_dtd_intro.asp">DTD</a>).</strong></p>
+<h3 id="xml-entity-expansion">XML Entity Expansion</h3>
+<p><strong>Processing a <a href="https://www.w3.org/TR/xml/#dt-entdecl">DTD</a> from untrusted input enables two kinds of attack.</strong> Internal entities alone can exhaust memory and CPU (<a href="https://cwe.mitre.org/data/definitions/776.html">CWE-776</a>): nested entities that each reference the next layer several times expand exponentially (the "billion laughs" attack), and many references to one large entity expand quadratically. These attacks need no external entity or network access, so blocking external entities does not stop them. External entities add local file disclosure (<a href="https://cwe.mitre.org/data/definitions/611.html">CWE-611</a>) and requests to internal network resources (<a href="https://cwe.mitre.org/data/definitions/918.html">SSRF</a>). One small document is enough to read a local file:</p>
+<pre><code class="language-xml">&lt;!DOCTYPE contact [
+  &lt;!ENTITY xxe SYSTEM &quot;file:///etc/passwd&quot;&gt;
+]&gt;
+&lt;contact&gt;&amp;xxe;&lt;/contact&gt;
+</code></pre>
+<p>When the resolved entity is not reflected in the response or in an error message, the attacker can still confirm the attack or retrieve content out of band through <a href="https://portswigger.net/web-security/xxe/blind">parameter entities and a remote DTD</a>. An external DTD reference in the <code>DOCTYPE</code> makes the parser fetch a URL even without any entity declaration (see <a href="#remote-schema-poisoning">Remote Schema Poisoning</a>).</p>
+<p>Disable DTD processing for untrusted XML; this blocks all of the attacks above. If a DTD is genuinely required, disable external entities and external DTD loading, and enforce entity expansion and entity size limits (for Java, see the processing limits in the <a href="https://docs.oracle.com/en/java/javase/25/security/java-api-xml-processing-jaxp-security-guide.html">JAXP Security Guide</a>). Parser-specific settings are in the <a href="XML_External_Entity_Prevention_Cheat_Sheet.html">XML External Entity Prevention Cheat Sheet</a>.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.w3.org/TR/xml/">W3C: Extensible Markup Language (XML) 1.0</a></li>
+<li><a href="https://www.w3.org/TR/xmlschema11-2/">W3C: XML Schema Definition Language (XSD) 1.1, Part 2 — Datatypes</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/25/security/java-api-xml-processing-jaxp-security-guide.html">Oracle Java 25: JAXP Security Guide</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

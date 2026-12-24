@@ -1,0 +1,211 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-reconnaissance">WebAssembly Reconnaissance</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-WASM-01</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>WebAssembly (Wasm) is a binary instruction format delivered to the browser as a compiled module. Because it is not human-readable at first glance, it is often treated as opaque and therefore safer than JavaScript. In practice, just like traditional desktop binaries, Wasm modules can be located, fingerprinted, and analyzed.</p>
+<p>Reconnaissance is the first step in WebAssembly security testing. This phase focuses on locating Wasm modules within the web application, identifying the toolchain that produced them, checking for exposed debugging artifacts such as source maps, DWARF (Debugging With Attributed Record Formats), and the <code>name</code> section, and mapping the infrastructure attack surface (URLs, API endpoints, hosts) that the modules reveal.</p>
+<p>This phase only collects information about the target. It deliberately stops before decompiling the code, reading its logic, or running the module under a debugger. Successfully gathering this intelligence provides the foundational map required for the subsequent testing phases.</p>
+<p>This chapter focuses on browser-delivered Wasm modules. Reconnaissance of Wasm running outside the browser (WASI runtimes, edge or serverless platforms) differs, because modules are usually not served to the client and must be obtained through other means. See the <a href="00-WebAssembly_Testing_Overview.html">WebAssembly Testing Overview</a> for the distinction.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Find all WebAssembly modules loaded by the target application, including those not named <code>.wasm</code>, compressed, lazy-loaded, loaded through <code>fetch</code>, and manual instantiation, or embedded in JavaScript.</li>
+<li>Identify the compiler toolchain and source language (such as C/C++, Rust, Go, or .NET) from section metadata, imports, exports, and glue code.</li>
+<li>Detect exposed debugging artifacts: source maps, DWARF information, and the <code>name</code> custom section.</li>
+<li>Map the infrastructure attack surface by extracting embedded URLs, API endpoints, and internal hostnames or IP addresses.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="locating-webassembly-modules">Locating WebAssembly Modules</h3>
+<p>WebAssembly binaries are loaded by JavaScript, usually asynchronously. The most direct way to discover them is through the browser's developer tools and by inspecting the client-side JavaScript.</p>
+<h4 id="browser-developer-tools">Browser Developer Tools</h4>
+<ol>
+<li>Open Developer Tools and go to the <strong>Network</strong> tab.</li>
+<li>Reload the target application and interact with it so that lazily loaded features are triggered.</li>
+<li>In Chrome and Edge, select the <strong>Wasm</strong> filter to display only WebAssembly requests. Firefox has no dedicated Wasm filter, so search the request list for <code>.wasm</code> and check the content type column for <code>application/wasm</code>.</li>
+<li>Check Web Workers and Service Workers as well. They are common places where Wasm is loaded, and their traffic may appear under separate targets in the DevTools.</li>
+</ol>
+<h4 id="inspecting-the-javascript-code">Inspecting the JavaScript Code</h4>
+<p>If the application uses lazy loading or bundling, search the JavaScript files for the WebAssembly loading APIs:</p>
+<ul>
+<li><code>WebAssembly.instantiate</code> / <code>WebAssembly.instantiateStreaming</code></li>
+<li><code>WebAssembly.compile</code> / <code>WebAssembly.compileStreaming</code></li>
+<li><code>new WebAssembly.Module</code> / <code>new WebAssembly.Instance</code></li>
+</ul>
+<p>Applications do not always load Wasm through a plain <code>.wasm</code> URL. A module may be fetched with <code>fetch</code> or <code>XMLHttpRequest</code> and then instantiated manually from an <code>ArrayBuffer</code>, decompressed in JavaScript before instantiation, or assembled from several chunks. In these cases the Network tab shows only a generic request, so searching for the loading APIs above is the more reliable approach.</p>
+<p>If a module is created at runtime and never appears as a downloadable request, it can be captured at the point of instantiation. For example, a script injected before the application code runs (using DevTools Local Overrides, a snippet run before page load, or a user-script extension) can wrap the API and keep a copy of the bytes:</p>
+<pre><code class="language-js">const _instantiate = WebAssembly.instantiate;
+window.__wasmDumps = [];
+WebAssembly.instantiate = function (source, ...rest) {
+  if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) {
+    window.__wasmDumps.push(new Uint8Array(source.buffer || source).slice());
+  }
+  return _instantiate.call(this, source, ...rest);
+};
+</code></pre>
+<p>The same wrapping approach applies to <code>WebAssembly.compile</code>, <code>WebAssembly.Module</code>, and the streaming variants (which receive a <code>Response</code> rather than bytes and require cloning it). The captured bytes can then be saved to a file for the analysis steps below.</p>
+<h4 id="embedded-modules">Embedded Modules</h4>
+<p>Wasm binaries may also be embedded directly in JavaScript to avoid an extra HTTP request. Look for:</p>
+<ul>
+<li>Large Base64 strings passed through <code>atob</code> or a custom decoder into a <code>Uint8Array</code>.</li>
+<li><code>data:</code> URIs such as <code>data:application/octet-stream;base64,</code>.</li>
+<li>Very long string literals, often containing many escaped or non-ASCII characters, that are decoded by a helper function at startup and passed to one of the APIs above.</li>
+</ul>
+<p>Emscripten builds with the <code>SINGLE_FILE</code> option do this. Recent Emscripten versions embed the binary with a custom UTF-8 string encoding by default (Base64 is used only if <code>SINGLE_FILE_BINARY_ENCODE</code> is disabled), so the second and third patterns are the ones most likely to be seen in current builds. See the <a href="https://emscripten.org/docs/tools_reference/settings_reference.html#single-file-binary-encode">Emscripten settings reference</a> for details. Because the encoding differs between versions, the instantiation-time capture shown above is often easier than decoding the string by hand.</p>
+<h4 id="identifying-wasm-files-by-content">Identifying Wasm Files by Content</h4>
+<p>Do not rely on the file extension or the MIME type alone. Modules may be served as <code>.bin</code>, <code>.dat</code>, or with no extension, or compressed as <code>.wasm.gz</code> or <code>.wasm.br</code>. Compressed files must be decompressed first (for example with <code>gunzip</code> or <code>brotli -d</code>) before the header can be checked. Browsers decompress <code>Content-Encoding</code> responses transparently, so a file saved from DevTools is usually already decompressed, while one fetched with a command-line tool may not be.</p>
+<p>Every Wasm binary starts with the same 8-byte header (the magic bytes <code>\0asm</code> followed by the version):</p>
+<pre><code class="language-text">00 61 73 6D 01 00 00 00
+</code></pre>
+<p>A downloaded file can be checked with <code>file module.bin</code> or <code>od -An -tx1 -N8 module.bin</code>. In JavaScript source, the same header appears as the Base64 prefix <code>AGFzbQ</code>.</p>
+<p>If a file that the application loads as a module does not start with these bytes and is not compressed, the application may encode or encrypt it and decode it in JavaScript before loading it. In that case, read the decoding routine in the glue code and apply it to the downloaded file to obtain the real binary.</p>
+<p>Once the header is confirmed, check that the module is valid using <code>wasm-validate</code> from the WebAssembly Binary Toolkit (WABT):</p>
+<pre><code class="language-sh">wasm-validate module.wasm
+</code></pre>
+<p>If validation fails because the module uses newer language features (for example garbage collection), retry with <code>--enable-all</code>.</p>
+<p>Note that <code>WebAssembly.instantiateStreaming</code> and <code>WebAssembly.compileStreaming</code> require the server to send the <code>application/wasm</code> MIME type, so a Wasm file served with a different type may indicate a server misconfiguration.</p>
+<h3 id="inspecting-custom-sections">Inspecting Custom Sections</h3>
+<p>Once a module is downloaded, list its sections with <code>wasm-objdump</code> (part of WABT). Most of the remaining reconnaissance steps are answered by this one output:</p>
+<pre><code class="language-sh">wasm-objdump -h module.wasm
+</code></pre>
+<p>Look for the following custom sections:</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>What it reveals</th>
+<th>Covered in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>producers</code></td>
+<td>Source language and tools used to build the module</td>
+<td>Identifying the Compiler and Toolchain</td>
+</tr>
+<tr>
+<td><code>sourceMappingURL</code></td>
+<td>URL of an external source map</td>
+<td>Source Maps</td>
+</tr>
+<tr>
+<td><code>.debug_*</code>, <code>external_debug_info</code></td>
+<td>DWARF debug information, embedded or in a separate file</td>
+<td>DWARF Debug Information</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>Original function and variable names</td>
+<td>Name Section</td>
+</tr>
+</tbody>
+</table>
+<p>Custom sections are optional and can be removed at any time. A module with no custom sections at all is common in production builds.</p>
+<h3 id="identifying-the-compiler-and-toolchain">Identifying the Compiler and Toolchain</h3>
+<p>Knowing whether a module was compiled from C/C++, Rust, Go, or another language helps the tester understand its memory model, calling conventions, runtime behavior, and expected JavaScript glue code.</p>
+<p>This information can also help prioritize subsequent security testing. For example, a native-language toolchain may indicate that memory safety, linear-memory handling, unsafe operations, and native-to-JavaScript boundary interactions deserve closer examination, while framework-specific toolchains can point to their corresponding runtime and integration surfaces.</p>
+<p>Compiler identification should be used to guide test selection and prioritization, not as evidence that a particular vulnerability is present.</p>
+<h4 id="automated-detection">Automated Detection</h4>
+<p>Tools such as WASM-Hunter can provide a quick compiler/toolchain identification by scanning the Wasm binary for characteristic strings, symbols, imports, and runtime markers.</p>
+<pre><code class="language-sh">wasm-hunter -compiler -i target_module.wasm
+</code></pre>
+<p>Automated identification is heuristic rather than definitive. Optimized, stripped, or obfuscated modules may remove or alter the markers used for detection, so the result should be treated as an initial classification and manually verified when possible.</p>
+<h4 id="manual-identification">Manual Identification</h4>
+<p>When automated detection is unavailable or produces an uncertain result, inspect multiple indicators rather than relying on a single signature.</p>
+<p>The <code>producers</code> custom section is often a useful direct indicator because toolchains may record the languages and tools used to build the module, such as <code>clang</code>, <code>rustc</code>, or <code>wasm-bindgen</code>. You can inspect this using WABT's <code>wasm-objdump</code>:</p>
+<pre><code class="language-sh">wasm-objdump -s -j producers module.wasm
+</code></pre>
+<p>The <code>producers</code> section is optional and is often missing from optimized or hardened builds. In that case, examine the module's imports, exports, runtime strings, associated JavaScript glue code, and surrounding build artifacts. Imports and exports can be listed with <code>wasm-objdump -x -j Import module.wasm</code> and <code>wasm-objdump -x -j Export module.wasm</code>. Treat individual indicators as hints and, where possible, confirm the identification using a second independent indicator:</p>
+<ul>
+<li>Emscripten (C/C++): Imports such as <code>emscripten_resize_heap</code>, <code>__syscall_*</code>, or <code>invoke_*</code>. A generic <code>env</code> import module is not sufficient evidence because other toolchains use it as well. Release builds usually minify import names (for example, a module named <code>a</code>), which hides these patterns.</li>
+<li>WASI: An import module such as <code>wasi_snapshot_preview1</code> or <code>wasi_unstable</code> indicates a core module built against WASI Preview 1 (WASI 0.1), a flat set of functions. WASI Preview 2 (0.2) and 0.3 binaries are instead components that import typed WIT interfaces such as <code>wasi:filesystem</code> or <code>wasi:http</code>, and <code>wasm-tools component wit</code> prints their interface. Neither form identifies the source language, and Emscripten modules import <code>wasi_snapshot_preview1</code> too, so additional markers must be checked.</li>
+<li>Rust (wasm-bindgen): Imports or exports starting with <code>__wbindgen_</code> or <code>__wbg_</code>, an import module named <code>wbg</code>, and a generated <code>*_bg.wasm</code> file next to a <code>*_bg.js</code> glue file. The <code>producers</code> section typically lists <code>rustc</code> and <code>wasm-bindgen</code>.</li>
+<li>Go: The <code>wasm_exec.js</code> glue file, an import module named <code>gojs</code> (Go 1.21 and later) or <code>go</code> (older releases), and strings such as <code>runtime.wasmExit</code>, <code>runtime.gopanic</code>, or <code>Go build ID</code>. Recent Go versions also add a custom section named <code>go:buildid</code>.</li>
+<li>.NET (Blazor WebAssembly): A <code>dotnet.wasm</code> or <code>dotnet.native.wasm</code> file loaded from a <code>_framework/</code> path. Before .NET 10, a <code>blazor.boot.json</code> manifest is also present. From .NET 10 the boot configuration is inlined into <code>dotnet.js</code>.</li>
+<li>AssemblyScript: Release builds have almost no markers: typically a single <code>env.abort</code> import and a <code>memory</code> export. Debug builds keep paths such as <code>~lib/rt/</code> in the <code>name</code> section, and modules built with <code>--exportRuntime</code> export functions like <code>__new</code> and <code>__pin</code>.</li>
+</ul>
+<p>No single marker should be considered conclusive. The strongest identification comes from combining multiple independent indicators, such as <code>producers</code> metadata, runtime symbols, imports/exports, glue code, and deployment artifacts.</p>
+<p>Stripping and obfuscation can defeat most of the markers above. Removing the <code>producers</code> and <code>name</code> sections, minifying import and export names, and tree-shaking runtime helpers are common in release builds, and a tester may be unable to identify the toolchain at all. An inconclusive result is a valid outcome of this phase and should be recorded as such, rather than guessed.</p>
+<h3 id="testing-for-source-maps-and-debugging-symbols">Testing for Source Maps and Debugging Symbols</h3>
+<p>Developers sometimes leave debugging artifacts in production builds. This is a finding by itself, and it also gives the tester a large amount of context.</p>
+<h4 id="source-maps">Source Maps</h4>
+<p>Similar to JavaScript, a WebAssembly module can reference an external source map. The reference is stored in a custom section named <code>sourceMappingURL</code>, whose content is the URL of the map file (for example <code>module.wasm.map</code>).</p>
+<p>If the section is not present, request likely locations such as <code>module.wasm.map</code> directly. The JavaScript glue code may also reference its own source map, through a <code>//# sourceMappingURL=</code> comment or a <code>SourceMap</code> response header. That map describes the JavaScript rather than the module, but it can still expose original source files.</p>
+<p>If a map is accessible, open the <strong>Sources</strong> (or <strong>Debugger</strong>) tab in the browser. The browser parses the map and shows the original file layout. How much is recovered depends on the map:</p>
+<ul>
+<li>If the map contains <code>sourcesContent</code>, or the referenced source files are downloadable, the original source code can be read.</li>
+<li>Otherwise only file paths and line mappings are recovered, which still reveals project structure, dependency names, and developer paths.</li>
+</ul>
+<h4 id="dwarf-debug-information">DWARF Debug Information</h4>
+<p>For C, C++, and Rust, debugging data is more commonly shipped as DWARF than as a source map. At the reconnaissance stage, only check whether it is present: either as <code>.debug_*</code> sections inside the module, or as an <code>external_debug_info</code> section pointing to a separate debug file ("split DWARF") that may be downloadable from the server.</p>
+<h4 id="name-section">Name Section</h4>
+<p>Even when source maps and DWARF are removed, the <code>name</code> custom section is sometimes left in place. It contains the original names of functions and, in some cases, local variables. Check for it in the section listing, and dump it with:</p>
+<pre><code class="language-sh">wasm-objdump -x -j name module.wasm
+</code></pre>
+<p>Names from Rust and C++ are usually mangled. Recovered names such as <code>check_license_key</code> or <code>encrypt_password</code> provide immediate targets for further analysis.</p>
+<h3 id="attack-surface-mapping-urls-apis-and-ips">Attack Surface Mapping (URLs, APIs, and IPs)</h3>
+<p>WebAssembly modules often contain hardcoded infrastructure details. Typical examples include:</p>
+<ul>
+<li>Back-end API base URLs and paths (<code>https://api.example.com/v2/</code>, <code>/internal/admin/</code>).</li>
+<li>WebSocket and other non-HTTP endpoints (<code>wss://realtime.example.com</code>).</li>
+<li>Staging, development, or internal hostnames (<code>build-server.corp.local</code>, <code>staging-api.example.com</code>).</li>
+<li>Private IP addresses and ports (<code>10.x.x.x</code>, <code>172.16-31.x.x</code>, <code>192.168.x.x</code>).</li>
+<li>Third-party service URLs, such as analytics, license-check, or update servers.</li>
+</ul>
+<p>Extracting this routing information maps the application's back-end architecture and can reveal endpoints that are not referenced anywhere in the visible JavaScript.</p>
+<h4 id="automated-extraction">Automated Extraction</h4>
+<p><code>wasm-hunter</code> can automate this extraction from a local file or a remote URL:</p>
+<pre><code class="language-sh">wasm-hunter -i target_module.wasm
+</code></pre>
+<h4 id="manual-extraction">Manual Extraction</h4>
+<p>The same information can be collected with generic tools, which is useful when a dedicated tool is unavailable. String literals are stored in the module's data segments, so they can be searched directly in the binary:</p>
+<pre><code class="language-sh"># URLs and endpoints
+strings -n 6 module.wasm | grep -Eio '(https?|wss?|ftp)://[^[:space:]&quot;'&quot;'&quot;']+'
+
+# Common internal hostname patterns and API paths
+strings -n 6 module.wasm | grep -Ei '\.(internal|local|corp|lan)\b|/api/|/v[0-9]+/'
+
+# Private IPv4 addresses
+strings -n 6 module.wasm | grep -Eo '\b(10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.[0-9]{1,3}\.[0-9]{1,3}\b'
+
+# Same search for UTF-16 strings (used by some toolchains such as .NET)
+strings -n 6 -el module.wasm | grep -Ei 'https?://'
+</code></pre>
+<p>The raw data segments can also be dumped for manual review with <code>wasm-objdump -s -j Data module.wasm</code>. Strings that are compressed, encrypted, or assembled at runtime will not appear in these results, and strings found in the JavaScript glue code or in accompanying configuration files should be collected as well.</p>
+<p>(Note: Extracting actual credentials, tokens, and cryptographic keys from the binary is outside the scope of reconnaissance.)</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="00-WebAssembly_Testing_Overview.html">WebAssembly Testing Overview</a></li>
+<li><a href="../05-Information_Gathering/05-Review_Web_Page_Content_for_Information_Leakage.html">Review Web Page Content for Information Leakage (WSTG-INFO-05)</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Do not ship source maps, DWARF data, or split debug files to production. Keep debugging and symbol information in a restricted symbol server or other controlled environment.</li>
+<li>Remove unnecessary debugging and build metadata from release builds. For example, <code>wasm-strip</code> (WABT) removes all custom sections, and <code>wasm-opt --strip-debug --strip-producers</code> (Binaryen) removes debug information and the <code>producers</code> section. Configure the compiler and linker to produce stripped release artifacts where supported.</li>
+<li>Do not hardcode internal hostnames, IP addresses, credentials, or sensitive endpoints in client-delivered modules. Treat anything delivered to the browser as public.</li>
+<li>Serve Wasm with the correct <code>application/wasm</code> MIME type, and verify that source maps, debug artifacts, and other non-production build files are not publicly accessible.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/WebAssembly/wabt">WebAssembly Binary Toolkit (WABT)</a> - Includes <code>wasm-objdump</code> for listing sections, imports, exports, and names, and <code>wasm-strip</code>. Also provides <code>wasm2wat</code> and <code>wasm-decompile</code>, which belong to later analysis phases.</li>
+<li><a href="https://github.com/bytecodealliance/wasm-tools">wasm-tools</a> - Bytecode Alliance toolkit with a section and structure dump (<code>wasm-tools objdump</code>) and a parser that can serve as an alternative to WABT.</li>
+<li><a href="https://github.com/WebAssembly/binaryen">Binaryen</a> - Provides <code>wasm-opt</code>, used for stripping debug information and the <code>producers</code> section, and <code>wasm-dis</code> for disassembly.</li>
+<li><a href="https://github.com/Galaxy-sc/WASM-Hunter">WASM-Hunter</a> - Static analysis tool for Attack Surface Mapping and fast-path compiler detection, with direct remote URL scanning.</li>
+<li><code>strings</code>, <code>od</code>, <code>file</code>, <code>grep</code> - Generic utilities sufficient for header checks and basic string extraction.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://webassembly.github.io/spec/core/appendix/custom.html">WebAssembly Specification: Custom Sections and the Name Section</a></li>
+<li><a href="https://github.com/WebAssembly/tool-conventions/blob/main/Debugging.md">WebAssembly tool-conventions: Debugging (sourceMappingURL, external_debug_info, DWARF)</a></li>
+<li><a href="https://github.com/WebAssembly/tool-conventions/blob/main/ProducersSection.md">WebAssembly tool-conventions: Producers Section</a></li>
+<li><a href="https://yurydelendik.github.io/webassembly-dwarf/">WebAssembly DWARF Debugging Standard</a></li>
+<li><a href="https://emscripten.org/docs/tools_reference/settings_reference.html#single-file-binary-encode">Emscripten Settings Reference: SINGLE_FILE_BINARY_ENCODE</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

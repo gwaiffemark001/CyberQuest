@@ -1,0 +1,38 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="tail">tail</h1>
+<blockquote>
+<p>Display the last part of a file.
+See also: <code>head</code>.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/tail-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/tail-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Show last 10 lines in a file:</li>
+</ul>
+<p><code>tail {{path/to/file}}</code></p>
+<ul>
+<li>Show last 10 lines of multiple files:</li>
+</ul>
+<p><code>tail {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Show last 5 lines in file:</li>
+</ul>
+<p><code>tail {{[-5|--lines 5]}} {{path/to/file}}</code></p>
+<ul>
+<li>Print a file from a specific line number:</li>
+</ul>
+<p><code>tail {{[-n|--lines]}} +{{count}} {{path/to/file}}</code></p>
+<ul>
+<li>Print a specific count of bytes from the end of a given file:</li>
+</ul>
+<p><code>tail {{[-c|--bytes]}} {{count}} {{path/to/file}}</code></p>
+<ul>
+<li>Print the last lines of a given file and keep reading it until <code>&lt;Ctrl c&gt;</code>:</li>
+</ul>
+<p><code>tail {{[-f|--follow]}} {{path/to/file}}</code></p>
+<ul>
+<li>Keep reading file until <code>&lt;Ctrl c&gt;</code>, even if the file is inaccessible:</li>
+</ul>
+<p><code>tail {{[-F|--retry --follow]}} {{path/to/file}}</code></p>
+<ul>
+<li>Show last <code>count</code> lines in a file and refresh every <code>seconds</code> seconds:</li>
+</ul>
+<p><code>tail {{[-n|--lines]}} {{count}} {{[-s|--sleep-interval]}} {{seconds}} {{[-f|--follow]}} {{path/to/file}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,78 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="api-broken-object-level-authorization">API Broken Object Level Authorization</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-APIT-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Broken Object Level Authorization (BOLA) occurs when an API does not properly enforce authorization checks for each object accessed by the client. Attackers can manipulate object identifiers in API requests (such as IDs, GUIDs, or tokens) to access or modify resources they are not authorized to. This vulnerability is critical in APIs due to their direct access to underlying objects and the prevalence of APIs in modern applications.</p>
+<p>Exploiting BOLA can lead to unauthorized access to sensitive data, user impersonation, horizontal privilege escalation (accessing other users' resources), and vertical privilege escalation (gaining unauthorized admin-level access).</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>The objective of this test is to identify whether the API enforces proper object-level authorization checks, ensuring that users can only access and manipulate objects they are authorized to interact with.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="understand-api-endpoints-and-object-references">Understand API Endpoints and Object References</h3>
+<p>Review API documentation (e.g. OpenAPI specification), traffic, or use an interception proxy (e.g., Burp Suite, ZAP) to identify endpoints that accept object identifiers of interest. These could be in the form of IDs, UUIDs, or other references.</p>
+<p>Examples:</p>
+<ul>
+<li><code>GET /api/users/{user_id}</code></li>
+<li><code>GET /api/orders/{order_id}</code></li>
+<li><code>POST /graphql</code>\
+        <code>query: {user(id: "123") }</code></li>
+</ul>
+<p>With the knowledge gained in the previous step, review and collect third-party object identifiers (such as user IDs or order IDs) that can be used subsequently in the object identifiers manipulation.</p>
+<p>Additionally, generate a list of potential object identifiers for brute-force. For example, if an API is retrieving a purchase order from an authenticated user, generate various purchase order IDs for testing.</p>
+<h3 id="manipulate-object-identifiers-in-api-requests">Manipulate Object Identifiers in API Requests</h3>
+<p>With the goal to determine if users can access or modify objects they do not own by altering object identifiers in API request, change the object identifier (e.g., user ID, order ID) in the URL or request body.</p>
+<p>Example: Modify a request like <code>GET /api/users/123/profile</code> (where 123 is the current user ID) to <code>GET /api/users/124/profile</code> (where 124 is another user's ID).</p>
+<p>Depending on the application context, utilize two different accounts to perform the tests. With an account A, create resources that exclusively belongs to that account (e.g. purchase order) and with an account B, try to access the resource from account A (e.g. purchase order).</p>
+<h3 id="test-object-level-access-with-different-http-methods">Test Object-Level Access with Different HTTP Methods</h3>
+<p>Test various HTTP methods for BOLA vulnerabilities:</p>
+<ul>
+<li>GET: try accessing unauthorized objects by manipulating the object ID in the request.</li>
+<li>POST/PUT/PATCH: attempt to create or modify objects that belong to other users.</li>
+<li>DELETE: try to delete an object owned by another user.</li>
+<li>QUERY: if the API supports the <a href="../06-Configuration_and_Deployment_Management/05-HTTP_Methods.html#query"><code>QUERY</code> method</a>, send a request whose content asks for objects that belong to other users. <code>QUERY</code> carries its criteria in the request body, so checks written for <code>GET</code> query parameters may not cover it.</li>
+</ul>
+<h3 id="test-bola-in-graphql-apis">Test BOLA in GraphQL APIs</h3>
+<p>For GraphQL APIs, send a query with a modified object ID in the query parameters (see <a href="08-GraphQL.html">GraphQL</a>):</p>
+<p>Example: <code>query { user(id: "124") { name, email } }</code>.</p>
+<h3 id="test-for-bulk-object-access">Test for Bulk Object Access</h3>
+<p>Test if the API allows unauthorized bulk access to objects. This could happen in endpoints that return lists of objects.</p>
+<p>Example: <code>GET /api/users</code> returns data for all users instead of only the authenticated user’s data.</p>
+<h2 id="indicators-of-bola">Indicators of BOLA</h2>
+<ul>
+<li>Successful exploitation: if modifying an object ID in the request returns data or allows actions on objects that belong to other users, the API is vulnerable to BOLA.</li>
+<li>Error responses: properly secured APIs in general would return <code>403 Forbidden</code> or <code>401 Unauthorized</code> for unauthorized object access. A <code>200 OK</code> response for another user's object indicates BOLA.</li>
+<li>Inconsistent responses: if some endpoints enforce authorization and others do not, it points to incomplete or inconsistent security controls.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Object Ownership Checks: ensure that object-level authorization checks are performed for every API request. Always verify that the user making the request is authorized to access the requested object.</li>
+<li>Role-Based Access Control (RBAC): implement RBAC policies that define which roles can access or modify specific objects.</li>
+<li>Least Privilege Principle: apply the principle of least privilege to ensure that users can only access the minimum set of objects they need for their role.</li>
+<li>Use UUIDs or Non-Sequential IDs: prefer non-predictable, non-sequential object identifiers (e.g., UUIDs instead of simple integers) to make enumeration and brute-force attacks harder.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>ZAP: automated scanners or manual proxy tools can help test object references in API requests.</li>
+<li>Burp Suite: use the Repeater or Intruder tools to manipulate object IDs and send multiple requests to test access control.</li>
+<li><a href="https://github.com/PortSwigger/autorize">Autorize</a> (Burp extension): Browse the API as a high-privilege user while Autorize repeats each request with a low-privilege user's session and with no session, and flags responses that look the same.</li>
+<li>Postman: send requests with altered object IDs and observe the responses.</li>
+<li>Fuzzing Tools: use the ZAP Fuzzer, Burp Intruder, or <a href="https://github.com/ffuf/ffuf">ffuf</a> to iterate through object IDs and check for unauthorized access.</li>
+<li>Practice Labs: <a href="https://github.com/OWASP/crAPI">OWASP crAPI</a> and <a href="https://github.com/erev0s/VAmPI">VAmPI</a> are intentionally vulnerable APIs for practicing this test.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/">OWASP API Security Top 10: BOLA</a></li>
+<li><a href="../09-Authorization/04-Insecure_Direct_Object_References.html">Insecure Direct Object References (IDOR)</a></li>
+<li><a href="08-GraphQL.html">GraphQL</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

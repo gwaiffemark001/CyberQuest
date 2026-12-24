@@ -1,0 +1,93 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="nosql-injection">NoSQL Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>NoSQL databases provide looser consistency restrictions than traditional SQL databases. By requiring fewer relational constraints and consistency checks, NoSQL databases often offer performance and scaling benefits. Yet these databases are still potentially vulnerable to injection attacks, even if they aren't using the traditional SQL syntax. Because these NoSQL injection attacks may execute within a <a href="https://en.wikipedia.org/wiki/Procedural_programming">procedural language</a>, rather than in the <a href="https://en.wikipedia.org/wiki/Declarative_programming">declarative SQL language</a>, the potential impacts are greater than traditional SQL injection.</p>
+<p>NoSQL database calls are written in the application's programming language, a custom API call, or formatted according to a common convention (such as <code>XML</code>, <code>JSON</code>, or <code>LINQ</code>). Malicious input targeting those specifications may not trigger the primarily application sanitization checks. For example, filtering out common HTML special characters such as <code>&lt; &gt; &amp; ;</code> will not prevent attacks against a JSON API, where special characters include <code>/ { } :</code>.</p>
+<p>There are hundreds of NoSQL databases available for use within an application, providing APIs in a variety of languages and relationship models. Each offers different features and restrictions. Because there is not a common language between them, example injection code will not apply across all NoSQL databases. For this reason, anyone testing for NoSQL injection attacks will need to familiarize themselves with the syntax, data model, and underlying programming language in order to craft specific tests.</p>
+<p>NoSQL injection attacks may execute in different areas of an application than traditional SQL injection. Where SQL injection would execute within the database engine, NoSQL variants may execute during within the application layer or the database layer, depending on the NoSQL API used and data model. Typically NoSQL injection attacks will execute where the attack string is parsed, evaluated, or concatenated into a NoSQL API call.</p>
+<p>Additional timing attacks may be relevant to the lack of concurrency checks within a NoSQL database. These are not covered under injection testing. At the time of writing MongoDB is the most widely used NoSQL database, and so all examples will feature MongoDB APIs.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify NoSQL injection points.</li>
+<li>Assess whether query operators or server-side JavaScript can be injected.</li>
+<li>Assess the severity of the injection and the level of access that can be achieved through it.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="operator-injection">Operator Injection</h3>
+<p>Many applications pass decoded request data straight into a query object. If the application or framework turns structured input into objects, a tester can replace an expected value with a query operator. JSON APIs accept such objects directly:</p>
+<pre><code class="language-json">{&quot;username&quot;: &quot;admin&quot;, &quot;password&quot;: {&quot;$ne&quot;: null}}
+</code></pre>
+<p>Frameworks that parse bracket notation into nested objects, such as PHP, or Express with the <code>extended</code> query parser or <code>express.urlencoded({ extended: true })</code> (both the default before Express 5), produce the same object from a query string or form body such as <code>username=admin&amp;password[$ne]=x</code>. If the application builds a query like <code>find({ username: input.username, password: input.password })</code>, the password condition becomes "not equal to <code>x</code>" and the login succeeds without the password.</p>
+<p>To test for operator injection:</p>
+<ul>
+<li>Replace string values with operator objects, such as <code>{"$ne": null}</code>, <code>{"$gt": ""}</code>, or <code>{"$exists": true}</code>, in JSON bodies, and use bracket notation (<code>param[$ne]=x</code>) in query strings and form bodies.</li>
+<li>Use <code>{"$regex": "^a"}</code> and similar patterns to extract a value one character at a time from differences between responses.</li>
+<li>Use <code>$in</code> and <code>$nin</code> with arrays to match many values at once, for example to enumerate usernames.</li>
+</ul>
+<h3 id="nosql-injection-vulnerabilities-in-mongodb">NoSQL Injection Vulnerabilities in MongoDB</h3>
+<p>The MongoDB API expects BSON (Binary JSON) calls, and includes a secure BSON query assembly tool. However, according to MongoDB documentation - unserialized JSON and <a href="https://docs.mongodb.org/manual/faq/developers/#javascript">JavaScript expressions</a> are permitted in several alternative query parameters. The most commonly used API call allowing arbitrary JavaScript input is the <code>$where</code> operator.</p>
+<p>The MongoDB <code>$where</code> operator typically is used as a simple filter or check, as it is within SQL.</p>
+<p><code>db.myCollection.find( { $where: "this.credits`` ``==`` ``this.debits" } );</code></p>
+<p>Optionally JavaScript is also evaluated to allow more advanced conditions.</p>
+<p><code>db.myCollection.find( { $where: function() { return obj.credits - obj.debits &lt; 0; } } );</code></p>
+<p>Starting in MongoDB 8.0, server-side JavaScript (<code>$where</code>, <code>$function</code>, and <code>$accumulator</code>) is deprecated, but it still runs unless it has been disabled in the server configuration, so test for it on any version.</p>
+<h3 id="example-1">Example 1</h3>
+<p>If an attacker were able to manipulate the data passed into the <code>$where</code> operator, that attacker could include arbitrary JavaScript to be evaluated as part of the MongoDB query. An example vulnerability is exposed in the following code, if user input is passed directly into the MongoDB query without sanitization.</p>
+<p><code>db.myCollection.find( { active: true, $where: function() { return obj.credits - obj.debits &lt; $userInput; } } );;</code></p>
+<p>As with testing other types of injection, one does not need to fully exploit the vulnerability to demonstrate a problem. By injecting special characters relevant to the target API language, and observing the results, a tester can determine if the application correctly sanitized the input. For example within MongoDB, if a string containing any of the following special characters were passed unsanitized, it would trigger a database error.</p>
+<p><code>' " \ ; { }</code></p>
+<p>With normal SQL injection, a similar vulnerability would allow an attacker to execute arbitrary SQL commands - exposing or manipulating data at will. However, because JavaScript is a fully featured language, not only does this allow an attacker to manipulate data, but also to run arbitrary code. For example, instead of just causing an error when testing, a full exploit would use the special characters to craft valid JavaScript.</p>
+<p>This input <code>0;var date=new Date(); do{curDate = new Date();}while(curDate-date&lt;10000)</code> inserted into <code>$userInput</code> in the above example code would result in the following JavaScript function being executed. This specific attack string would case the entire MongoDB instance to execute at 100% CPU usage for 10 second.</p>
+<p><code>function() { return obj.credits - obj.debits &lt; 0;var date=new Date(); do{curDate = new Date();}while(curDate-date&lt;10000); }</code></p>
+<h3 id="example-2">Example 2</h3>
+<p>Even if the input used within queries is completely sanitized or parameterized, there is an alternate path in which one might trigger NoSQL injection. Many NoSQL instances have their own reserved variable names, independent of the application programming language.</p>
+<p>For example within MongoDB, the <code>$where</code> syntax itself is a reserved query operator. It needs to be passed into the query exactly as shown; any alteration would cause a database error. However, because <code>$where</code> is also a valid PHP variable name, it may be possible for an attacker to insert code into the query by creating a PHP variable named <code>$where</code>. The PHP MongoDB documentation explicitly warns developers:</p>
+<blockquote>
+<p>Please make sure that for all special query operators (starting with <code>$</code>) you use single quotes so that PHP doesn't try to replace <code>$exists</code> with the value of the variable <code>$exists</code>.</p>
+</blockquote>
+<p>Even if a query depended on no user input, such as the following example, an attacker could exploit MongoDB by replacing the operator with malicious data.</p>
+<p><code>db.myCollection.find( { $where: function() { return obj.credits - obj.debits &lt; 0; } } );</code></p>
+<p>One way to potentially assign data to PHP variables is via HTTP Parameter Pollution (see: <a href="18-HTTP_Parameter_Pollution.html">HTTP Parameter pollution</a>). By creating a variable named <code>$where</code> via parameter pollution, one could trigger a MongoDB error indicating that the query is no longer valid. Any value of <code>$where</code> other than the string <code>$where</code> itself, should suffice to demonstrate vulnerability. An attacker would develop a full exploit by inserting the following:</p>
+<p><code>$where: function() { //arbitrary JavaScript here }</code></p>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Check the type of every value before it is used in a query, and reject objects or arrays where a string or number is expected. A schema validation layer can enforce this.</li>
+<li>Build queries from explicitly chosen fields instead of passing request objects through.</li>
+<li>Reject or strip keys that start with <code>$</code> in user-supplied objects, for example with Mongoose's <code>sanitizeFilter</code> option.</li>
+<li>Disable server-side JavaScript if the application does not need it (the <code>security.javascriptEnabled</code> setting in MongoDB).</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org/">ZAP</a> and <a href="https://portswigger.net/burp">Burp Suite</a>, to resend requests with operator objects and bracket notation.</li>
+<li><a href="https://github.com/codingo/NoSQLMap">NoSQLMap</a>, to automate MongoDB injection and enumeration.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://portswigger.net/web-security/nosql-injection">PortSwigger Web Security Academy: NoSQL injection</a></li>
+<li><a href="https://www.mongodb.com/docs/manual/core/server-side-javascript/">MongoDB: Server-side JavaScript</a></li>
+</ul>
+<h3 id="injection-payloads">Injection Payloads</h3>
+<ul>
+<li><a href="https://github.com/cr0hn/nosqlinjection_wordlists">Injection payload wordlist with examples of NoSQL Injection for MongoDB</a></li>
+</ul>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://repository.root-me.org/Exploitation%20-%20Web/EN%20-%20NoSQL%20But%20Even%20Less%20Security.pdf">Bryan Sullivan from Adobe: "NoSQL, But Even Less Security"</a></li>
+<li><a href="https://erlend.oftedal.no/blog/?blogid=110">Erlend from Bekk Consulting: Security NOSQL-injection</a></li>
+<li><a href="https://www.syhunt.com/en/?n=Articles.NoSQLInjection">Felipe Aragon from Syhunt: "NoSQL/SSJS Injection"</a></li>
+<li><a href="https://docs.mongodb.org/manual/faq/developers/#how-does-mongodb-address-sql-or-query-injection">MongoDB Documentation: "How does MongoDB address SQL or Query injection?"</a></li>
+<li><a href="https://www.php.net/manual/en/book.mongodb.php">PHP Documentation: "MongoDB Driver Classes"</a></li>
+<li><a href="https://blog.websecurify.com/2014/08/hacking-nodejs-and-mongodb.html">Hacking NodeJS and MongoDB</a></li>
+<li><a href="https://blog.websecurify.com/2014/08/attacks-nodejs-and-mongodb-part-to.html">Attacking NodeJS and MongoDB</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,122 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ldap-injection">LDAP Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>The Lightweight Directory Access Protocol (LDAP) is used to store information about users, hosts, and many other objects. <a href="https://community.owasp.org/attacks/LDAP_Injection">LDAP injection</a> is a server-side attack, which could allow sensitive information about users and hosts represented in an LDAP structure to be disclosed, modified, or inserted. This is done by manipulating input parameters afterwards passed to internal search, add, and modify functions.</p>
+<p>A web application could use LDAP in order to let users authenticate or search other users' information inside a corporate structure. The goal of LDAP injection attacks is to inject LDAP search filters metacharacters in a query which will be executed by the application.</p>
+<p><a href="https://www.rfc-editor.org/rfc/rfc4515">RFC 4515</a> defines a grammar on how to build a search filter on LDAPv3.</p>
+<p>An LDAP search filter is constructed in Polish notation, also known as <a href="https://en.wikipedia.org/wiki/Polish_notation">Polish notation prefix notation</a>.</p>
+<p>This means that a pseudo code condition on a search filter like this:</p>
+<p><code>find("cn=John &amp; userPassword=mypass")</code></p>
+<p>will be represented as:</p>
+<p><code>find("(&amp;(cn=John)(userPassword=mypass))")</code></p>
+<p>Boolean conditions and group aggregations on an LDAP search filter could be applied by using the following metacharacters:</p>
+<table>
+<thead>
+<tr>
+<th>Metachar</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&amp;</td>
+<td>Boolean AND</td>
+</tr>
+<tr>
+<td>|</td>
+<td>Boolean OR</td>
+</tr>
+<tr>
+<td>!</td>
+<td>Boolean NOT</td>
+</tr>
+<tr>
+<td>=</td>
+<td>Equals</td>
+</tr>
+<tr>
+<td>~=</td>
+<td>Approx</td>
+</tr>
+<tr>
+<td>&gt;=</td>
+<td>Greater than</td>
+</tr>
+<tr>
+<td>&lt;=</td>
+<td>Less than</td>
+</tr>
+<tr>
+<td>*</td>
+<td>Any character</td>
+</tr>
+<tr>
+<td>()</td>
+<td>Grouping parenthesis</td>
+</tr>
+</tbody>
+</table>
+<p>More complete examples on how to build a search filter can be found in the related RFC.</p>
+<p>A successful exploitation of an LDAP injection vulnerability could allow the tester to:</p>
+<ul>
+<li>Access unauthorized content</li>
+<li>Evade application restrictions</li>
+<li>Gather unauthorized information</li>
+<li>Add or modify Objects inside LDAP tree structure</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify LDAP injection points.</li>
+<li>Assess the severity of the injection.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="example-1-search-filters">Example 1: Search Filters</h3>
+<p>Suppose a web application uses a search filter like the following one:</p>
+<p><code>searchfilter="(cn="+user+")"</code></p>
+<p>which is instantiated by an HTTP request like this:</p>
+<p><code>https://www.example.com/ldapsearch?user=John</code></p>
+<p>If the value <code>John</code> is replaced with a <code>*</code>, by sending the request:</p>
+<p><code>https://www.example.com/ldapsearch?user=*</code></p>
+<p>the filter will look like:</p>
+<p><code>searchfilter="(cn=*)"</code></p>
+<p>which matches every object with a 'cn' attribute equals to anything.</p>
+<p>If the application is vulnerable to LDAP injection, it will display some or all of the user's attributes, depending on the application's execution flow and the permissions of the LDAP connected user.</p>
+<p>A tester could use a trial-and-error approach, by inserting in the parameter <code>(</code>, <code>|</code>, <code>&amp;</code>, <code>*</code> and the other characters, in order to check the application for errors.</p>
+<h3 id="example-2-login">Example 2: Login</h3>
+<p>If a web application uses LDAP to check user credentials during the login process and it is vulnerable to LDAP injection, it is possible to bypass the authentication check by injecting an always true LDAP query (in a similar way to SQL and XPATH injection ).</p>
+<p>Suppose a web application uses a filter to match LDAP user/password pair.</p>
+<p><code>searchlogin= "(&amp;(uid="+user+")(userPassword={MD5}"+base64(pack("H*",md5(pass)))+"))";</code></p>
+<p>By using the following values:</p>
+<pre><code class="language-txt">user=*)(uid=*))(|(uid=*
+pass=password
+</code></pre>
+<p>the search filter will results in:</p>
+<p><code>searchlogin="(&amp;(uid=*)(uid=*))(|(uid=*)(userPassword={MD5}X03MO1qnZdYdgyfeuILPmQ==))";</code></p>
+<p>which is correct and always true. This way, the tester will gain logged-in status as the first user in LDAP tree.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://directory.apache.org/studio/">Apache Directory Studio</a>, an LDAP browser and directory client</li>
+<li><code>ldapsearch</code> from <a href="https://www.openldap.org/">OpenLDAP</a>, to send LDAP queries directly when testing a directory in scope</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html">LDAP Injection Prevention Cheat Sheet</a></li>
+</ul>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://networkdls.com/File/Entity/article-archive/ldap-injection.pdf">Sacha Faust: LDAP Injection: Are Your Applications Vulnerable?</a></li>
+<li><a href="https://www.redbooks.ibm.com/redbooks/pdfs/sg244986.pdf">IBM paper: Understanding LDAP</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc4515">RFC 4515: Lightweight Directory Access Protocol (LDAP): String Representation of Search Filters</a></li>
+<li><a href="https://www.blackhat.com/presentations/bh-europe-08/Alonso-Parada/Whitepaper/bh-eu-08-alonso-parada-WP.pdf">LDAP injection</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

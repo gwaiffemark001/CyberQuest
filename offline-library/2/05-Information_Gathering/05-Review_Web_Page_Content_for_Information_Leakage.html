@@ -1,0 +1,176 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="review-web-page-content-for-information-leakage">Review Web Page Content for Information Leakage</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INFO-05</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>It is very common, and even recommended, for programmers to include detailed comments and metadata on their source code. However, comments and metadata included in the HTML code might reveal internal information that should not be available to potential attackers. Comments and metadata review should be done in order to determine if any information is being leaked. Additionally some applications may leak information in the body of redirect responses.</p>
+<p>For modern web apps, the use of client-side JavaScript for the front end is becoming more popular. Popular front-end construction technologies use client-side JavaScript like React, Angular, or Vue. Similar to the comments and metadata in HTML code, many programmers also hardcode sensitive information in JavaScript variables on the front end. Sensitive information can include (but is not limited to): Private API Keys (for example, an unrestricted Google Map API Key), internal IP addresses, sensitive routes (for example, a route to hidden admin pages or functionality), or even credentials. This sensitive information can be leaked from such front-end JavaScript code. A review should be done in order to determine if any sensitive information leaked which could be used by attackers for abuse.</p>
+<p>For large web applications, performance issues are a big concern to programmers. Programmers have used different methods to optimize front-end performance, including Syntactically Awesome Style Sheets (Sass), Sassy CSS (SCSS), and webpack. Using these technologies, front-end code will sometimes become harder to understand and difficult to debug, and because of it, programmers often deploy source map files for debugging purposes. A "source map" is a special file that connects a minified/uglified version of an asset (CSS or JavaScript) to the original authored version. Programmers are still debating whether or not to bring source map files to the production environment. However, it is undeniable that source map files or files for debugging if released to the production environment will make their source more human-readable. It can make it easier for attackers to find vulnerabilities from the front end or collect sensitive information from it. JavaScript code review should be done in order to determine if any debug files are exposed from the front end. Depending on the context and sensitivity of the project, a security expert should decide whether the files should exist in the production environment or not.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Review web page comments, metadata, and redirect bodies to find any information leakage.</li>
+<li>Gather JavaScript files and review the JS code to better understand the application and to find any information leakage.</li>
+<li>Identify if source map files or other front-end debug files exist.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="review-web-page-comments-and-metadata">Review Web Page Comments and Metadata</h3>
+<p>HTML comments are often used by the developers to include debugging information about the application. Sometimes, they forget about the comments and they leave them in production environments. Testers should look for HTML comments which start with <code>&lt;!--</code>.</p>
+<p>Check HTML source code for comments containing sensitive information that can help the attacker gain more insight about the application. It might be SQL code, usernames and passwords, internal IP addresses, or debugging information.</p>
+<pre><code class="language-html">...
+&lt;div class=&quot;table2&quot;&gt;
+  &lt;div class=&quot;col1&quot;&gt;1&lt;/div&gt;&lt;div class=&quot;col2&quot;&gt;Mary&lt;/div&gt;
+  &lt;div class=&quot;col1&quot;&gt;2&lt;/div&gt;&lt;div class=&quot;col2&quot;&gt;Peter&lt;/div&gt;
+  &lt;div class=&quot;col1&quot;&gt;3&lt;/div&gt;&lt;div class=&quot;col2&quot;&gt;Joe&lt;/div&gt;
+
+&lt;!-- Query: SELECT id, name FROM app.users WHERE active='1' --&gt;
+
+&lt;/div&gt;
+...
+</code></pre>
+<p>The tester may even find something like this:</p>
+<pre><code class="language-html">&lt;!-- Use the DB administrator password for testing:  f@keP@a$$w0rD --&gt;
+</code></pre>
+<p>Check the document type declaration. Current pages use <code>&lt;!DOCTYPE html&gt;</code>, which carries no version. An older declaration with a version number and a Document Type Definition (DTD) URL, such as the following, points to legacy pages or templates that may deserve a closer look:</p>
+<pre><code class="language-html">&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.01//EN&quot; &quot;https://www.w3.org/TR/html4/strict.dtd&quot;&gt;
+</code></pre>
+<ul>
+<li><code>strict.dtd</code> -- default strict DTD</li>
+<li><code>loose.dtd</code> -- loose DTD</li>
+<li><code>frameset.dtd</code> -- DTD for frameset documents</li>
+</ul>
+<p>Some <code>META</code> tags do not provide active attack vectors but instead allow an attacker to profile an application:</p>
+<pre><code class="language-html">&lt;META name=&quot;Author&quot; content=&quot;Andrew Muller&quot;&gt;
+</code></pre>
+<p>A common (but not <a href="https://www.w3.org/WAI/standards-guidelines/wcag/">WCAG</a> compliant) <code>META</code> tag is <a href="https://en.wikipedia.org/wiki/Meta_refresh">Refresh</a>.</p>
+<pre><code class="language-html">&lt;META http-equiv=&quot;Refresh&quot; content=&quot;15;URL=https://www.owasp.org/index.html&quot;&gt;
+</code></pre>
+<p>A common use for <code>META</code> tag is to specify keywords that a search engine may use to improve the quality of search results.</p>
+<pre><code class="language-html">&lt;META name=&quot;keywords&quot; lang=&quot;en-us&quot; content=&quot;OWASP, security, sunshine, lollipops&quot;&gt;
+</code></pre>
+<p>Although most web servers manage search engine indexing via the <code>robots.txt</code> file, it can also be managed by <code>META</code> tags. The tag below will advise robots to not index and not follow links on the HTML page containing the tag.</p>
+<pre><code class="language-html">&lt;META name=&quot;robots&quot; content=&quot;none&quot;&gt;
+</code></pre>
+<p>The <a href="https://www.w3.org/PICS/">Platform for Internet Content Selection (PICS)</a> and <a href="https://www.w3.org/2007/powder/">Protocol for Web Description Resources (POWDER)</a> provide infrastructure for associating metadata with Internet content.</p>
+<h3 id="identifying-javascript-code-and-gathering-javascript-files">Identifying JavaScript Code and Gathering JavaScript Files</h3>
+<p>Programmers often hardcode sensitive information with JavaScript variables on the front end. Testers should check HTML source code and look for JavaScript code between <code>&lt;script&gt;</code> and <code>&lt;/script&gt;</code> tags. Testers should also identify external JavaScript files to review the code (JavaScript files have the file extension <code>.js</code> and name of the JavaScript file usually put in the <code>src</code> (source) attribute of a <code>&lt;script&gt;</code> tag).</p>
+<p>Check JavaScript code for any sensitive information leaks which could be used by attackers to further abuse or manipulate the system. Look for values such as: API keys, internal IP addresses, sensitive routes, or credentials. For example:</p>
+<pre><code class="language-javascript">const myS3Credentials = {
+  accessKeyId: config('AWSS3AccessKeyID'),
+  secretAccessKey: config('AWSS3SecretAccessKey'),
+};
+</code></pre>
+<p>The tester may even find something like this:</p>
+<pre><code class="language-javascript">var conString = &quot;tcp://postgres:1234@localhost/postgres&quot;;
+</code></pre>
+<p>When an API Key is found, testers can check if the API Key restrictions are set per service or by IP, HTTP referrer, application, or SDK.</p>
+<p>For example, if testers find a Google Map API Key, they can check if this API Key is restricted by IP or restricted only per the Google Map APIs. If the Google API Key is restricted only per the Google Map APIs, attackers can still use that API Key to query unrestricted Google Map APIs and the application owner must pay for that.</p>
+<pre><code class="language-html">&lt;script type=&quot;application/json&quot;&gt;
+...
+{&quot;GOOGLE_MAP_API_KEY&quot;:&quot;AIzaSyEXAMPLE-NOT-A-REAL-KEY-0000000000&quot;, &quot;RECAPTCHA_KEY&quot;:&quot;6LcEXAMPLE-NOT-A-REAL-SITE-KEY-000000000&quot;}
+...
+&lt;/script&gt;
+</code></pre>
+<p>In some cases, testers may find sensitive routes from JavaScript code, such as links to internal or hidden admin pages.</p>
+<pre><code class="language-html">&lt;script type=&quot;application/json&quot;&gt;
+...
+&quot;runtimeConfig&quot;:{&quot;BASE_URL_VOUCHER_API&quot;:&quot;https://staging-voucher.victim.net/api&quot;, &quot;BASE_BACKOFFICE_API&quot;:&quot;https://10.10.10.2/api&quot;, &quot;ADMIN_PAGE&quot;:&quot;/hidden_administrator&quot;}
+...
+&lt;/script&gt;
+</code></pre>
+<h4 id="javascript-and-client-side-source-analysis">JavaScript and Client-Side Source Analysis</h4>
+<p>Modern single-page applications and heavy client-side code frequently embed API endpoints, feature flags, and occasionally secrets. After collecting JavaScript files (manually, via proxy, or with tools such as Uproot), testers can extract interesting data with:</p>
+<pre><code class="language-bash"># Example with jsluice
+jsluice urls bundle.js
+jsluice secrets bundle.js
+
+# Example with LinkFinder
+python linkfinder.py -i bundle.js -o cli
+</code></pre>
+<p>Cross-reference extracted endpoints and parameters with the results of archive URL collection (gau / waybackurls / waymore) and the techniques described in <a href="06-Identify_Application_Entry_Points.html">Identify Application Entry Points</a>, and the <a href="../16-API_Testing/01-Reconnaissance.html">API Reconnaissance</a> chapter.</p>
+<h3 id="identifying-source-map-files">Identifying Source Map Files</h3>
+<p>Source map files will usually be loaded when DevTools open. Testers can also find source map files by adding the ".map" extension after the extension of each external JavaScript file. For example, if a tester sees a <code>/static/js/main.chunk.js</code> file, they can then check for its source map file by visiting <code>/static/js/main.chunk.js.map</code>.</p>
+<p>Check source map files for any sensitive information that can help the attacker gain more insight about the application. For example:</p>
+<pre><code class="language-json">{
+  &quot;version&quot;: 3,
+  &quot;file&quot;: &quot;static/js/main.chunk.js&quot;,
+  &quot;sources&quot;: [
+    &quot;/home/sysadmin/cashsystem/src/actions/index.js&quot;,
+    &quot;/home/sysadmin/cashsystem/src/actions/reportAction.js&quot;,
+    &quot;/home/sysadmin/cashsystem/src/actions/cashoutAction.js&quot;,
+    &quot;/home/sysadmin/cashsystem/src/actions/userAction.js&quot;,
+    &quot;...&quot;
+  ],
+  &quot;...&quot;
+}
+</code></pre>
+<p>When sites load source map files, the front-end source code will become readable and easier to debug.</p>
+<h3 id="identify-redirect-responses-which-leak-information">Identify Redirect Responses which Leak Information</h3>
+<p>Although redirect responses are not generally expected to contain any significant web content there is no assurance that they cannot contain content. So, while series 300 (redirect) responses often contain "redirecting to <code>https://example.com/</code>" type content they may also leak content.</p>
+<p>Consider a situation in which a redirect response is the result of an authentication or authorization check, if that check fails the server may respond redirecting the user back to a "safe" or "default" page, yet the redirect response itself may still contain content which isn't shown in the browser but is indeed transmitted to the client. This can be seen either leveraging browser developer tools or via a personal proxy (such as ZAP, Burp, Fiddler, or Charles).</p>
+<h3 id="review-generated-files-for-metadata-leakage">Review Generated Files for Metadata Leakage</h3>
+<p>Web applications may generate downloadable files such as PDFs, spreadsheets, invoices, or reports. These files may contain embedded metadata describing the software or libraries used to create them.</p>
+<p>Metadata fields such as <em>Producer</em>, <em>Creator</em>, <em>Application</em>, or <em>Library Version</em> may reveal back-end technologies and specific version numbers. This information can assist attackers in fingerprinting the application and identifying publicly known vulnerabilities (CVEs).</p>
+<p>For example, a generated PDF may expose the library used to create it:</p>
+<p><code>Producer: iText 2.1.7</code></p>
+<p>An attacker could then search for known vulnerabilities affecting that version.</p>
+<h4 id="how-to-test_1">How to Test</h4>
+<p>Download generated files from the application and inspect their metadata.</p>
+<p>For PDF files:</p>
+<pre><code class="language-bash">exiftool file.pdf
+pdfinfo file.pdf
+strings file.pdf | grep -i producer
+</code></pre>
+<p>Example output:</p>
+<p><code>Producer: iText 2.1.7</code></p>
+<p>For Office documents (DOCX, XLSX):</p>
+<pre><code class="language-bash">exiftool file.docx
+</code></pre>
+<p>Check metadata fields such as:</p>
+<ul>
+<li>Producer</li>
+<li>Creator</li>
+<li>Application</li>
+<li>Creation Tool</li>
+<li>Library Version</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.gnu.org/software/wget">wget</a></li>
+<li>Browser "view source" function</li>
+<li>Eyeballs</li>
+<li><a href="https://curl.se/">Curl</a></li>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li><a href="https://github.com/tomnomnom/waybackurls">Waybackurls</a></li>
+<li><a href="https://github.com/lc/gau">gau</a></li>
+<li><a href="https://github.com/xnl-h4ck3r/waymore">waymore</a></li>
+<li>JavaScript endpoint / secret extraction:<ul>
+<li><a href="https://github.com/GerbenJavado/LinkFinder">LinkFinder</a></li>
+<li><a href="https://github.com/xnl-h4ck3r/xnLinkFinder">xnLinkFinder</a></li>
+<li><a href="https://github.com/BishopFox/jsluice">jsluice</a></li>
+<li><a href="https://github.com/m4ll0k/SecretFinder">SecretFinder</a> (or similar regex-based tools)</li>
+</ul>
+</li>
+<li><a href="https://github.com/ozguralp/gmapsapiscanner/">Google Maps API Scanner</a></li>
+<li><a href="https://exiftool.org/">exiftool</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://github.com/streaak/keyhacks">KeyHacks</a></li>
+<li><a href="https://ringzer0ctf.com/challenges/104">RingZer0 Online CTF</a> - Challenge 104 "Admin Panel".</li>
+</ul>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://www.w3.org/TR/1999/REC-html401-19991224">HTML version 4.01</a></li>
+<li><a href="https://www.w3.org/TR/2010/REC-xhtml-basic-20101123/">XHTML</a></li>
+<li><a href="https://html.spec.whatwg.org/multipage/">WHATWG HTML Living Standard</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

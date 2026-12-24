@@ -1,0 +1,96 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="inbound-webhooks">Inbound Webhooks</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-APIT-09</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Inbound webhooks are HTTP callbacks that an external system sends to the application when an event occurs: payment captured, incident opened, repository updated, identity provider event, and similar notifications. The application trusts those requests to create incidents, update orders, provision accounts, or unlock workflows.</p>
+<p>Unlike ordinary API authentication, the caller is not an end user. The application must authenticate the sender, bind the event to the correct tenant, and make delivery idempotent. Missing those controls allows forged events, cross-tenant impact, and replay.</p>
+<p>This test covers inbound authenticity, authorization, replay, and lifecycle. Outbound webhook URL handling and SSRF belong with Server-Side Request Forgery testing and must not be duplicated here.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Determine whether inbound webhook endpoints authenticate the sender.</li>
+<li>Verify tenant, project, and object binding so a valid event for one customer cannot affect another.</li>
+<li>Verify replay and duplicate-delivery handling.</li>
+<li>Verify that revoked integrations stop accepting events and remain manageable only by authorized principals.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Use only tester-owned integrations and synthetic events. Do not send forged events against another customer's tenant.</p>
+<h3 id="inventory-webhook-receivers">Inventory Webhook Receivers</h3>
+<ol>
+<li>Review integration settings, API docs, and reverse-proxy routes for paths such as <code>/webhooks/</code>, <code>/callbacks/</code>, <code>/hooks/</code>, or vendor-specific suffixes.</li>
+<li>Capture a legitimate delivery to a tester-owned endpoint, including headers and raw body.</li>
+<li>Record claimed authentication: shared secret, HMAC signature, mutual TLS, IP allowlist, or none.</li>
+</ol>
+<h3 id="sender-authentication">Sender Authentication</h3>
+<ol>
+<li>Replay the captured body without signature headers.</li>
+<li>Replay with an empty or attacker-chosen signature.</li>
+<li>Modify one byte of the raw body while keeping the original signature. Verification must run over the exact raw bytes the server received, not over a re-serialized JSON object.</li>
+<li>Keep the signature and change a field the scheme does not cover, or add an unused field, and check whether the handler still acts on unsigned data. Reordering JSON properties alone should fail an HMAC over the raw body; that result only proves byte-exact verification, not that every consumed field was signed.</li>
+<li>If the vendor still emits a weaker companion signature (for example GitHub's SHA-1 <code>X-Hub-Signature</code> next to <code>X-Hub-Signature-256</code>), replay with only the weaker header or with a valid weak signature and a broken strong one. Secure behavior rejects the downgrade.</li>
+<li>If timestamps are signed, replay an old event outside the accepted skew.</li>
+</ol>
+<p>Secure behavior rejects unauthenticated, mistyped, body-tampered, and algorithm-downgraded deliveries. IP allowlists alone are weak; treat them as defense in depth, not as the only control.</p>
+<h3 id="tenant-and-object-binding">Tenant and Object Binding</h3>
+<ol>
+<li>Capture a valid event for tester tenant A.</li>
+<li>Replace non-secret identifiers such as service ID, site ID, shop ID, project GUID, or account slug with tester tenant B's corresponding identifier, keeping A's signature material when the signature does not cover those fields.</li>
+<li>Send the modified event to the global or B-facing webhook URL.</li>
+</ol>
+<p>Secure behavior accepts the event only for the tenant whose credential signed it. Identifiers that are visible in UIs or APIs must not be treated as capabilities.</p>
+<h3 id="replay-and-idempotency">Replay and Idempotency</h3>
+<ol>
+<li>Send the same valid event twice.</li>
+<li>Send two events with the same event ID or delivery ID and different payloads.</li>
+<li>Concurrently deliver the same event twice.</li>
+</ol>
+<p>The application should acknowledge an exact duplicate without applying the side effect twice. An event that reuses an event ID or delivery ID with a different payload must not be treated as an ordinary duplicate: the application should reject or flag it (for example with a <code>409</code> or <code>422</code> response and an alert) and must not apply the new payload. State-changing handlers need an idempotency key derived from the vendor event ID or a signed delivery ID, and the idempotency record should bind that key to the original event identity and a hash of its payload. Payment-oriented callback replay and flooding are also covered under <a href="../14-Business_Logic/10-Payment_Functionality.html">Payment Functionality</a>; keep the two procedures consistent.</p>
+<h3 id="lifecycle-and-management">Lifecycle and Management</h3>
+<ol>
+<li>Disable or uninstall the integration as an authorized user, then replay a previously valid event. It must fail.</li>
+<li>Rotate the signing secret, then replay events signed with the old secret.</li>
+<li>As a low-privilege user, attempt to list, edit, or delete another team's webhook configuration. Apply <a href="02-Broken_Object_Level_Authorization.html">API Broken Object Level Authorization</a> and <a href="04-Broken_Function_Level_Authorization.html">API Broken Function Level Authorization</a>.</li>
+<li>Confirm disabled hooks do not remain active while disappearing from the management UI.</li>
+</ol>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="02-Broken_Object_Level_Authorization.html">API Broken Object Level Authorization</a></li>
+<li><a href="04-Broken_Function_Level_Authorization.html">API Broken Function Level Authorization</a></li>
+<li><a href="../14-Business_Logic/10-Payment_Functionality.html">Payment Functionality</a></li>
+<li><a href="../11-Injection/23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a></li>
+<li><a href="../13-Weak_Cryptography/01-Weak_Transport_Layer_Security.html">Weak Transport Layer Security</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Authenticate every inbound webhook with a per-tenant secret, HMAC over the raw body and relevant headers, or mutual TLS.</li>
+<li>Compare signatures with a constant-time function.</li>
+<li>Reject weaker legacy signature algorithms when a stronger one is advertised.</li>
+<li>Include timestamp and delivery identity in the signed material; reject stale and duplicate deliveries.</li>
+<li>Derive tenant context from the verified credential, not from mutable body fields alone.</li>
+<li>Make handlers idempotent, and bind each idempotency record to the original event identity and payload so that a reused ID with a different payload is rejected or flagged.</li>
+<li>On uninstall, secret rotation, or permission removal, immediately invalidate verification material and stop processing.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li>Vendor webhook CLIs, such as the <a href="https://docs.stripe.com/cli">Stripe CLI</a>, or a signed-request test harness for the integration under test, to send signed test events to a receiver</li>
+<li><a href="https://webhook.site/">webhook.site</a> - Records what a sender actually delivers (headers, signature, and body), so you can replay and modify a delivery against the receiver. Use test data only, since a third party stores the deliveries.</li>
+<li><a href="https://smee.io/">smee.io</a> - Forwards real deliveries to a receiver that is not reachable from the internet, such as a local test instance.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.standardwebhooks.com/">Standard Webhooks</a></li>
+<li><a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries">GitHub Docs - Validating webhook deliveries</a></li>
+<li><a href="https://owasp.org/API-Security/editions/2023/en/0xaa-unsafe-consumption-of-apis/">OWASP API Security Top 10 - API10:2023 Unsafe Consumption of APIs</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9110">RFC 9110 - HTTP Semantics</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

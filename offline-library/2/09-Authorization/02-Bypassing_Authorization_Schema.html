@@ -1,0 +1,203 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="bypassing-authorization-schema">Bypassing Authorization Schema</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHZ-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>This test case focuses on identifying authorization weaknesses where an authenticated
+user is able to access resources or perform actions beyond their assigned permissions,
+including horizontal and vertical privilege escalation.</p>
+<p>While some checks may include scenarios such as direct access to protected resources
+without an active session or after logout, the primary intent of this test is to
+validate that authorization controls are correctly enforced for authenticated users
+and roles.</p>
+<p>Detailed unauthenticated and post-authentication scenarios are covered in the
+How to Test section.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Assess if unauthenticated, horizontal, or vertical access is possible.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<ul>
+<li>Access resources and conduct operations without login. - Direct page request (<a href="https://owasp.org/www-community/attacks/Forced_browsing">forced browsing</a>)</li>
+<li>Access resources and conduct operations horizontally.</li>
+<li>Access resources and conduct operations vertically.</li>
+</ul>
+<h3 id="basic-unauthenticated-access">Basic Unauthenticated Access</h3>
+<h4 id="using-a-browser-manually">Using a Browser Manually</h4>
+<p>When a web application does not properly enforce access control mechanisms, sensitive resources become exposed, allowing unauthenticated users to view them. For example, if a user directly requests a different page via forced browsing, that page may not check the authorization of the anonymous user before granting access. Attempt to directly access a protected page through the address bar in your browser to test using this method.</p>
+<p>In the following example, opening <code>https://www.example.com/users/administrator</code> without signing in returns the administrator's account record, including the password hash:</p>
+<pre><code class="language-http">HTTP/1.1 200 OK
+Server: nginx/1.24.0 (Ubuntu)
+Date: Tue, 15 Dec 2026 16:32:48 GMT
+Content-Type: application/json
+Transfer-Encoding: chunked
+Connection: keep-alive
+X-Powered-By: PHP/8.3.6
+
+{&quot;id&quot;:1,&quot;username&quot;:&quot;administrator&quot;,&quot;password_hash&quot;:&quot;$2y$10$WnBjPegVqHRe6L7wTaNL1.c0ImVNUjLRYLP1dL4OmaNOLsFPBV68.&quot;,&quot;role&quot;:&quot;admin&quot;,&quot;last_login&quot;:&quot;2026-12-15T15:32:48Z&quot;,&quot;locale&quot;:&quot;en&quot;}
+</code></pre>
+<h4 id="using-automation">Using Automation</h4>
+<p>This process can be automated if you have a list of all endpoints with tools like ffuf, gobuster, ZAP, and Burp Suite Intruder.</p>
+<p>For ZAP, using an add-on for <a href="https://www.zaproxy.org/docs/desktop/addons/access-control-testing/">Access Control Testing</a> allows testers to determine which parts of the application are available to anonymous users, and identify potential access control issues.</p>
+<p>For Burp Suite, built-in tools such as Intruder, and a number of plugins, including Autorize, help the tester automate testing authorization.</p>
+<h3 id="horizontal-bypass">Horizontal Bypass</h3>
+<p>For every function, specific role, or request that the application executes, it is necessary to verify:</p>
+<ul>
+<li>Is it possible to access resources that should be accessible to a user that holds a different identity with the same role or privilege?</li>
+<li>Is it possible to operate functions on resources that should be accessible to a user that holds a different identity?</li>
+</ul>
+<p>For each role:</p>
+<ol>
+<li>Register or generate two users with identical privileges.</li>
+<li>Establish and keep two different sessions active (one for each user).</li>
+<li>For every request, change the relevant parameters and the session identifier from token one to token two and diagnose the responses for each token.</li>
+<li>An application will be considered vulnerable if the responses are the same, contain same private data or indicate successful operation on other users' resource or data.</li>
+</ol>
+<p>For example, suppose that the <code>viewSettings</code> function is part of every account menu of the application with the same role, and it is possible to access it by requesting the following URL: <code>https://www.example.com/account/viewSettings</code>. Then, the following HTTP request is generated when calling the <code>viewSettings</code> function:</p>
+<pre><code class="language-http">POST /account/viewSettings HTTP/1.1
+Host: www.example.com
+[other HTTP headers]
+Cookie: SessionID=USER_SESSION
+
+username=example_user
+</code></pre>
+<p>Valid and legitimate response:</p>
+<pre><code class="language-html">HTTP1.1 200 OK
+[other HTTP headers]
+
+{
+  &quot;username&quot;: &quot;example_user&quot;,
+  &quot;email&quot;: &quot;example@email.com&quot;,
+  &quot;address&quot;: &quot;Example Address&quot;
+}
+</code></pre>
+<p>The attacker may try and execute that request with the same <code>username</code> parameter, but different user:</p>
+<pre><code class="language-html">POST /account/viewSettings HTTP/1.1
+Host: www.example.com
+[other HTTP headers]
+Cookie: SessionID=ATTACKER_SESSION
+
+username=victim_user
+</code></pre>
+<p>If the attacker's response contains the data of the <code>victim_user</code>, then the application is vulnerable to lateral movement attacks, where a user can read or write another user's data.</p>
+<p>You can automate steps 3 and 4. Gori's Authorize tab replays a captured request under several identities and compares each response against a baseline. An identity is a named set of header changes: keep the captured session for the victim, swap in a second user's token, or drop the session headers for an anonymous client.</p>
+<p><code>gori run authorize</code> performs the same replay for scripting, taking the identities from a file:</p>
+<pre><code class="language-json">[
+  { &quot;name&quot;: &quot;victim (baseline)&quot;, &quot;baseline&quot;: true },
+  { &quot;name&quot;: &quot;other-user&quot;, &quot;set&quot;: [{ &quot;name&quot;: &quot;Authorization&quot;, &quot;value&quot;: &quot;Bearer &lt;other-user-jwt&gt;&quot; }] },
+  { &quot;name&quot;: &quot;anonymous&quot;, &quot;remove&quot;: [&quot;Authorization&quot;] }
+]
+</code></pre>
+<p>Running it against a request for one user's shopping basket in OWASP Juice Shop:</p>
+<pre><code class="language-text">$ gori run authorize --query &quot;path:/rest/basket/6&quot; --identities identities.json
+authorizing 1 request × 3 identities (victim (baseline), other-user, anonymous) = 3 requests
+[!] BYPASS    #1     GET    http://localhost:3000/rest/basket/6  · 1 of 2 identities matched the baseline
+      victim (baseline)   baseline  200  154B     -
+      other-user          same      200  154B     Δ status 200 · size same · time -11 ms
+      anonymous           different 401  984B     Δ status 200 → 401 · size +830 B · time -22 ms
+done · 1 request replayed · 3 sends · 1 possible bypass
+</code></pre>
+<p>The <code>other-user</code> identity is served the same <code>200</code> response as the victim, so the endpoint does not check that the basket belongs to the caller. The <code>anonymous</code> identity is correctly rejected with <code>401</code>.</p>
+<h3 id="access-to-administrative-functions">Access to Administrative Functions</h3>
+<p>For example, suppose that the <code>addUser</code> function is part of the administrative menu of the application, and it is possible to access it by requesting the following URL <code>https://www.example.com/admin/addUser</code>.</p>
+<p>Then, the following HTTP request is generated when calling the <code>addUser</code> function:</p>
+<pre><code class="language-http">POST /admin/addUser HTTP/1.1
+Host: www.example.com
+[...]
+
+userID=fakeuser&amp;role=3&amp;group=grp001
+</code></pre>
+<p>Further questions or considerations would go in the following direction:</p>
+<ul>
+<li>What happens if a non-administrative user tries to execute that request?</li>
+<li>Will the user be created?</li>
+<li>If so, can the new user use their privileges?</li>
+</ul>
+<h3 id="access-to-resources-assigned-to-a-different-role">Access to Resources Assigned to a Different Role</h3>
+<p>Various applications setup resource controls based on user roles. For example, take resumes or CVs (curriculum vitae) uploaded on a careers form to an S3 bucket.</p>
+<p>As a normal user, try accessing the location of those files. If you are able to retrieve them, modify them, or delete them, then the application is vulnerable.</p>
+<h3 id="special-request-header-handling">Special Request Header Handling</h3>
+<p>Some applications support non-standard headers such as <code>X-Original-URL</code> or <code>X-Rewrite-URL</code> in order to allow overriding the target URL in requests with the one specified in the header value.</p>
+<p>This behavior can be leveraged in a situation in which the application is behind a component that applies access control restriction based on the request URL.</p>
+<p>The kind of access control restriction based on the request URL can be, for example, blocking access from internet to an administration console exposed on <code>/console</code> or <code>/admin</code>.</p>
+<p>To detect the support for the header <code>X-Original-URL</code> or <code>X-Rewrite-URL</code>, the following steps can be applied.</p>
+<h4 id="1-send-a-normal-request-without-any-x-original-url-or-x-rewrite-url-header">1. Send a Normal Request without Any X-Original-Url or X-Rewrite-Url Header</h4>
+<pre><code class="language-http">GET / HTTP/1.1
+Host: www.example.com
+[...]
+</code></pre>
+<h4 id="2-send-a-request-with-an-x-original-url-header-pointing-to-a-non-existing-resource">2. Send a Request with an X-Original-Url Header Pointing to a Non-Existing Resource</h4>
+<pre><code class="language-html">GET / HTTP/1.1
+Host: www.example.com
+X-Original-URL: /donotexist1
+[...]
+</code></pre>
+<h4 id="3-send-a-request-with-an-x-rewrite-url-header-pointing-to-a-non-existing-resource">3. Send a Request with an X-Rewrite-Url Header Pointing to a Non-Existing Resource</h4>
+<pre><code class="language-html">GET / HTTP/1.1
+Host: www.example.com
+X-Rewrite-URL: /donotexist2
+[...]
+</code></pre>
+<p>If the response for either request contains markers that the resource was not found, this indicates that the application supports the special request headers. These markers may include the HTTP response status code 404, or a "resource not found" message in the response body.</p>
+<p>Once the support for the header <code>X-Original-URL</code> or <code>X-Rewrite-URL</code> was validated then the tentative of bypass against the access control restriction can be leveraged by sending the expected request to the application but specifying a URL "allowed" by the front-end component as the main request URL and specifying the real target URL in the <code>X-Original-URL</code> or <code>X-Rewrite-URL</code> header depending on the one supported. If both are supported then try one after the other to verify for which header the bypass is effective.</p>
+<h4 id="4-other-headers-to-consider">4. Other Headers to Consider</h4>
+<p>Often admin panels or administrative related bits of functionality are only accessible to clients on local networks, therefore it may be possible to abuse various proxy or forwarding related HTTP headers to gain access. Some headers and values to test with are:</p>
+<ul>
+<li>Headers:<ul>
+<li><code>X-Forwarded-For</code></li>
+<li><code>X-Forward-For</code></li>
+<li><code>X-Remote-IP</code></li>
+<li><code>X-Originating-IP</code></li>
+<li><code>X-Remote-Addr</code></li>
+<li><code>X-Client-IP</code></li>
+</ul>
+</li>
+<li>Values<ul>
+<li><code>127.0.0.1</code> (or anything in the <code>127.0.0.0/8</code> address space)</li>
+<li><code>::1</code> (IPv6 only contains one official loopback address)</li>
+<li><code>localhost</code></li>
+<li>Any <a href="https://datatracker.ietf.org/doc/html/rfc1918">RFC1918</a> address:<ul>
+<li><code>10.0.0.0/8</code></li>
+<li><code>172.16.0.0/12</code></li>
+<li><code>192.168.0.0/16</code></li>
+</ul>
+</li>
+<li>Link local addresses: <code>169.254.0.0/16</code></li>
+<li>IPv4-mapped IPv6 addresses (<code>::ffff:0:0/96</code>), in dotted or hex form, for example <code>::ffff:127.0.0.1</code> or <code>::ffff:7f00:1</code> (both equal to <code>127.0.0.1</code>)</li>
+<li>Less commonly, the NAT64 prefix <code>64:ff9b::/96</code>, for example <code>64:ff9b::7f00:1</code> (<code>127.0.0.1</code>), if the application extracts the embedded IPv4 address</li>
+</ul>
+</li>
+</ul>
+<blockquote>
+<p>Note: Including a port element along with the address or hostname may also help bypass edge protections such as web application firewalls.
+For example: <code>127.0.0.4:80</code>, <code>127.0.0.4:443</code>, <code>127.0.0.4:43982</code></p>
+</blockquote>
+<h2 id="remediation">Remediation</h2>
+<p>Employ the least privilege principles on the users, roles, and resources to ensure that no unauthorized access occurs.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org/">Zed Attack Proxy (ZAP)</a><ul>
+<li><a href="https://www.zaproxy.org/docs/desktop/addons/access-control-testing/">ZAP add-on: Access Control Testing</a></li>
+</ul>
+</li>
+<li><a href="https://portswigger.net/burp">Port Swigger Burp Suite</a><ul>
+<li><a href="https://github.com/SecurityInnovation/AuthMatrix/">Burp extension: AuthMatrix</a></li>
+<li><a href="https://github.com/Quitten/Autorize">Burp extension: Autorize</a></li>
+</ul>
+</li>
+<li><a href="https://github.com/hahwul/gori">Gori</a><ul>
+<li>The Authorize tab replays a request under multiple identities to find access control bypasses, and is scriptable as <code>gori run authorize</code>.</li>
+</ul>
+</li>
+</ul>
+<h2 id="references">References</h2>
+<p><a href="https://github.com/OWASP/ASVS/tree/master/4.0">OWASP Application Security Verification Standard 4.0.1</a>, v4.0.1-1, v4.0.1-4, v4.0.1-9, v4.0.1-16</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

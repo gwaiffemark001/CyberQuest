@@ -1,0 +1,136 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="unvalidated-redirects-and-forwards-cheat-sheet">Unvalidated Redirects and Forwards Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Unvalidated redirects and forwards are possible when a web application accepts untrusted input that could cause the web application to redirect the request to a URL contained within untrusted input. By modifying untrusted URL input to a malicious site, an attacker may successfully launch a phishing scam and steal user credentials.</p>
+<p>Because the server name in the modified link is identical to the original site, phishing attempts may have a more trustworthy appearance. Unvalidated redirect and forward attacks can also be used to maliciously craft a URL that would pass the application's access control check and then forward the attacker to privileged functions that they would normally not be able to access.</p>
+<h2 id="safe-url-redirects">Safe URL Redirects</h2>
+<p>When we want to redirect a user automatically to another page (without an action of the visitor such as clicking on a hyperlink) you might implement a code such as the following:</p>
+<p>Java</p>
+<pre><code class="language-java">response.sendRedirect(&quot;http://www.mysite.com&quot;);
+</code></pre>
+<p>PHP</p>
+<pre><code class="language-php">&lt;?php
+/* Redirect browser */
+header(&quot;Location: http://www.mysite.com&quot;);
+/* Exit to prevent the rest of the code from executing */
+exit;
+?&gt;
+</code></pre>
+<p>ASP .NET</p>
+<pre><code class="language-csharp">Response.Redirect(&quot;~/folder/Login.aspx&quot;)
+</code></pre>
+<p>Rails</p>
+<pre><code class="language-ruby">redirect_to login_path
+</code></pre>
+<p>Rust actix web</p>
+<pre><code class="language-rust">  Ok(HttpResponse::Found()
+        .insert_header((header::LOCATION, &quot;https://mysite.com/&quot;))
+        .finish())
+</code></pre>
+<p>In the examples above, the URL is being explicitly declared in the code and cannot be manipulated by an attacker.</p>
+<h2 id="dangerous-url-redirects">Dangerous URL Redirects</h2>
+<p>The following examples demonstrate unsafe redirect and forward code.</p>
+<h3 id="dangerous-url-redirect-example-1">Dangerous URL Redirect Example 1</h3>
+<p>The following Java code receives the URL from the parameter named <code>url</code> (<a href="https://docs.oracle.com/javaee/7/api/javax/servlet/ServletRequest.html#getParameter-java.lang.String-">GET or POST</a>) and redirects to that URL:</p>
+<pre><code class="language-java">response.sendRedirect(request.getParameter(&quot;url&quot;));
+</code></pre>
+<p>The following PHP code obtains a URL from the query string (via the parameter named <code>url</code>) and then redirects the user to that URL. Additionally, the PHP code after this <code>header()</code> function will continue to execute, so if the user configures their browser to ignore the redirect, they may be able to access the rest of the page.</p>
+<pre><code class="language-php">$redirect_url = $_GET['url'];
+header(&quot;Location: &quot; . $redirect_url);
+</code></pre>
+<p>A similar example of C# .NET Vulnerable Code:</p>
+<pre><code class="language-csharp">string url = request.QueryString[&quot;url&quot;];
+Response.Redirect(url);
+</code></pre>
+<p>And in Rails:</p>
+<pre><code class="language-ruby">redirect_to params[:url]
+</code></pre>
+<p>Rust actix web</p>
+<pre><code class="language-rust">  Ok(HttpResponse::Found()
+        .insert_header((header::LOCATION, query_string.path.as_str()))
+        .finish())
+</code></pre>
+<p>The above code is vulnerable to an attack if no validation or extra method controls are applied to verify the certainty of the URL. This vulnerability could be used as part of a phishing scam by redirecting users to a malicious site.</p>
+<p>If no validation is applied, a malicious user could create a hyperlink to redirect your users to an unvalidated malicious website, for example:</p>
+<pre><code class="language-text"> http://example.com/example.php?url=http://malicious.example.com
+</code></pre>
+<p>The user sees the link directing to the original trusted site (<code>example.com</code>) and does not realize the redirection that could take place</p>
+<h3 id="dangerous-url-redirect-example-2">Dangerous URL Redirect Example 2</h3>
+<p><a href="https://docs.microsoft.com/en-us/aspnet/mvc/overview/security/preventing-open-redirection-attacks">ASP .NET MVC 1 &amp; 2 websites</a> are particularly vulnerable to open redirection attacks. In order to avoid this vulnerability, you need to apply MVC 3.</p>
+<p>The code for the LogOn action in an ASP.NET MVC 2 application is shown below. After a successful login, the controller returns a redirect to the returnUrl. You can see that no validation is being performed against the returnUrl parameter.</p>
+<p>ASP.NET MVC 2 LogOn action in <code>AccountController.cs</code> (see Microsoft Docs link provided above for the context):</p>
+<pre><code class="language-csharp">[HttpPost]
+ public ActionResult LogOn(LogOnModel model, string returnUrl)
+ {
+   if (ModelState.IsValid)
+   {
+     if (MembershipService.ValidateUser(model.UserName, model.Password))
+     {
+       FormsService.SignIn(model.UserName, model.RememberMe);
+       if (!String.IsNullOrEmpty(returnUrl))
+       {
+         return Redirect(returnUrl);
+       }
+       else
+       {
+         return RedirectToAction(&quot;Index&quot;, &quot;Home&quot;);
+       }
+     }
+     else
+     {
+       ModelState.AddModelError(&quot;&quot;, &quot;The user name or password provided is incorrect.&quot;);
+     }
+   }
+
+   // If we got this far, something failed, redisplay form
+   return View(model);
+ }
+</code></pre>
+<h3 id="dangerous-forward-example">Dangerous Forward Example</h3>
+<p>When applications allow user input to forward requests between different parts of the site, the application must check that the user is authorized to access the URL, perform the functions it provides, and it is an appropriate URL request.</p>
+<p>If the application fails to perform these checks, an attacker crafted URL may pass the application's access control check and then forward the attacker to an administrative function that is not normally permitted.</p>
+<p>Example:</p>
+<pre><code class="language-text">http://www.example.com/function.jsp?fwd=admin.jsp
+</code></pre>
+<p>The following code is a Java servlet that will receive a <code>GET</code> request with a URL parameter named <code>fwd</code> in the request to forward to the address specified in the URL parameter. The servlet will retrieve the URL parameter value <a href="https://docs.oracle.com/javaee/7/api/javax/servlet/ServletRequest.html#getParameter-java.lang.String-">from the request</a> and complete the server-side forward processing before responding to the browser.</p>
+<pre><code class="language-java">public class ForwardServlet extends HttpServlet
+{
+  protected void doGet(HttpServletRequest request, HttpServletResponse response)
+                    throws ServletException, IOException {
+    String query = request.getQueryString();
+    if (query.contains(&quot;fwd&quot;))
+    {
+      String fwd = request.getParameter(&quot;fwd&quot;);
+      try
+      {
+        request.getRequestDispatcher(fwd).forward(request, response);
+      }
+      catch (ServletException e)
+      {
+        e.printStackTrace();
+      }
+    }
+  }
+}
+</code></pre>
+<h2 id="preventing-unvalidated-redirects-and-forwards">Preventing Unvalidated Redirects and Forwards</h2>
+<p>Safe use of redirects and forwards can be done in a number of ways:</p>
+<ul>
+<li>Simply avoid using redirects and forwards.</li>
+<li>If used, do not allow the URL as user input for the destination.</li>
+<li>Where possible, have the user provide short name, ID or token which is mapped server-side to a full target URL.<ul>
+<li>This provides the highest degree of protection against the attack tampering with the URL.</li>
+<li>Be careful that this doesn't introduce an enumeration vulnerability where a user could cycle through IDs to find all possible redirect targets</li>
+</ul>
+</li>
+<li>If user input can’t be avoided, ensure that the supplied <strong>value</strong> is valid, appropriate for the application, and is <strong>authorized</strong> for the user.</li>
+<li>For local return URLs, use a framework helper that rejects non-local destinations, such as <a href="https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0">ASP.NET Core LocalRedirect or IsLocalUrl</a>.</li>
+<li>If external destinations are required, allow-list explicitly approved destinations using the parsed URL components, as described below.</li>
+<li>Force all redirects to first go through a page notifying users that they are going off of your site, with the destination clearly displayed, and have them click a link to confirm.</li>
+</ul>
+<h3 id="validating-urls">Validating URLs</h3>
+<p>Use a maintained URL parser compatible with the redirect API and browser URL interpretation. Compare the parsed scheme, canonical host, and effective port against an explicit allowlist; constrain the path when only specific endpoints are permitted. Reject userinfo and ambiguous input, and redirect using the validated URL rather than transforming it afterward. Do not use raw prefix or suffix matching: <a href="https://docs.gitlab.com/development/secure_coding_guidelines/ruby/#feature-specific-mitigations">GitLab demonstrates how userinfo and misleading hostnames bypass such checks</a>. A server-side mapping from an approved destination ID remains preferable to accepting arbitrary URLs.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cwe.mitre.org/data/definitions/601.html">CWE Entry 601 on Open Redirects</a></li>
+<li><a href="https://learn.microsoft.com/en-us/aspnet/core/security/preventing-open-redirects?view=aspnetcore-10.0">Microsoft: Prevent Open Redirect Attacks in ASP.NET Core</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

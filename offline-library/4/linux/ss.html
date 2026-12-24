@@ -1,0 +1,37 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ss">ss</h1>
+<blockquote>
+<p>Utility to investigate sockets.
+More information: <a href="https://manned.org/ss">https://manned.org/ss</a>.</p>
+</blockquote>
+<ul>
+<li>Show all TCP/UDP/RAW/UNIX sockets:</li>
+</ul>
+<p><code>ss {{[-a|--all]}} {{--tcp|--udp|--raw|--unix}}</code></p>
+<ul>
+<li>Filter TCP sockets by states, only/exclude:</li>
+</ul>
+<p><code>ss {{state|exclude}} {{bucket|big|connected|synchronized|...}}</code></p>
+<ul>
+<li>Show all TCP sockets connected to the local HTTPS port (443):</li>
+</ul>
+<p><code>ss {{[-t|--tcp]}} src :443</code></p>
+<ul>
+<li>Show all TCP sockets listening on the local 8080 port:</li>
+</ul>
+<p><code>ss {{[-lt|--listening --tcp]}} src :8080</code></p>
+<ul>
+<li>Show all TCP sockets along with processes connected to a remote SSH port:</li>
+</ul>
+<p><code>ss {{[-pt|--processes --tcp]}} dst :ssh</code></p>
+<ul>
+<li>Show all UDP sockets connected on specific source and destination ports:</li>
+</ul>
+<p><code>ss {{[-u|--udp]}} 'sport == :{{source_port}} and dport == :{{destination_port}}'</code></p>
+<ul>
+<li>Show all TCP IPv4 sockets locally connected on the subnet 192.168.0.0/16:</li>
+</ul>
+<p><code>ss {{[-4t|--ipv4 --tcp]}} src 192.168/16</code></p>
+<ul>
+<li>Kill IPv4 or IPv6 Socket Connection with a specific destination IP and port:</li>
+</ul>
+<p><code>ss {{[-K|--kill]}} dst {{ip_address}} dport = {{port}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

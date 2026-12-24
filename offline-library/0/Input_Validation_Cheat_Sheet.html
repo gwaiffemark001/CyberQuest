@@ -1,0 +1,98 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="input-validation-cheat-sheet">Input Validation Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Input validation checks whether data meets an application's requirements before the application uses it. It reduces the risk of malformed data, invalid business operations, and excessive resource consumption. <a href="https://top10proactive.owasp.org/archive/2024/the-top-10/c3-validate-input-and-handle-exceptions/">OWASP's Proactive Control C3</a> distinguishes validation from the additional defenses needed when using that data:</p>
+<ul>
+<li>Use <a href="SQL_Injection_Prevention_Cheat_Sheet.html">parameterized queries</a> for SQL and <a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html#output-encoding">context-aware output encoding</a> to prevent cross-site scripting (XSS).</li>
+<li>Check <a href="Authorization_Cheat_Sheet.html">authorization</a> separately: a valid account identifier does not mean the caller may access that account.</li>
+</ul>
+<h2 id="input-validation-strategies">Input Validation Strategies</h2>
+<p>Validate both <strong>syntax</strong> (the expected type and format) and <strong>semantics</strong> (whether the value makes sense for the operation). For example, a booking needs valid dates and an end date after its start date. <a href="https://cwe.mitre.org/data/definitions/20.html">CWE-20</a> describes these checks, including consistency between related fields.</p>
+<p>Define rules for each field:</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Rules to enforce</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed choices</td>
+<td>Exact membership in the allowed set, including values submitted from drop-down menus</td>
+</tr>
+<tr>
+<td>Numbers and dates</td>
+<td>Expected type, accepted format, and minimum and maximum values</td>
+</tr>
+<tr>
+<td>Strings</td>
+<td>Length limits and the characters or structure required by the field</td>
+</tr>
+<tr>
+<td>Objects</td>
+<td>Allowed fields, required fields, and rules for missing or null values</td>
+</tr>
+<tr>
+<td>Arrays</td>
+<td>Minimum and maximum item counts and validation of every item, including nested objects</td>
+</tr>
+</tbody>
+</table>
+<h3 id="allowlist-vs-denylist">Allowlist vs Denylist</h3>
+<p>Define what the application accepts and reject values outside those rules. Do not try to recognize every malicious string. Blocking apostrophes, for example, rejects legitimate names without making a database query safe. For free-form comments, an allowlist can permit broad Unicode text while limiting its length; it need not restrict users to letters and digits.</p>
+<h2 id="implementing-input-validation">Implementing Input Validation</h2>
+<h3 id="parse-safely-then-validate">Parse Safely, Then Validate</h3>
+<p>Apply request size limits before buffering or parsing input, and configure parser limits such as maximum nesting depth. JSON explicitly supports <a href="https://www.rfc-editor.org/info/rfc8259/#section-9">implementation limits on size, depth, and numbers</a>. A schema check after parsing cannot protect a parser that has already exhausted resources.</p>
+<p>Use a maintained parser for the expected format, handle parsing failures, and validate the resulting values before business processing or storage. Configure parsers for untrusted input; see <a href="XML_External_Entity_Prevention_Cheat_Sheet.html#general-guidance">XML External Entity Prevention</a> and <a href="Deserialization_Cheat_Sheet.html">Deserialization</a>. Converting text to an integer only establishes a type: it does not establish an acceptable quantity.</p>
+<p>Decode according to the protocol before checking field rules. Validate the representation that will actually be used, and avoid decoding it again downstream; <a href="https://cwe.mitre.org/data/definitions/20.html">CWE-20</a> explains how inconsistent decoding can invalidate earlier checks.</p>
+<h3 id="validate-structured-data">Validate Structured Data</h3>
+<p>Use your framework's validators or a schema validator to enforce field rules. For JSON, explicitly configure <a href="https://json-schema.org/understanding-json-schema/reference/object">required and additional properties</a>; listing a property alone neither requires it nor rejects unknown fields. Apply schemas to nested objects and use <a href="https://json-schema.org/understanding-json-schema/reference/array">item schemas and array length limits</a>. Keep business checks, such as date ordering, alongside these structural checks.</p>
+<p>Reject invalid requests with a clear error; do not continue with partially validated data. Bind only intended input fields to application objects; see <a href="Mass_Assignment_Cheat_Sheet.html">Mass Assignment</a>.</p>
+<h3 id="validating-free-form-unicode-text">Validating Free-form Unicode Text</h3>
+<p>Agree on a character encoding across components and reject malformed input. Preserve legitimate punctuation and scripts in names and comments. Where a field requires Unicode normalization for consistent comparison, define and apply the same policy before validation, storage, and comparison. <a href="https://www.unicode.org/reports/tr15/">Unicode Standard Annex #15</a> defines the normalization forms and warns that compatibility normalization can erase meaningful distinctions. Normalization is not sanitization and does not replace output encoding.</p>
+<h3 id="regular-expressions-regex">Regular Expressions (Regex)</h3>
+<p>Use regular expressions for simple, structured fields. Require a match of the entire value, using an API such as <a href="https://docs.python.org/3/library/re.html#re.fullmatch">Python's <code>fullmatch</code></a> where available. Check the engine's character classes and newline behavior rather than assuming patterns behave identically across languages.</p>
+<p>Bound input length before matching, avoid patterns with excessive backtracking, and use a non-backtracking engine or a match timeout where supported. Test valid, invalid, and near-matching values; <a href="https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex">Microsoft's regex guidance</a> explains why near-matches can cause denial of service. Treat a timeout as validation failure.</p>
+<h3 id="validating-rich-user-content">Validating Rich User Content</h3>
+<p>When accepting user-authored HTML, use a maintained <a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html#html-sanitization">HTML sanitization library</a>. Input validation and regular expressions cannot replace that control.</p>
+<h3 id="file-upload-validation">File Upload Validation</h3>
+<p>Treat the submitted filename and content type as untrusted metadata. Validate filenames after protocol decoding; an allowed extension alone does not establish safe content. Follow the <a href="File_Upload_Cheat_Sheet.html">File Upload Cheat Sheet</a> for content checks, size limits, storage, and safe serving. If a filename or any other input becomes part of a file system path, follow the <a href="Path_Traversal_Prevention_Cheat_Sheet.html">Path Traversal Prevention Cheat Sheet</a>.</p>
+<h3 id="email-address-validation">Email Address Validation</h3>
+<p>Use a maintained email validation library compatible with the addresses your mail system supports. Format validation does not prove mailbox access. Follow <a href="Email_Validation_and_Verification_Cheat_Sheet.html">Email Validation and Verification</a> for comparison policies, ownership verification, and email change workflows.</p>
+<h3 id="host-and-forwarded-headers">Host and Forwarded Headers</h3>
+<p>The <code>Host</code> header (<code>:authority</code> in HTTP/2 and HTTP/3) is chosen by the client, and so are <code>Forwarded</code> and <code>X-Forwarded-*</code> headers unless a proxy you control sets them (<a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-7.2">RFC 9110: Host and :authority</a>, <a href="https://www.rfc-editor.org/rfc/rfc7239.html#section-8.1">RFC 7239</a>). An application that uses them to build links, pick a tenant or route a request can be made to put an attacker's domain in the password reset links it sends, poison a cache, or reach an internal virtual host (<a href="https://portswigger.net/web-security/host-header">PortSwigger: HTTP Host header attacks</a>, <a href="https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection/">WSTG: Testing for Host Header Injection</a>).</p>
+<ul>
+<li>Build absolute URLs, such as password reset and email links, from configuration instead of the request (<a href="Forgot_Password_Cheat_Sheet.html">Forgot Password Cheat Sheet</a>).</li>
+<li>Accept only the hostnames the application serves and reject other requests. Most frameworks have a setting for it, such as Django's <a href="https://docs.djangoproject.com/en/stable/ref/settings/#allowed-hosts"><code>ALLOWED_HOSTS</code></a>, ASP.NET Core's <a href="https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel/host-filtering"><code>AllowedHosts</code></a> and Rails' <a href="https://guides.rubyonrails.org/configuring.html#actiondispatch-hostauthorization"><code>config.hosts</code></a>. Set it explicitly, because Rails does no <code>Host</code> checks outside development until <code>config.hosts</code> is set and ASP.NET Core's host filtering is disabled by default. Do not use the catch-all <code>*</code>, which allows any host.</li>
+<li>Use <code>Forwarded</code> and <code>X-Forwarded-*</code> values only when they come from your own proxies, and have the proxy at the edge remove any that arrive from clients (<a href="https://docs.spring.io/spring-framework/reference/web/webmvc/filters.html#filters-forwarded-headers-security">Spring: Forwarded headers security considerations</a>).</li>
+<li>Give the reverse proxy or load balancer a default virtual host that does not serve the application. It only receives requests whose <code>Host</code> matches no site, so a request that names an internal site still reaches it (<a href="https://nginx.org/en/docs/http/request_processing.html">nginx: How nginx processes a request</a>).</li>
+</ul>
+<pre><code class="language-python"># Django settings.py
+ALLOWED_HOSTS = [&quot;www.example.com&quot;]
+</code></pre>
+<p>For host handling in cache keys, see the <a href="Web_Cache_Security_Cheat_Sheet.html">Web Cache Security Cheat Sheet</a>.</p>
+<h3 id="crlf-in-response-header-values">CRLF in Response Header Values</h3>
+<p>A value the application copies from the request into a response header, such as the target of a redirect in <code>Location</code> or a cookie value in <code>Set-Cookie</code>, must not contain carriage return (CR) or line feed (LF). If it does, an attacker can end the header line and add headers of their own or start a second response, which can poison a cache or deliver script to other users (<a href="https://cwe.mitre.org/data/definitions/113.html">CWE-113</a>, <a href="https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/15-Testing_for_HTTP_Splitting_Smuggling/">WSTG: Testing for HTTP Splitting/Smuggling</a>). <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-5.5">RFC 9110</a> calls field values with CR, LF or NUL "invalid and dangerous" and requires an HTTP recipient to either reject the message or replace each of those characters with a space before further processing or forwarding. That rule applies to HTTP implementations; an application should reject such values outright, as described below.</p>
+<ul>
+<li>Reject a value that contains CR, LF or NUL instead of stripping the characters, and allow only the format the header expects, for example a path from an allowlist for a redirect (<a href="Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html">Unvalidated Redirects and Forwards Cheat Sheet</a>).</li>
+<li>Decode a value once, then validate it. A check on the encoded form misses <code>%0d%0a</code>, and decoding again after the check brings the characters back (<a href="https://cwe.mitre.org/data/definitions/113.html">CWE-113</a>).</li>
+<li>Set headers through the framework's header API instead of writing raw header lines. Check that your framework version rejects CR and LF in header values, and do not rely on it where it doesn't.</li>
+<li>Test with an encoded CRLF in each parameter that ends up in a response header.</li>
+</ul>
+<p>For CR and LF in log entries, see the <a href="Logging_Cheat_Sheet.html">Logging Cheat Sheet</a>.</p>
+<h2 id="common-pitfalls">Common Pitfalls</h2>
+<ul>
+<li><strong>Client-only checks:</strong> Validate on the server even when the browser checks the same fields. <a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Form_validation">Client-side validation is bypassable</a>; use it for immediate feedback.</li>
+<li><strong>Trusting internal sources:</strong> Validate data from internal APIs, partner feeds, queues, and stored records when it crosses a trust boundary. An internal transport does not establish that a value meets the receiving component's rules (<a href="https://cwe.mitre.org/data/definitions/20.html">CWE-20</a>).</li>
+<li><strong>Denylisting or “cleaning” input:</strong> Apply field-specific acceptance rules. Removing suspicious characters can change meaning and still does not provide query parameterization or output encoding.</li>
+<li><strong>Stopping at parsing or outer fields:</strong> Test rejected ranges, missing fields, invalid nested items, and oversized arrays, not just malformed syntax.</li>
+<li><strong>Assuming regex or Unicode normalization makes data safe:</strong> Check whole-value matching and resource limits; keep normalization consistent with the field's meaning.</li>
+<li><strong>Trusting upload metadata:</strong> Use the file upload controls above; checking a filename is not checking the file's contents.</li>
+<li><strong>Logging rejected input verbatim:</strong> Record the failure and relevant metadata without secrets or full request bodies. Escape any retained untrusted values for the log format to prevent log injection; see <a href="Logging_Cheat_Sheet.html#event-collection">Logging: Event collection</a> and <a href="Logging_Cheat_Sheet.html#data-to-exclude">Data to exclude</a>.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://top10proactive.owasp.org/archive/2024/the-top-10/c3-validate-input-and-handle-exceptions/">OWASP Top 10 Proactive Controls 2024: C3 — Validate all Input &amp; Handle Exceptions</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/20.html">CWE-20: Improper Input Validation</a></li>
+<li><a href="https://www.unicode.org/reports/tr15/">Unicode Standard Annex #15: Unicode Normalization Forms</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

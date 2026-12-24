@@ -1,0 +1,492 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="authorization-testing-automation-cheat-sheet">Authorization Testing Automation Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p><strong>When you are implementing protection measures for an application, one of the most important parts of the process is defining and implementing the application's authorizations.</strong> Despite all of the checks and security audits conducted during the creation phase, most of the problems with authorizations occur because features are added/modified in updated releases without determining their effect on the application's authorizations (usually because of cost or time issue reasons).</p>
+<p>To deal with this problem, we recommend that developers automate the evaluation of the authorizations and perform a test when a new release is created. This ensures that the team knows if changes to the application will conflict with an authorization's definition and/or implementation.</p>
+<h2 id="context">Context</h2>
+<p>An authorization usually contains two elements (also named dimensions): The <strong>Feature</strong> and the <strong>Logical Role</strong> that accesses it. Sometimes a third dimension named <strong>Data</strong> is added in order to define access that includes a filtering at business data level.</p>
+<p>Generally, the two dimensions of each authorization should be listed in a spreadsheet that is called an <strong>authorization matrix</strong>. When authorizations are tested, the logical roles are sometimes called a <strong>Point Of View</strong>.</p>
+<h2 id="objective">Objective</h2>
+<p>This cheat sheet is designed to help you generate your own approaches to automating authorization tests in an authorization matrix. Since developers will need to design their own approach to automating authorization tests, <strong>this cheat sheet will show a possible approach to automating authorization tests for one possible implementation of an application that exposes REST Services.</strong></p>
+<h2 id="proposition">Proposition</h2>
+<h3 id="preparing-to-automate-the-authorization-matrix">Preparing to automate the authorization matrix</h3>
+<p>Before we start to automate a test of the authorization matrix, we will need to do the following:</p>
+<ol>
+<li>
+<p><strong>Formalize the authorization matrix in a pivot format file, which will allow you to:</strong></p>
+<ol>
+<li>Easily process the matrix by a program.</li>
+<li>Allow a human to read and update when you need to follow up on the authorization combinations.</li>
+<li>Set up a hierarchy of the authorizations, which will allow you to easily create different combinations.</li>
+<li>Create the maximum possible of independence from the technology and design used to implement the applications.</li>
+</ol>
+</li>
+<li>
+<p><strong>Create a set of integration tests that fully use the authorization matrix pivot file as an input source, which will allow you to evaluate the different combinations with the following advantages:</strong></p>
+<ol>
+<li>The minimum possible of maintenance when the authorization matrix pivot file is updated.</li>
+<li>A clear indication, in case of failed test, of the source authorization combination that does not respect the authorization matrix.</li>
+</ol>
+</li>
+</ol>
+<h3 id="create-the-authorization-matrix-pivot-file">Create the authorization matrix pivot file</h3>
+<p><strong>In this example, we use an XML format to formalize the authorization matrix.</strong></p>
+<p>This XML structure has three main sections (or nodes):</p>
+<ul>
+<li>Node <strong>roles</strong>: Describes the possible logical roles used in the system, provides a list of the roles, and explains the different roles (authorization level).</li>
+<li>Node <strong>services</strong>: Provides a list of the available services exposed by the system, provides a description of those services, and defines the associated logical role(s) that can call them.</li>
+<li>Node <strong>services-testing</strong>: Provides a test payload for each service if the service uses input data other than the one coming from URL or path.</li>
+</ul>
+<p><strong>This sample demonstrates how an authorization could be defined with XML</strong>:</p>
+<blockquote>
+<p>Placeholders (values between {}) are used to mark location where test value must be placed by the integration tests if needed</p>
+</blockquote>
+<pre><code class="language-xml">  &lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+  &lt;!--
+      This file materializes the authorization matrix for the different
+      services exposed by the system:
+
+      The tests will use this as a input source for the different test cases by:
+      1) Defining legitimate access and the correct implementation
+      2) Identifying illegitimate access (authorization definition issue
+      on service implementation)
+
+      The &quot;name&quot; attribute is used to uniquely identify a SERVICE or a ROLE.
+  --&gt;
+  &lt;authorization-matrix&gt;
+
+      &lt;!-- Describe the possible logical roles used in the system, is used here to
+      provide a list+explanation
+      of the different roles (authorization level) --&gt;
+      &lt;roles&gt;
+          &lt;role name=&quot;ANONYMOUS&quot;
+          description=&quot;Indicate that no authorization is needed&quot;/&gt;
+          &lt;role name=&quot;BASIC&quot;
+          description=&quot;Role affecting a standard user (lowest access right just above anonymous)&quot;/&gt;
+          &lt;role name=&quot;ADMIN&quot;
+          description=&quot;Role affecting an administrator user (highest access right)&quot;/&gt;
+      &lt;/roles&gt;
+
+      &lt;!-- List and describe the available services exposed by the system and the associated
+      logical role(s) that can call them --&gt;
+      &lt;services&gt;
+          &lt;service name=&quot;ReadSingleMessage&quot; uri=&quot;/{messageId}&quot; http-method=&quot;GET&quot;
+          http-response-code-for-access-allowed=&quot;200&quot; http-response-code-for-access-denied=&quot;403&quot;&gt;
+              &lt;role name=&quot;ANONYMOUS&quot;/&gt;
+              &lt;role name=&quot;BASIC&quot;/&gt;
+              &lt;role name=&quot;ADMIN&quot;/&gt;
+          &lt;/service&gt;
+          &lt;service name=&quot;ReadAllMessages&quot; uri=&quot;/&quot; http-method=&quot;GET&quot;
+          http-response-code-for-access-allowed=&quot;200&quot; http-response-code-for-access-denied=&quot;403&quot;&gt;
+              &lt;role name=&quot;ANONYMOUS&quot;/&gt;
+              &lt;role name=&quot;BASIC&quot;/&gt;
+              &lt;role name=&quot;ADMIN&quot;/&gt;
+          &lt;/service&gt;
+          &lt;service name=&quot;CreateMessage&quot; uri=&quot;/&quot; http-method=&quot;PUT&quot;
+          http-response-code-for-access-allowed=&quot;200&quot; http-response-code-for-access-denied=&quot;403&quot;&gt;
+              &lt;role name=&quot;BASIC&quot;/&gt;
+              &lt;role name=&quot;ADMIN&quot;/&gt;
+          &lt;/service&gt;
+          &lt;service name=&quot;DeleteMessage&quot; uri=&quot;/{messageId}&quot; http-method=&quot;DELETE&quot;
+          http-response-code-for-access-allowed=&quot;200&quot; http-response-code-for-access-denied=&quot;403&quot;&gt;
+              &lt;role name=&quot;ADMIN&quot;/&gt;
+          &lt;/service&gt;
+      &lt;/services&gt;
+
+      &lt;!-- Provide a test payload for each service if needed --&gt;
+      &lt;services-testing&gt;
+          &lt;service name=&quot;ReadSingleMessage&quot;&gt;
+              &lt;payload/&gt;
+          &lt;/service&gt;
+          &lt;service name=&quot;ReadAllMessages&quot;&gt;
+              &lt;payload/&gt;
+          &lt;/service&gt;
+          &lt;service name=&quot;CreateMessage&quot;&gt;
+              &lt;payload content-type=&quot;application/json&quot;&gt;
+                  {&quot;content&quot;:&quot;test&quot;}
+              &lt;/payload&gt;
+          &lt;/service&gt;
+          &lt;service name=&quot;DeleteMessage&quot;&gt;
+              &lt;payload/&gt;
+          &lt;/service&gt;
+      &lt;/services-testing&gt;
+
+  &lt;/authorization-matrix&gt;
+</code></pre>
+<h3 id="implementing-an-integration-test">Implementing an integration test</h3>
+<p><strong>To create an integration test, you should use a maximum of factorized code and one test case by Point Of View (POV) so the verifications can be profiled by access level (logical role). This will facilitate the rendering/identification of the errors.</strong></p>
+<p>In this integration test, we have implemented parsing, object mapping and access to the authorization matrix by marshalling XML into a Java object and unmarshalling the object back into XML These features are used to implement the tests (JAXB here) and limit the code to the developer in charge of performing the tests.</p>
+<p><strong>Here is a sample implementation of an integration test case class:</strong></p>
+<pre><code class="language-java">  import org.owasp.pocauthztesting.enumeration.SecurityRole;
+  import org.owasp.pocauthztesting.service.AuthService;
+  import org.owasp.pocauthztesting.vo.AuthorizationMatrix;
+  import org.apache.http.client.methods.CloseableHttpResponse;
+  import org.apache.http.client.methods.HttpDelete;
+  import org.apache.http.client.methods.HttpGet;
+  import org.apache.http.client.methods.HttpPut;
+  import org.apache.http.client.methods.HttpRequestBase;
+  import org.apache.http.entity.StringEntity;
+  import org.apache.http.impl.client.CloseableHttpClient;
+  import org.apache.http.impl.client.HttpClients;
+  import org.junit.Assert;
+  import org.junit.BeforeClass;
+  import org.junit.Test;
+  import org.xml.sax.InputSource;
+  import javax.xml.bind.JAXBContext;
+  import javax.xml.parsers.SAXParserFactory;
+  import javax.xml.transform.Source;
+  import javax.xml.transform.sax.SAXSource;
+  import java.io.File;
+  import java.io.FileInputStream;
+  import java.util.ArrayList;
+  import java.util.List;
+  import java.util.Optional;
+
+  /**
+   * Integration test cases validate the correct implementation of the authorization matrix.
+   * They create a test case by logical role that will test access on all services exposed by the system.
+   * This implementation focuses on readability
+   */
+  public class AuthorizationMatrixIT {
+
+      /**
+       * Object representation of the authorization matrix
+       */
+      private static AuthorizationMatrix AUTHZ_MATRIX;
+
+      private static final String BASE_URL = &quot;http://localhost:8080&quot;;
+
+
+      /**
+       * Load the authorization matrix in objects tree
+       *
+       * @throws Exception If any error occurs
+       */
+      @BeforeClass
+      public static void globalInit() throws Exception {
+          try (FileInputStream fis = new FileInputStream(new File(&quot;authorization-matrix.xml&quot;))) {
+              SAXParserFactory spf = SAXParserFactory.newInstance();
+              spf.setFeature(&quot;http://xml.org/sax/features/external-general-entities&quot;, false);
+              spf.setFeature(&quot;http://xml.org/sax/features/external-parameter-entities&quot;, false);
+              spf.setFeature(&quot;http://apache.org/xml/features/nonvalidating/load-external-dtd&quot;, false);
+              Source xmlSource = new SAXSource(spf.newSAXParser().getXMLReader(), new InputSource(fis));
+              JAXBContext jc = JAXBContext.newInstance(AuthorizationMatrix.class);
+              AUTHZ_MATRIX = (AuthorizationMatrix) jc.createUnmarshaller().unmarshal(xmlSource);
+          }
+      }
+
+      /**
+       * Test access to the services from a anonymous user.
+       *
+       * @throws Exception
+       */
+      @Test
+      public void testAccessUsingAnonymousUserPointOfView() throws Exception {
+          //Run the tests - No access token here
+          List&lt;String&gt; errors = executeTestWithPointOfView(SecurityRole.ANONYMOUS, null);
+          //Verify the test results
+          Assert.assertEquals(&quot;Access issues detected using the ANONYMOUS USER point of view:\n&quot; + formatErrorsList(errors), 0, errors.size());
+      }
+
+      /**
+       * Test access to the services from a basic user.
+       *
+       * @throws Exception
+       */
+      @Test
+      public void testAccessUsingBasicUserPointOfView() throws Exception {
+          //Get access token representing the authorization for the associated point of view
+          String accessToken = generateTestCaseAccessToken(&quot;basic&quot;, SecurityRole.BASIC);
+          //Run the tests
+          List&lt;String&gt; errors = executeTestWithPointOfView(SecurityRole.BASIC, accessToken);
+          //Verify the test results
+          Assert.assertEquals(&quot;Access issues detected using the BASIC USER point of view:\n &quot; + formatErrorsList(errors), 0, errors.size());
+      }
+
+      /**
+       * Test access to the services from a user with administrator access.
+       *
+       * @throws Exception
+       */
+      @Test
+      public void testAccessUsingAdministratorUserPointOfView() throws Exception {
+          //Get access token representing the authorization for the associated point of view
+          String accessToken = generateTestCaseAccessToken(&quot;admin&quot;, SecurityRole.ADMIN);
+          //Run the tests
+          List&lt;String&gt; errors = executeTestWithPointOfView(SecurityRole.ADMIN, accessToken);
+          //Verify the test results
+          Assert.assertEquals(&quot;Access issues detected using the ADMIN USER point of view:\n&quot; + formatErrorsList(errors), 0, errors.size());
+      }
+
+      /**
+       * Evaluate the access to all service using the specified point of view (POV).
+       *
+       * @param pointOfView Point of view to use
+       * @param accessToken Access token that is linked to the point of view in terms of authorization.
+       * @return List of errors detected
+       * @throws Exception If any error occurs
+       */
+      private List&lt;String&gt; executeTestWithPointOfView(SecurityRole pointOfView, String accessToken) throws Exception {
+          List&lt;String&gt; errors = new ArrayList&lt;&gt;();
+          String errorMessageTplForUnexpectedReturnCode = &quot;The service '%s' when called with POV '%s' return a response code %s that is not the expected one in allowed or denied case.&quot;;
+          String errorMessageTplForIncorrectReturnCode = &quot;The service '%s' when called with POV '%s' return a response code %s that is not the expected one (%s expected).&quot;;
+          String fatalErrorMessageTpl = &quot;The service '%s' when called with POV %s meet the error: %s&quot;;
+
+          //Get the list of services to call
+          List&lt;AuthorizationMatrix.Services.Service&gt; services = AUTHZ_MATRIX.getServices().getService();
+
+          //Get the list of services test payload to use
+          List&lt;AuthorizationMatrix.ServicesTesting.Service&gt; servicesTestPayload = AUTHZ_MATRIX.getServicesTesting().getService();
+
+          //Call all services sequentially (no special focus on performance here)
+          services.forEach(service -&gt; {
+              //Get the service test payload for the current service
+              String payload = null;
+              String payloadContentType = null;
+              Optional&lt;AuthorizationMatrix.ServicesTesting.Service&gt; serviceTesting = servicesTestPayload.stream().filter(srvPld -&gt; srvPld.getName().equals(service.getName())).findFirst();
+              if (serviceTesting.isPresent()) {
+                  payload = serviceTesting.get().getPayload().getValue();
+                  payloadContentType = serviceTesting.get().getPayload().getContentType();
+              }
+              //Call the service and verify if the response is consistent
+              try {
+                  //Call the service
+                  int serviceResponseCode = callService(service.getUri(), payload, payloadContentType, service.getHttpMethod(), accessToken);
+                  //Check if the role represented by the specified point of view is defined for the current service
+                  Optional&lt;AuthorizationMatrix.Services.Service.Role&gt; role = service.getRole().stream().filter(r -&gt; r.getName().equals(pointOfView.name())).findFirst();
+                  boolean accessIsGrantedInAuthorizationMatrix = role.isPresent();
+                  //Verify behavior consistency according to the response code returned and the authorization configured in the matrix
+                  if (serviceResponseCode == service.getHttpResponseCodeForAccessAllowed()) {
+                      //Roles is not in the list of role allowed to access to the service so it's an error
+                      if (!accessIsGrantedInAuthorizationMatrix) {
+                          errors.add(String.format(errorMessageTplForIncorrectReturnCode, service.getName(), pointOfView.name(), serviceResponseCode,
+                           service.getHttpResponseCodeForAccessDenied()));
+                      }
+                  } else if (serviceResponseCode == service.getHttpResponseCodeForAccessDenied()) {
+                      //Roles is in the list of role allowed to access to the service so it's an error
+                      if (accessIsGrantedInAuthorizationMatrix) {
+                          errors.add(String.format(errorMessageTplForIncorrectReturnCode, service.getName(), pointOfView.name(), serviceResponseCode,
+                           service.getHttpResponseCodeForAccessAllowed()));
+                      }
+                  } else {
+                      errors.add(String.format(errorMessageTplForUnexpectedReturnCode, service.getName(), pointOfView.name(), serviceResponseCode));
+                  }
+              } catch (Exception e) {
+                  errors.add(String.format(fatalErrorMessageTpl, service.getName(), pointOfView.name(), e.getMessage()));
+              }
+
+
+          });
+
+          return errors;
+      }
+
+      /**
+       * Call a service with a specific payload and return the HTTP response code that was received.
+       * This step was delegated in order to made the test cases more easy to maintain.
+       *
+       * @param uri                URI of the target service
+       * @param payloadContentType Content type of the payload to send
+       * @param payload            Payload to send
+       * @param httpMethod         HTTP method to use
+       * @param accessToken        Access token to specify to represent the identity of the caller
+       * @return The HTTP response code received
+       * @throws Exception If any error occurs
+       */
+      private int callService(String uri, String payload, String payloadContentType, String httpMethod, String accessToken) throws Exception {
+          int rc;
+
+          //Build the request - Use Apache HTTP Client in order to be more flexible in the combination.
+          HttpRequestBase request;
+          String url = (BASE_URL + uri).replaceAll(&quot;\\{messageId\\}&quot;, &quot;1&quot;);
+          switch (httpMethod) {
+              case &quot;GET&quot;:
+                  request = new HttpGet(url);
+                  break;
+              case &quot;DELETE&quot;:
+                  request = new HttpDelete(url);
+                  break;
+              case &quot;PUT&quot;:
+                  request = new HttpPut(url);
+                  if (payload != null) {
+                      request.setHeader(&quot;Content-Type&quot;, payloadContentType);
+                      ((HttpPut) request).setEntity(new StringEntity(payload.trim()));
+                  }
+                  break;
+              default:
+                  throw new UnsupportedOperationException(httpMethod + &quot; not supported !&quot;);
+          }
+          request.setHeader(&quot;Authorization&quot;, (accessToken != null) ? accessToken : &quot;&quot;);
+
+
+          //Send the request and get the HTTP response code.
+          try (CloseableHttpClient httpClient = HttpClients.createDefault()) {
+              try (CloseableHttpResponse httpResponse = httpClient.execute(request)) {
+                  //Don't care here about the response content...
+                  rc = httpResponse.getStatusLine().getStatusCode();
+              }
+          }
+
+          return rc;
+      }
+
+      /**
+       * Generate a JWT token for the specified user and role.
+       *
+       * @param login User login
+       * @param role  Authorization logical role
+       * @return The JWT token
+       * @throws Exception If any error occurs during the creation
+       */
+      private String generateTestCaseAccessToken(String login, SecurityRole role) throws Exception {
+          return new AuthService().issueAccessToken(login, role);
+      }
+
+
+      /**
+       * Format a list of errors to a printable string.
+       *
+       * @param errors Error list
+       * @return Printable string
+       */
+      private String formatErrorsList(List&lt;String&gt; errors) {
+          StringBuilder buffer = new StringBuilder();
+          errors.forEach(e -&gt; buffer.append(e).append(&quot;\n&quot;));
+          return buffer.toString();
+      }
+  }
+</code></pre>
+<p>If an authorization issue is detected (or issues are detected), the output is the following:</p>
+<pre><code class="language-java">testAccessUsingAnonymousUserPointOfView(org.owasp.pocauthztesting.AuthorizationMatrixIT)
+Time elapsed: 1.009 s  ### FAILURE
+java.lang.AssertionError:
+Access issues detected using the ANONYMOUS USER point of view:
+    The service 'DeleteMessage' when called with POV 'ANONYMOUS' return
+    a response code 200 that is not the expected one (403 expected).
+
+    The service 'CreateMessage' when called with POV 'ANONYMOUS' return
+    a response code 200 that is not the expected one (403 expected).
+
+testAccessUsingBasicUserPointOfView(org.owasp.pocauthztesting.AuthorizationMatrixIT)
+Time elapsed: 0.05 s  ### FAILURE!
+java.lang.AssertionError:
+Access issues detected using the BASIC USER point of view:
+    The service 'DeleteMessage' when called with POV 'BASIC' return
+    a response code 200 that is not the expected one (403 expected).
+</code></pre>
+<h2 id="rendering-the-authorization-matrix-for-an-audit-review">Rendering the authorization matrix for an audit / review</h2>
+<p>Even if the authorization matrix is stored in a human-readable format (XML), you might want to show an on-the-fly rendered representation of the XML file to spot potential inconsistencies and facilitate the review, audit and discussion about the authorization matrix.</p>
+<!-- textlint-disable -->
+<p>To achieve this task, you could use the following XSL stylesheet:</p>
+<!-- textlint-enable -->
+
+<pre><code class="language-xslt">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;xsl:stylesheet xmlns:xsl=&quot;http://www.w3.org/1999/XSL/Transform&quot; version=&quot;1.0&quot;&gt;
+  &lt;xsl:template match=&quot;/&quot;&gt;
+    &lt;html&gt;
+      &lt;head&gt;
+        &lt;title&gt;Authorization Matrix&lt;/title&gt;
+        &lt;link rel=&quot;stylesheet&quot;
+        href=&quot;https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0-alpha.6/css/bootstrap.min.css&quot;
+        integrity=&quot;sha384-rwoIResjU2yc3z8GV/NPeZWAv56rSmLldC3R/AZzGRnGxQQKnKkoFVhFQhNUwEyJ&quot;
+        crossorigin=&quot;anonymous&quot; /&gt;
+      &lt;/head&gt;
+      &lt;body&gt;
+        &lt;h3&gt;Roles&lt;/h3&gt;
+        &lt;ul&gt;
+          &lt;xsl:for-each select=&quot;authorization-matrix/roles/role&quot;&gt;
+            &lt;xsl:choose&gt;
+              &lt;xsl:when test=&quot;@name = 'ADMIN'&quot;&gt;
+                &lt;div class=&quot;alert alert-warning&quot; role=&quot;alert&quot;&gt;
+                  &lt;strong&gt;
+                    &lt;xsl:value-of select=&quot;@name&quot; /&gt;
+                  &lt;/strong&gt;
+                  :
+                  &lt;xsl:value-of select=&quot;@description&quot; /&gt;
+                &lt;/div&gt;
+              &lt;/xsl:when&gt;
+              &lt;xsl:when test=&quot;@name = 'BASIC'&quot;&gt;
+                &lt;div class=&quot;alert alert-info&quot; role=&quot;alert&quot;&gt;
+                  &lt;strong&gt;
+                    &lt;xsl:value-of select=&quot;@name&quot; /&gt;
+                  &lt;/strong&gt;
+                  :
+                  &lt;xsl:value-of select=&quot;@description&quot; /&gt;
+                &lt;/div&gt;
+              &lt;/xsl:when&gt;
+              &lt;xsl:otherwise&gt;
+                &lt;div class=&quot;alert alert-danger&quot; role=&quot;alert&quot;&gt;
+                  &lt;strong&gt;
+                    &lt;xsl:value-of select=&quot;@name&quot; /&gt;
+                  &lt;/strong&gt;
+                  :
+                  &lt;xsl:value-of select=&quot;@description&quot; /&gt;
+                &lt;/div&gt;
+              &lt;/xsl:otherwise&gt;
+            &lt;/xsl:choose&gt;
+          &lt;/xsl:for-each&gt;
+        &lt;/ul&gt;
+        &lt;h3&gt;Authorizations&lt;/h3&gt;
+        &lt;table class=&quot;table table-hover table-sm&quot;&gt;
+          &lt;thead class=&quot;thead-inverse&quot;&gt;
+            &lt;tr&gt;
+              &lt;th&gt;Service&lt;/th&gt;
+              &lt;th&gt;URI&lt;/th&gt;
+              &lt;th&gt;Method&lt;/th&gt;
+              &lt;th&gt;Role&lt;/th&gt;
+            &lt;/tr&gt;
+          &lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;xsl:for-each select=&quot;authorization-matrix/services/service&quot;&gt;
+              &lt;xsl:variable name=&quot;service-name&quot; select=&quot;@name&quot; /&gt;
+              &lt;xsl:variable name=&quot;service-uri&quot; select=&quot;@uri&quot; /&gt;
+              &lt;xsl:variable name=&quot;service-method&quot; select=&quot;@http-method&quot; /&gt;
+              &lt;xsl:for-each select=&quot;role&quot;&gt;
+                &lt;tr&gt;
+                  &lt;td scope=&quot;row&quot;&gt;
+                    &lt;xsl:value-of select=&quot;$service-name&quot; /&gt;
+                  &lt;/td&gt;
+                  &lt;td&gt;
+                    &lt;xsl:value-of select=&quot;$service-uri&quot; /&gt;
+                  &lt;/td&gt;
+                  &lt;td&gt;
+                    &lt;xsl:value-of select=&quot;$service-method&quot; /&gt;
+                  &lt;/td&gt;
+                  &lt;td&gt;
+                    &lt;xsl:variable name=&quot;service-role-name&quot; select=&quot;@name&quot; /&gt;
+                    &lt;xsl:choose&gt;
+                      &lt;xsl:when test=&quot;@name = 'ADMIN'&quot;&gt;
+                        &lt;div class=&quot;alert alert-warning&quot; role=&quot;alert&quot;&gt;
+                          &lt;xsl:value-of select=&quot;@name&quot; /&gt;
+                        &lt;/div&gt;
+                      &lt;/xsl:when&gt;
+                      &lt;xsl:when test=&quot;@name = 'BASIC'&quot;&gt;
+                        &lt;div class=&quot;alert alert-info&quot; role=&quot;alert&quot;&gt;
+                          &lt;xsl:value-of select=&quot;@name&quot; /&gt;
+                        &lt;/div&gt;
+                      &lt;/xsl:when&gt;
+                      &lt;xsl:otherwise&gt;
+                        &lt;div class=&quot;alert alert-danger&quot; role=&quot;alert&quot;&gt;
+                          &lt;xsl:value-of select=&quot;@name&quot; /&gt;
+                        &lt;/div&gt;
+                      &lt;/xsl:otherwise&gt;
+                    &lt;/xsl:choose&gt;
+                  &lt;/td&gt;
+                &lt;/tr&gt;
+              &lt;/xsl:for-each&gt;
+            &lt;/xsl:for-each&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/body&gt;
+    &lt;/html&gt;
+  &lt;/xsl:template&gt;
+&lt;/xsl:stylesheet&gt;
+</code></pre>
+<p>Example of the rendering:</p>
+<p></p>
+<h2 id="sources-of-the-prototype">Sources of the prototype</h2>
+<p><a href="https://github.com/righettod/poc-authz-testing">GitHub repository</a></p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://github.com/righettod/poc-authz-testing">Authorization matrix testing prototype</a></li>
+<li><a href="https://owaspsamm.org/model/verification/security-testing/">OWASP SAMM: Security Testing</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

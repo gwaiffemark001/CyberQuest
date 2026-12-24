@@ -1,0 +1,356 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="grpc-security-cheat-sheet">gRPC Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>gRPC (gRPC Remote Procedure Call) is a high-performance, language-neutral RPC framework that uses HTTP/2 for transport and Protocol Buffers for serialization. While gRPC offers significant performance advantages for microservices and distributed systems, it introduces unique security challenges that differ from traditional REST APIs.</p>
+<p>The following sections cover essential security controls for protecting gRPC services from common attack vectors.</p>
+<h2 id="transport-security">Transport Security</h2>
+<h3 id="always-use-tls-in-production">Always Use TLS in Production</h3>
+<p>Production deployments need TLS encryption to protect against eavesdropping and man-in-the-middle attacks.</p>
+<pre><code class="language-go">// Go - Secure server with TLS
+creds, err := credentials.NewServerTLSFromFile(certFile, keyFile)
+if err != nil {
+    log.Fatalf(&quot;Failed to load TLS credentials: %v&quot;, err)
+}
+s := grpc.NewServer(grpc.Creds(creds))
+</code></pre>
+<p>Configure TLS 1.2 or higher with strong cipher suites, and disable weak protocols and ciphers. Prefer <a href="Transport_Layer_Security_Cheat_Sheet.html#set-the-appropriate-diffie-hellman-groups">TLS 1.3 with <code>X25519MLKEM768</code></a>.</p>
+<h3 id="implement-mutual-tls-mtls-for-service-to-service-communication">Implement Mutual TLS (mTLS) for Service-to-Service Communication</h3>
+<p>Configure the server to require and verify client certificates. The client configuration below presents its certificate and verifies the server.</p>
+<pre><code class="language-go">// Go - mTLS client configuration
+cert, err := tls.LoadX509KeyPair(clientCertFile, clientKeyFile)
+caCert, err := ioutil.ReadFile(caCertFile)
+caCertPool := x509.NewCertPool()
+caCertPool.AppendCertsFromPEM(caCert)
+
+creds := credentials.NewTLS(&amp;tls.Config{
+    Certificates: []tls.Certificate{cert},
+    RootCAs:      caCertPool,
+})
+conn, err := grpc.Dial(address, grpc.WithTransportCredentials(creds))
+</code></pre>
+<p>Use short-lived certificates (90 days or less) with automated rotation to limit the impact of compromised keys.</p>
+<h2 id="authentication-and-authorization">Authentication and Authorization</h2>
+<h3 id="implement-strong-authentication">Implement Strong Authentication</h3>
+<p>Implement authentication checks for each protected service method.</p>
+<h4 id="token-based-authentication">Token-Based Authentication</h4>
+<p>The following <a href="https://pkg.go.dev/google.golang.org/grpc#UnaryServerInterceptor">unary server interceptor</a> illustrates authentication for unary RPCs only. Register it with the server; protected streaming RPCs need equivalent checks in a <a href="https://pkg.go.dev/google.golang.org/grpc#StreamServerInterceptor">stream server interceptor</a> before invoking the stream handler. Registering a unary interceptor does not protect streaming methods.</p>
+<pre><code class="language-go">// Go - JWT token validation interceptor
+func authInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+    md, ok := metadata.FromIncomingContext(ctx)
+    if !ok {
+        return nil, status.Errorf(codes.Unauthenticated, &quot;missing metadata&quot;)
+    }
+
+    tokens := md[&quot;authorization&quot;]
+    if len(tokens) == 0 {
+        return nil, status.Errorf(codes.Unauthenticated, &quot;missing authorization token&quot;)
+    }
+
+    token := strings.TrimPrefix(tokens[0], &quot;Bearer &quot;)
+    if !validateJWT(token) {
+        return nil, status.Errorf(codes.Unauthenticated, &quot;invalid token&quot;)
+    }
+
+    return handler(ctx, req)
+}
+</code></pre>
+<h4 id="api-key-authentication">API Key Authentication</h4>
+<pre><code class="language-go">// Go - API key validation
+func validateAPIKey(ctx context.Context) error {
+    md, ok := metadata.FromIncomingContext(ctx)
+    if !ok {
+        return status.Error(codes.Unauthenticated, &quot;missing metadata&quot;)
+    }
+
+    keys := md[&quot;x-api-key&quot;]
+    if len(keys) == 0 || !isValidAPIKey(keys[0]) {
+        return status.Error(codes.Unauthenticated, &quot;invalid API key&quot;)
+    }
+    return nil
+}
+</code></pre>
+<p>Implement token expiration and refresh mechanisms with short-lived tokens (15-60 minutes). Avoid embedding credentials in gRPC method parameters - use metadata headers.</p>
+<h3 id="enforce-granular-authorization">Enforce Granular Authorization</h3>
+<p>Implement method-level authorization checks based on the principle of least privilege.</p>
+<pre><code class="language-go">// Go - Role-based authorization
+func authorizeMethod(ctx context.Context, methodName string, userRoles []string) error {
+    requiredRole, exists := methodPermissions[methodName]
+    if !exists {
+        return status.Errorf(codes.PermissionDenied, &quot;method not found&quot;)
+    }
+
+    for _, role := range userRoles {
+        if role == requiredRole {
+            return nil
+        }
+    }
+
+    return status.Errorf(codes.PermissionDenied, &quot;insufficient permissions&quot;)
+}
+</code></pre>
+<p>Log all authorization failures to detect potential attacks and compliance violations.</p>
+<h2 id="input-validation-and-data-security">Input Validation and Data Security</h2>
+<h3 id="validate-all-protocol-buffer-messages">Validate All Protocol Buffer Messages</h3>
+<p>Protocol Buffers provide type safety but not business logic validation. Always perform thorough server-side validation.</p>
+<pre><code class="language-protobuf">// Use protoc-gen-validate for automatic validation
+syntax = &quot;proto3&quot;;
+import &quot;validate/validate.proto&quot;;
+
+message CreateUserRequest {
+  string email = 1 [(validate.rules).string.email = true];
+  string name = 2 [(validate.rules).string = {min_len: 1, max_len: 100}];
+  int32 age = 3 [(validate.rules).int32 = {gte: 0, lte: 150}];
+}
+</code></pre>
+<p>Use allowlist validation for string inputs to prevent unexpected characters and injection attempts.</p>
+<h3 id="prevent-injection-attacks">Prevent Injection Attacks</h3>
+<p>Validate user input carefully when used in database queries or system operations.</p>
+<pre><code class="language-go">// Go - Safe database query with parameterization
+func getUserByEmail(email string) (*User, error) {
+    if !isValidEmail(email) {
+        return nil, errors.New(&quot;invalid email format&quot;)
+    }
+
+    query := &quot;SELECT id, name, email FROM users WHERE email = ?&quot;
+    row := db.QueryRow(query, email)
+
+    var user User
+    err := row.Scan(&amp;user.ID, &amp;user.Name, &amp;user.Email)
+    return &amp;user, err
+}
+</code></pre>
+<p>Always use prepared statements for database operations to prevent <a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL injection</a>.</p>
+<h3 id="implement-message-size-limits">Implement Message Size Limits</h3>
+<p>Set application-appropriate limits on individual messages in both directions. In grpc-go, the server's <a href="https://pkg.go.dev/google.golang.org/grpc#MaxRecvMsgSize"><code>MaxRecvMsgSize</code></a> already defaults to 4 MiB. A stream can still carry many individually valid messages, so a per-message limit does not bound the total data or processing work for the stream.</p>
+<pre><code class="language-go">// Go - Set message size limits
+s := grpc.NewServer(
+    grpc.MaxRecvMsgSize(4*1024*1024), // 4 MiB max receive
+    grpc.MaxSendMsgSize(4*1024*1024), // 4 MiB max send
+)
+</code></pre>
+<p>Limit streaming sessions and message counts to prevent resource exhaustion. Monitor and enforce maximum messages per stream and maximum session duration.</p>
+<h2 id="rate-limiting-and-resource-protection">Rate Limiting and Resource Protection</h2>
+<h3 id="implement-request-rate-limiting">Implement Request Rate Limiting</h3>
+<p>Protect services from request flooding and resource exhaustion. The example below limits unary RPCs only. Apply stream admission limits through a stream interceptor and enforce per-message limits within the stream; limiting stream creation alone does not limit the messages sent over an existing stream.</p>
+<pre><code class="language-go">// Go - Illustrative unary rate limiting with bounded entry count
+import (
+    &quot;golang.org/x/time/rate&quot;
+    &quot;sync&quot;
+    &quot;time&quot;
+)
+
+type RateLimiterStore struct {
+    limiters map[string]*rateLimiterEntry
+    mu       sync.RWMutex
+}
+
+type rateLimiterEntry struct {
+    limiter  *rate.Limiter
+    lastSeen time.Time
+}
+
+var store = &amp;RateLimiterStore{
+    limiters: make(map[string]*rateLimiterEntry),
+}
+
+func rateLimitInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+    clientIP := getClientIP(ctx)
+
+    store.mu.Lock()
+    entry, exists := store.limiters[clientIP]
+    if !exists {
+        if len(store.limiters) &gt;= maxLimiterEntries {
+            store.mu.Unlock()
+            return nil, status.Error(codes.ResourceExhausted, &quot;limiter capacity reached&quot;)
+        }
+        entry = &amp;rateLimiterEntry{
+            limiter:  rate.NewLimiter(rate.Limit(10), 20), // 10 req/sec, burst 20
+            lastSeen: time.Now(),
+        }
+        store.limiters[clientIP] = entry
+    }
+    entry.lastSeen = time.Now()
+    store.mu.Unlock()
+
+    if !entry.limiter.Allow() {
+        return nil, status.Errorf(codes.ResourceExhausted, &quot;rate limit exceeded&quot;)
+    }
+
+    return handler(ctx, req)
+}
+
+// Cleanup old limiters periodically
+func cleanupOldLimiters() {
+    store.mu.Lock()
+    defer store.mu.Unlock()
+
+    cutoff := time.Now().Add(-time.Hour)
+    for ip, entry := range store.limiters {
+        if entry.lastSeen.Before(cutoff) {
+            delete(store.limiters, ip)
+        }
+    }
+}
+</code></pre>
+<p>Configure <code>maxLimiterEntries</code> as a positive cap based on the process memory budget. Schedule <code>cleanupOldLimiters</code> as part of the service lifecycle; defining it does not run it. At capacity, this illustration rejects new client keys while retaining existing limits, so monitor saturation and its effect on legitimate clients. Derive client keys from a trusted connection or authenticated identity, not arbitrary forwarded headers.</p>
+<p>Each <a href="https://pkg.go.dev/golang.org/x/time/rate#Limiter"><code>rate.Limiter</code></a> limits events for one key; it does not bound the number of keys in the map. This store is local to one process. Use a maintained shared rate-limiting service when limits must apply across replicas.</p>
+<h3 id="set-appropriate-timeouts">Set Appropriate Timeouts</h3>
+<p>Configure timeouts to prevent resource exhaustion from long-running requests.</p>
+<pre><code class="language-go">// Go - Server-side timeout for resource protection
+func (s *server) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.User, error) {
+    // Check if client already set a deadline
+    if deadline, ok := ctx.Deadline(); ok &amp;&amp; time.Until(deadline) &lt; 5*time.Second {
+        return processGetUser(ctx, req)
+    }
+
+    // Set defensive timeout to prevent resource exhaustion
+    ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+    defer cancel()
+
+    return processGetUser(ctx, req)
+}
+</code></pre>
+<p>Configure both client-side and server-side timeouts appropriately for your use case.</p>
+<h2 id="error-handling-and-information-disclosure">Error Handling and Information Disclosure</h2>
+<h3 id="secure-error-responses">Secure Error Responses</h3>
+<p>Detailed error messages can reveal system internals to attackers. Return generic error messages while logging detailed information server-side.</p>
+<pre><code class="language-go">// Go - Secure error handling
+func (s *server) ProcessPayment(ctx context.Context, req *pb.PaymentRequest) (*pb.PaymentResponse, error) {
+    if err := validatePayment(req); err != nil {
+        // Log detailed error server-side
+        log.Printf(&quot;Payment validation failed for user %s: %v&quot;, getUserID(ctx), err)
+        // Return generic error to client
+        return nil, status.Error(codes.InvalidArgument, &quot;invalid payment request&quot;)
+    }
+
+    // Continue processing...
+}
+</code></pre>
+<p>Use appropriate gRPC status codes: <code>UNAUTHENTICATED</code> for auth failures, <code>PERMISSION_DENIED</code> for authorization failures, <code>INVALID_ARGUMENT</code> for validation errors.</p>
+<h3 id="implement-structured-logging">Implement Structured Logging</h3>
+<p>Log security events to help detect attacks and investigate incidents. Include authentication attempts, authorization failures, and suspicious activities.</p>
+<pre><code class="language-go">// Go - Security event logging
+func logSecurityEvent(event string, userID string, clientIP string, success bool) {
+    log.Printf(&quot;SECURITY_EVENT: %s | User: %s | IP: %s | Success: %t | Time: %s&quot;,
+        event, userID, clientIP, success, time.Now().UTC().Format(time.RFC3339))
+}
+</code></pre>
+<p>Include correlation IDs to track requests across distributed services and ensure logs don't contain sensitive data like passwords or tokens.</p>
+<h2 id="service-discovery-and-reflection">Service Discovery and Reflection</h2>
+<h3 id="disable-grpc-reflection-in-production">Disable gRPC Reflection in Production</h3>
+<p>gRPC reflection allows clients to discover service methods and message schemas at runtime, which is invaluable for development and debugging. However, this same capability gives attackers detailed information about your service's API surface, making it easier to craft targeted attacks.</p>
+<pre><code class="language-go">// Go - Conditional reflection (development only)
+if os.Getenv(&quot;ENVIRONMENT&quot;) != &quot;production&quot; {
+    reflection.Register(s)
+}
+</code></pre>
+<h3 id="secure-service-discovery">Secure Service Discovery</h3>
+<p>Service discovery mechanisms require protection to prevent attackers from injecting malicious service endpoints or intercepting service information.</p>
+<p><strong>Consul with mTLS:</strong></p>
+<pre><code class="language-go">consulConfig := &amp;api.Config{
+    Address:    &quot;consul.example.com:8500&quot;,
+    Scheme:     &quot;https&quot;,
+    TLSConfig: &amp;api.TLSConfig{
+        CertFile: &quot;/path/to/client.crt&quot;,
+        KeyFile:  &quot;/path/to/client.key&quot;,
+        CAFile:   &quot;/path/to/ca.crt&quot;,
+    },
+}
+</code></pre>
+<p><strong>Kubernetes RBAC:</strong></p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: grpc-service-discovery
+rules:
+- apiGroups: [&quot;&quot;]
+  resources: [&quot;services&quot;, &quot;endpoints&quot;]
+  verbs: [&quot;get&quot;, &quot;list&quot;, &quot;watch&quot;]
+</code></pre>
+<p>Use service mesh solutions like Istio or Linkerd for automatic mTLS and centralized security policies.</p>
+<h2 id="monitoring-and-incident-response">Monitoring and Incident Response</h2>
+<h3 id="implement-security-monitoring">Implement Security Monitoring</h3>
+<p>Monitor gRPC services for security events and potential attacks.</p>
+<p>Key metrics to monitor:</p>
+<ul>
+<li>Request rates per method and client</li>
+<li>Authentication and authorization failure rates</li>
+<li>Error rates and types</li>
+<li>Unusual traffic patterns</li>
+</ul>
+<p>Set up alerts for:</p>
+<ul>
+<li>High authentication failure rates</li>
+<li>Attempts to access non-existent methods</li>
+<li>Resource exhaustion patterns</li>
+</ul>
+<h3 id="enable-distributed-tracing">Enable Distributed Tracing</h3>
+<p>Track requests across microservices for security analysis.</p>
+<pre><code class="language-go">// Go - OpenTelemetry tracing with security context
+tracer := otel.Tracer(&quot;grpc-service&quot;)
+ctx, span := tracer.Start(ctx, &quot;grpc.method.call&quot;)
+defer span.End()
+
+span.SetAttributes(
+    attribute.String(&quot;grpc.method&quot;, info.FullMethod),
+    attribute.String(&quot;client.ip&quot;, getClientIP(ctx)),
+)
+</code></pre>
+<h2 id="testing-and-validation">Testing and Validation</h2>
+<h3 id="perform-grpc-security-testing">Perform gRPC Security Testing</h3>
+<p>Include gRPC-specific security tests in your development pipeline.</p>
+<p>Test categories:</p>
+<ul>
+<li>Authentication bypass attempts</li>
+<li>Authorization boundary testing</li>
+<li>Input validation and injection testing</li>
+<li>Rate limiting effectiveness</li>
+<li>Message size limit enforcement</li>
+</ul>
+<p>Use tools like <code>grpcurl</code> and custom test clients to verify security controls.</p>
+<pre><code class="language-bash"># Test authentication requirement
+grpcurl -plaintext localhost:50051 list
+grpcurl -plaintext localhost:50051 myservice.MyService/GetUser
+
+# Test with invalid tokens
+grpcurl -plaintext -H &quot;authorization: Bearer invalid_token&quot; \
+  localhost:50051 myservice.MyService/GetUser
+</code></pre>
+<h3 id="security-assessment-guidelines">Security Assessment Guidelines</h3>
+<ul>
+<li>Test all gRPC methods for proper authentication and authorization</li>
+<li>Verify input validation on all message fields</li>
+<li>Test rate limiting and resource exhaustion protections</li>
+<li>Validate TLS configuration and certificate handling</li>
+<li>Check for information disclosure in error messages</li>
+</ul>
+<h2 id="language-specific-considerations">Language-Specific Considerations</h2>
+<h3 id="go">Go</h3>
+<ul>
+<li>Use interceptors for cross-cutting security concerns</li>
+<li>Leverage the <code>context</code> package for request-scoped security information</li>
+<li>Explicitly configure TLS - Go's gRPC requires manual TLS setup</li>
+</ul>
+<h3 id="java">Java</h3>
+<ul>
+<li>Use Java's rich security ecosystem (Spring Security, etc.)</li>
+<li>Configure Netty properly for TLS settings</li>
+<li>Ensure ALPN support for HTTP/2</li>
+</ul>
+<h3 id="python">Python</h3>
+<ul>
+<li>Validate all inputs as Python's dynamic typing can hide type issues</li>
+<li>Use secure credential management for certificate storage</li>
+<li>Be aware of GIL limitations for high-concurrency scenarios</li>
+</ul>
+<h3 id="c-net">C# (.NET)</h3>
+<ul>
+<li>Leverage ASP.NET Core's built-in security features</li>
+<li>Use the <code>[Authorize]</code> attribute on service methods</li>
+<li>Configure HTTPS properly in production environments</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://grpc.io/docs/guides/auth/">gRPC Authentication Documentation</a></li>
+<li><a href="https://grpc.io/docs/guides/deadlines/">gRPC: Deadlines</a></li>
+<li><a href="https://grpc.io/docs/guides/reflection/">gRPC: Reflection</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

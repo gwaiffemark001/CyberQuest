@@ -1,0 +1,281 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webhook-security-cheat-sheet">Webhook Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Webhooks are HTTP callbacks: a <strong>publisher</strong> pushes event notifications to a URL that a <strong>subscriber</strong> registered, so both parties run HTTP servers (<a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#what-are-webhooks">Standard Webhooks specification</a>). A webhook endpoint is therefore a public, unauthenticated <code>POST</code> handler unless you add the authentication yourself, and a publisher that delivers to user-supplied URLs is an outbound request engine that attackers will try to aim at your internal network.</p>
+<p>This cheat sheet covers both sides. It shows how to prove that a delivery is genuine, stop replays and duplicate processing, keep signing secrets safe, and prevent the publisher from being used as a proxy.</p>
+<h2 id="threat-model-summary">Threat Model Summary</h2>
+<p>Use the <a href="Threat_Modeling_Cheat_Sheet.html">Threat Modeling Cheat Sheet</a> to assess the integration’s trust boundaries.</p>
+<p>Forged deliveries are the headline threat: without verification, an attacker can post fake events that trigger order fulfillment, account access, or record changes, as <a href="https://docs.stripe.com/webhooks#verify-events">Stripe's webhook documentation</a> warns. Signature verification is the first control to implement; the others close the gaps it leaves.</p>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Primary control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Forged events</td>
+<td>Hash-based message authentication code using SHA-256 (HMAC-SHA256), verified on every delivery</td>
+</tr>
+<tr>
+<td>Replay of a captured delivery</td>
+<td>Authenticated timestamp with a tolerance window plus authenticated event-ID deduplication, where the publisher's protocol supports them</td>
+</tr>
+<tr>
+<td>Signing secret leakage</td>
+<td>Secrets manager, one secret per webhook, log redaction, immediate revocation and replacement</td>
+</tr>
+<tr>
+<td>Server-side request forgery (SSRF) through a subscriber-supplied callback URL</td>
+<td><code>https://</code>-only scheme allowlist plus a deny-list of every non-public address range, enforced on the resolved IP at connect time</td>
+</tr>
+<tr>
+<td>Denial of service</td>
+<td>Rate limiting, payload size limit, asynchronous processing</td>
+</tr>
+<tr>
+<td>Duplicate processing</td>
+<td>Idempotent handlers keyed on the event ID</td>
+</tr>
+<tr>
+<td>Eavesdropping or tampering in transit</td>
+<td>Transport Layer Security (TLS) 1.2 or higher with a certificate from a trusted certificate authority (CA)</td>
+</tr>
+<tr>
+<td>Malicious payload content</td>
+<td>Schema validation, then parameterized queries and output encoding downstream</td>
+</tr>
+</tbody>
+</table>
+<h2 id="authenticating-deliveries">Authenticating Deliveries</h2>
+<h3 id="transport-security">Transport Security</h3>
+<ul>
+<li>Require HTTPS on every webhook endpoint and reject plain HTTP. A signature proves authenticity but does not encrypt the payload, so anyone on the network path can read an unencrypted delivery (<a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#enforcing-https">Standard Webhooks: Enforcing HTTPS</a>).</li>
+<li>Enforce TLS 1.2 or higher with a certificate from a trusted CA, and prefer <a href="Transport_Layer_Security_Cheat_Sheet.html#set-the-appropriate-diffie-hellman-groups">TLS 1.3 with <code>X25519MLKEM768</code></a>. Large publishers already refuse anything weaker: <a href="https://docs.stripe.com/webhooks#receive-events-with-an-https-server">Stripe</a> validates the subscriber's certificate and only negotiates TLS 1.2 and 1.3.</li>
+<li>As a publisher, verify the subscriber's certificate on every delivery. GitHub, which lets users turn this check off, <a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#use-https-and-ssl-verification">recommends leaving SSL verification enabled</a>.</li>
+<li>Protocol version and cipher suite configuration is covered in the <a href="Transport_Layer_Security_Cheat_Sheet.html">Transport Layer Security Cheat Sheet</a>.</li>
+</ul>
+<h3 id="signature-verification">Signature Verification</h3>
+<p>Signing lets the subscriber confirm that a delivery came from the legitimate publisher and that the body was not modified in transit.</p>
+<p>Publisher:</p>
+<ul>
+<li>Generate a cryptographically random signing secret for each registered webhook. 32 bytes is a sound default; the <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#signature-scheme">Standard Webhooks signature scheme</a> specifies 24 to 64 bytes.</li>
+<li>For a new protocol, use a documented signature scheme that authenticates the event ID, delivery timestamp, and raw request body together, such as <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#signature-scheme">Standard Webhooks</a>. Existing providers use different formats: <a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries#validating-webhook-deliveries">GitHub</a> signs the raw body only; <a href="https://docs.stripe.com/webhooks#verify-signature">Stripe</a> signs the timestamp and body, including the event ID in that body.</li>
+<li>During planned secret rotation, sign with every active secret and send one signature per secret (see Secret Rotation below).</li>
+</ul>
+<p>Subscriber:</p>
+<ul>
+<li>Use the publisher's maintained verification library when available and follow its exact signing format. Supply the raw request body before your framework parses it. Re-serializing JSON, reordering fields, changing whitespace or line endings, or converting the character encoding all invalidate the signature (<a href="https://docs.stripe.com/webhooks#verify-signature">Stripe</a>).</li>
+<li>Recompute the HMAC and compare it with a constant-time function such as <code>hmac.compare_digest</code>, <code>crypto.timingSafeEqual</code>, or <code>MessageDigest.isEqual</code>. Never use <code>==</code>: it leaks timing information and can turn the endpoint into a signing oracle (<a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries#validating-webhook-deliveries">GitHub</a>, <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures">Standard Webhooks</a>).</li>
+<li>When the header carries several signatures, accept the delivery if any one of them matches. Publishers send one signature per active secret during rotation, and this rule is what makes rotation safe in either order (<a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#webhook-headers-sending-metadata-to-consumers">Standard Webhooks: Webhook headers</a>).</li>
+<li>Accept only the signature scheme you expect (Stripe's <code>v1</code>, for example) and ignore any other scheme in the header, to prevent downgrade attacks (<a href="https://docs.stripe.com/webhooks#verify-signature">Stripe</a>).</li>
+<li>Return <code>401</code> when the signature is missing or does not match, and do not say why.</li>
+</ul>
+<h3 id="secret-management">Secret Management</h3>
+<p>A leaked signing secret lets an attacker forge deliveries until it is revoked. Treat webhook secrets like database credentials.</p>
+<ul>
+<li>Store signing secrets in a secrets manager and never hard-code them in source, configuration files, or container images (<a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries#securely-storing-the-secret-token">GitHub: Securely storing the secret token</a>). See the <a href="Secrets_Management_Cheat_Sheet.html">Secrets Management Cheat Sheet</a>.</li>
+<li>Use a distinct secret per registered webhook so one leak exposes one integration; Stripe, for example, <a href="https://docs.stripe.com/webhooks#endpoint-secrets">generates a unique secret for each endpoint</a>.</li>
+<li>Redact secrets and signature header values from logs and error responses.</li>
+</ul>
+<h4 id="secret-rotation">Secret Rotation</h4>
+<p>On suspected compromise, revoke the old secret immediately and replace it, following the Secrets Management Cheat Sheet's <a href="Secrets_Management_Cheat_Sheet.html#92-remediation">incident response guidance</a>. Accepting a compromised secret during an overlap still permits forged deliveries.</p>
+<p>For planned rotation, an overlap window in which both secrets are valid avoids failed deliveries. Stripe supports immediate expiration or an overlap of <a href="https://docs.stripe.com/webhooks#roll-endpoint-secrets">up to 24 hours</a>, signing with every active secret during that time. To rotate:</p>
+<ul>
+<li>Generate the new secret.</li>
+<li>Configure the publisher to sign with both secrets and send both signatures.</li>
+<li>Load the new secret on the subscriber. Because the subscriber already accepts any matching signature, the two sides can switch in either order inside the window.</li>
+<li>Once deliveries verify with the new secret, revoke the old one.</li>
+<li>Return <code>401</code> for deliveries signed only with a revoked secret.</li>
+</ul>
+<h3 id="additional-authentication-defense-in-depth">Additional Authentication (Defense in Depth)</h3>
+<p>HMAC signing authenticates the payload, not the connection. Layer one of these on top when a leaked signing secret must not be enough to reach the endpoint:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>When to use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mutual TLS (mTLS)</td>
+<td>High-assurance machine-to-machine pipelines; see <a href="Transport_Layer_Security_Cheat_Sheet.html#client-certificates-and-mutual-tls">Client Certificates and Mutual TLS</a></td>
+</tr>
+<tr>
+<td>Static bearer token or API key</td>
+<td>Simple integrations; store it in the secrets manager and rotate it like a signing secret</td>
+</tr>
+<tr>
+<td>OAuth 2.0 client credentials</td>
+<td>When both parties support OAuth, use the <a href="https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4">client credentials grant</a> to obtain an access token. Validate it using the authorization server's supported mechanism and require permission to deliver to this webhook. For JSON Web Token (JWT) access tokens using the <a href="https://www.rfc-editor.org/rfc/rfc9068.html#section-4">RFC 9068 profile</a>, apply its complete validation rules, including token type; see the <a href="OAuth2_Cheat_Sheet.html">OAuth2 Cheat Sheet</a></td>
+</tr>
+<tr>
+<td>IP allowlisting</td>
+<td>Extra layer only. Publishers such as <a href="https://docs.stripe.com/webhooks#verify-events">Stripe</a> and <a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#allow-githubs-ip-addresses">GitHub</a> publish their delivery addresses, but ranges change and a shared egress IP is not proof of identity</td>
+</tr>
+</tbody>
+</table>
+<h2 id="replay-duplicates-and-abuse">Replay, Duplicates, and Abuse</h2>
+<h3 id="replay-attack-protection">Replay Attack Protection</h3>
+<p>A captured delivery carries a valid signature, so signature verification alone does not stop repeated processing. For protocols with authenticated delivery timestamps and event IDs, such as <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#signature-scheme">Standard Webhooks</a>:</p>
+<ul>
+<li>Publisher: include a Unix timestamp in the signed material, send it next to the signature, and generate a fresh timestamp and signature for every retry (<a href="https://docs.stripe.com/webhooks#replay-attacks">Stripe: Preventing replay attacks</a>).</li>
+<li>Subscriber: reject deliveries whose authenticated timestamp differs from your clock by more than a small tolerance. Five minutes is the default in Stripe's libraries; keep your clock synchronized with Network Time Protocol (NTP) so the window is meaningful.</li>
+<li>Subscriber: after signature and freshness validation, cache authenticated event IDs to prevent repeated processing inside the window (<a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#verifying-signatures">Standard Webhooks: Verifying signatures</a>). Keep each ID for at least twice the tolerance, 10 minutes for a 5-minute window: a delivery whose timestamp is 5 minutes ahead of your clock is accepted now and stays acceptable for another 10 minutes. This short replay cache does not replace the persisted processing record described below.</li>
+</ul>
+<p><a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries#validating-webhook-deliveries">GitHub's body-only signature</a> does not authenticate a delivery timestamp or the <code>X-GitHub-Delivery</code> header. That header helps identify ordinary redeliveries but does not provide the authenticated replay guarantee above. Follow the provider's documented protocol and make downstream effects idempotent.</p>
+<h3 id="idempotency-and-duplicate-events">Idempotency and Duplicate Events</h3>
+<p>Publishers retry on failure, Stripe for <a href="https://docs.stripe.com/webhooks#automatic-retries">up to three days with exponential backoff</a>, so every endpoint receives some events more than once. Processing a payment or sending a notification twice causes real harm.</p>
+<ul>
+<li>After verifying the delivery, persist processed event IDs and skip repeats (<a href="https://docs.stripe.com/webhooks#handle-duplicate-events">Stripe: Handle duplicate events</a>). Retain this record across the publisher's retry period. GitHub's <a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#use-the-x-github-delivery-header"><code>X-GitHub-Delivery</code></a> identifies ordinary redeliveries but is not a signed event ID.</li>
+<li>Return <code>200</code> for an authenticated duplicate that has already been durably queued or processed; do not repeat its side effects.</li>
+<li>Make downstream side effects (database writes, emails, payments) idempotent by default.</li>
+<li>Do not assume in-order delivery. Fetch the object's current state from the publisher's API when an event may be stale. Use a sequence or version field only when the publisher documents its ordering guarantees; timestamps alone may not establish order (<a href="https://docs.stripe.com/webhooks#event-ordering">Stripe: Event ordering</a>).</li>
+</ul>
+<h3 id="rate-limiting">Rate Limiting</h3>
+<p>For broader resource controls, see the <a href="Denial_of_Service_Cheat_Sheet.html">Denial of Service Cheat Sheet</a>.</p>
+<p>Without limits, a misconfigured publisher or an attacker can flood the endpoint. Both sides need protection.</p>
+<ul>
+<li>Publisher: apply per-subscriber delivery limits, exponential backoff with jitter, and a maximum retry count, and disable endpoints that keep failing for days (<a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#deliverability-and-reliability">Standard Webhooks: Deliverability and reliability</a>).</li>
+<li>Subscriber: rate limit at the API gateway or application layer and answer excess traffic with <code>429 Too Many Requests</code> and a <code>Retry-After</code> header (<a href="https://www.rfc-editor.org/rfc/rfc6585.html#section-4">RFC 6585 section 4</a>).</li>
+<li>Subscriber: acknowledge fast and process through an asynchronous queue. GitHub expects a <code>2xx</code> <a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#respond-within-10-seconds">within 10 seconds</a>, and Stripe recommends <a href="https://docs.stripe.com/webhooks#handle-events-asynchronously">an asynchronous queue</a> to absorb delivery spikes.</li>
+<li>Subscribe only to the event types you handle; listening for everything multiplies load and hands you data you never needed to hold (<a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#subscribe-to-the-minimum-number-of-events">GitHub: Subscribe to the minimum number of events</a>).</li>
+</ul>
+<h3 id="ssrf-prevention-publisher-side">SSRF Prevention (Publisher Side)</h3>
+<p>When subscribers register their own callback URLs, an attacker registers an internal address or the cloud metadata endpoint and uses your delivery workers as a proxy into your network. Webhook senders are <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#server-side-request-forgery-ssrf">especially exposed</a> because accepting arbitrary URLs is the feature.</p>
+<ul>
+<li>Allowlist the scheme: accept <code>https://</code> only.</li>
+<li>Block every non-public destination: resolve the hostname and reject any address that is not globally reachable, at minimum the deny-list in the <a href="Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#deny-list-last-resort">Server-Side Request Forgery Prevention Cheat Sheet</a> including the IPv6 equivalents, plus internal hostnames such as <code>metadata.google.internal</code>. The IANA <a href="https://www.iana.org/assignments/iana-ipv4-special-registry">IPv4</a> and <a href="https://www.iana.org/assignments/iana-ipv6-special-registry">IPv6</a> special-purpose address registries include both globally reachable and non-globally-reachable ranges; consult each entry's Globally Reachable field.</li>
+<li>Validate the address you actually connect to. Re-resolving the name just before the request does not close the DNS rebinding gap, because the HTTP client resolves it again when it connects and can receive a different answer. Either resolve once, validate the IP, and connect to that exact IP while sending the original hostname in the <code>Host</code> header and Server Name Indication (SNI), or validate inside the client's connect hook using the same lookup for validation and connection. The <a href="Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html#case-2-application-can-send-requests-to-any-external-ip-address-or-domain-name">DNS pinning guidance in the SSRF cheat sheet</a> covers this case.</li>
+<li>Disable redirects, or apply the same checks to every redirect target. Stripe simply <a href="https://docs.stripe.com/webhooks#fix-http-status-codes">treats redirect responses as failed deliveries</a>.</li>
+<li>Isolate delivery workers or their egress proxy in a network segment that cannot reach internal services, as recommended by <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#server-side-request-forgery-ssrf">Standard Webhooks</a>. An egress proxy such as <a href="https://github.com/stripe/smokescreen">Smokescreen</a> can enforce destination checks.</li>
+</ul>
+<h2 id="endpoint-hardening">Endpoint Hardening</h2>
+<h3 id="input-validation">Input Validation</h3>
+<p>See the <a href="Input_Validation_Cheat_Sheet.html">Input Validation Cheat Sheet</a> and <a href="Injection_Prevention_Cheat_Sheet.html">Injection Prevention Cheat Sheet</a> for validation and downstream interpretation controls.</p>
+<ul>
+<li>A valid signature proves who sent the payload, not that its contents are safe. Enforce a maximum body size, reject unexpected <code>Content-Type</code> values, and validate against a strict schema before processing, following the REST Security Cheat Sheet's <a href="REST_Security_Cheat_Sheet.html#input-validation">Input validation</a> and <a href="REST_Security_Cheat_Sheet.html#validate-content-types">Validate content types</a> sections. Publishers should keep payloads small; the Standard Webhooks specification recommends <a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#payload-size">under 20 KB</a>.</li>
+<li>Downstream, use parameterized queries for SQL (<a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization Cheat Sheet</a>) and context-appropriate output encoding wherever payload fields are rendered as HTML (<a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross Site Scripting Prevention Cheat Sheet</a>).</li>
+</ul>
+<h3 id="http-method-restriction">HTTP Method Restriction</h3>
+<ul>
+<li>Accept <code>POST</code> only and answer every other method with <code>405 Method Not Allowed</code>, as described in <a href="REST_Security_Cheat_Sheet.html#restrict-http-methods">Restrict HTTP methods</a> in the REST Security Cheat Sheet.</li>
+</ul>
+<h3 id="cross-site-request-forgery-csrf-considerations">Cross-Site Request Forgery (CSRF) Considerations</h3>
+<ul>
+<li>Exempt the webhook route, and only that route, from framework CSRF token checks: the publisher is a server that cannot obtain a token, so the check only blocks legitimate deliveries (<a href="https://docs.stripe.com/webhooks#csrf-protection">Stripe: Exempt webhook route from CSRF protection</a>).</li>
+<li>Put signature verification in place before granting the exemption; it is the replacement control. See the <a href="Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">Cross-Site Request Forgery Prevention Cheat Sheet</a>.</li>
+</ul>
+<h3 id="fail-securely">Fail Securely</h3>
+<ul>
+<li>Return <code>200</code> only after the event is durably queued or processed, <code>400</code> for malformed payloads, and <code>401</code> for signature failures, with a generic body and no stack traces or internal detail, as in the REST Security Cheat Sheet's <a href="REST_Security_Cheat_Sheet.html#error-handling">Error handling</a> section.</li>
+<li>Route events that repeatedly fail processing to a dead-letter queue and alert on it instead of dropping them.</li>
+</ul>
+<h3 id="logging-and-monitoring">Logging and Monitoring</h3>
+<p>Logs are how you detect probing and diagnose integration failures, but full payloads and secrets must stay out of them.</p>
+<ul>
+<li>Log the timestamp, source IP, HTTP method, response status, event ID, event type, and processing latency.</li>
+<li>Do not log full request bodies (they often contain personal data), signing secrets, or <code>Authorization</code> and signature header values; see <a href="Logging_Cheat_Sheet.html#data-to-exclude">Data to exclude</a> in the Logging Cheat Sheet.</li>
+<li>Alert on spikes in signature failures (someone is probing the endpoint), sustained <code>4xx</code> or <code>5xx</code> responses (processing failure or misconfiguration), and deliveries from unexpected source addresses.</li>
+</ul>
+<h2 id="quick-reference-checklist">Quick Reference Checklist</h2>
+<p>Stripe's and GitHub's best-practice pages (<a href="https://docs.stripe.com/webhooks#best-practices">Stripe</a>, <a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks">GitHub</a>) cover the subscriber side of their own platforms; use this table to check both sides of any integration.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Publisher</th>
+<th>Subscriber</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trusted CA certificate, <a href="Transport_Layer_Security_Cheat_Sheet.html#set-the-appropriate-diffie-hellman-groups">TLS 1.3 with <code>X25519MLKEM768</code></a> preferred (TLS 1.2 minimum)</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>HMAC-SHA256 signature on every delivery</td>
+<td>Sign</td>
+<td>Verify with a constant-time comparison</td>
+</tr>
+<tr>
+<td>One secret per webhook, stored in a secrets manager</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Planned rotation with an overlap window</td>
+<td>Sign with every active secret</td>
+<td>Accept any matching signature</td>
+</tr>
+<tr>
+<td>Compromised secret</td>
+<td>Revoke and replace immediately</td>
+<td>Stop accepting the revoked secret</td>
+</tr>
+<tr>
+<td>Authenticated timestamp and event ID</td>
+<td>Include when designing the protocol</td>
+<td>Enforce freshness and deduplication where supported by the provider</td>
+</tr>
+<tr>
+<td>Replay cache retention</td>
+<td>n/a</td>
+<td>At least twice the timestamp tolerance; keep a separate processing record across retries</td>
+</tr>
+<tr>
+<td>Idempotent, order-independent processing</td>
+<td>n/a</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>SSRF checks on callback URLs at connect time</td>
+<td>Yes</td>
+<td>n/a</td>
+</tr>
+<tr>
+<td>Rate limiting</td>
+<td>Throttle, back off, cap retries</td>
+<td><code>429</code> plus an asynchronous queue</td>
+</tr>
+<tr>
+<td>Payload size limit and schema validation</td>
+<td>Keep payloads small</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>POST</code> only, <code>405</code> for other methods</td>
+<td>n/a</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Generic errors: <code>400</code> malformed, <code>401</code> bad signature</td>
+<td>n/a</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Structured logs without secrets or full bodies</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="security-testing">Security Testing</h2>
+<p>Run these tests before going to production and after any change to webhook handling code:</p>
+<ul>
+<li>Missing or invalid signature: the endpoint returns <code>401</code>, not <code>200</code>.</li>
+<li>Replay protection: for protocols with authenticated timestamps and event IDs, verify that stale deliveries fail freshness checks and an already accepted event cannot trigger side effects twice. A valid duplicate already durably queued or processed receives <code>200</code>.</li>
+<li>Duplicate event ID: deliver the same event twice and confirm it is processed once. GitHub's redelivery feature reuses the original <a href="https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks#use-the-x-github-delivery-header"><code>X-GitHub-Delivery</code></a> value, which makes it a convenient duplicate test.</li>
+<li>Oversized payload: exceed your size limit and expect <code>400</code> or <code>413</code>.</li>
+<li>SSRF (publisher side): register an <code>http://</code> URL, <code>https://169.254.169.254/</code>, <code>https://127.0.0.1/</code>, an internal hostname, and a public hostname that resolves to a private address; every one must be rejected at registration or blocked at delivery time. <a href="https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/19-Testing_for_Server-Side_Request_Forgery/">WSTG-INPV-19</a> describes the test cases and the filter bypasses to try, such as alternative IP encodings.</li>
+<li>Secret rotation: both secrets are accepted during planned overlap; a revoked or compromised secret is no longer accepted.</li>
+<li>Use the publisher's own test tooling where it exists, such as <a href="https://docs.stripe.com/webhooks#trigger-test-events"><code>stripe trigger</code></a>, to exercise the handler with genuine signed deliveries.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md">Standard Webhooks Specification</a></li>
+<li><a href="https://docs.stripe.com/webhooks">Stripe: Receive Stripe Events in Your Webhook Endpoint</a></li>
+<li><a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries">GitHub: Validating Webhook Deliveries</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

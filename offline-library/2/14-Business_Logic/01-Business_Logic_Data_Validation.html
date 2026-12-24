@@ -1,0 +1,89 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="business-logic-data-validation">Business Logic Data Validation</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-BUSL-01</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>The application must ensure that only logically valid data can be entered at the front end as well as directly to the server-side of an application or system. Only verifying data on the client/front end may leave applications vulnerable to server injections through proxies or at handoffs with other systems. This is different from simply performing Boundary Value Analysis (BVA) in that it is more difficult and in most cases cannot be simply verified at the entry point, but usually requires checking some other system.</p>
+<p>For example: An application may ask for your Social Security Number. In BVA, the application should check formats and semantics (is the value 9 digits long, not negative, and not all 0's) for the data entered, but there are logic considerations also. SSNs are grouped and categorized. Is this person on a death file? Are they from a certain part of the country?</p>
+<p>Vulnerabilities related to business data validation is unique in that they are application specific and different from the vulnerabilities related to forging requests in that they are more concerned about logical data as opposed to simply breaking the business logic workflow.</p>
+<p>The front end and the back end of the application should be verifying and validating that the data it has, is using, and is passing along is logically valid. Even if the user provides valid data to an application the business logic may make the application behave differently depending on data or circumstances.</p>
+<h3 id="example-1">Example 1</h3>
+<p>Suppose you manage a multi-tiered e-commerce site that allows users to order carpet. The user selects their carpet, enters the size, makes the payment, and the front-end application has verified that all entered information is correct and valid for contact information, size, make and color of the carpet. But, the business logic in the background has two paths, if the carpet is in stock it is directly shipped from your warehouse, but if it is out of stock in your warehouse a call is made to a partner’s system and if they have it in-stock they will ship the order from their warehouse and reimbursed by them.</p>
+<p>What happens if an attacker is able to continue a valid in-stock transaction and send it as out-of-stock to your partner? What happens if an attacker is able to get in the middle and send messages to the partner warehouse ordering carpet without payment?</p>
+<h3 id="example-2">Example 2</h3>
+<p>Many credit card systems are now downloading account balances nightly so the customers can check out more quickly for amounts under a certain value. The inverse is also true. If a user pays off their credit card in the morning, they may not be able to use the available credit that evening. Another example is when a user uses their credit card at multiple locations very quickly it may be possible to exceed their limit if the systems are basing decisions on last night’s data.</p>
+<h3 id="example-3">Example 3</h3>
+<p><a href="https://www.twilio.com/docs/verify/preventing-toll-fraud">SMS pumping</a> abuses sign-up, login or password reset forms that send a one-time code by SMS. Attackers submit large numbers of premium-rate or high-cost international phone numbers that they share revenue with, so every code the application sends costs the business money and earns the attacker a cut. The phone number field is valid as far as its format goes, so the problem is that the application doesn't limit which countries or number ranges it will send to, or how many codes a session, account or number can request.</p>
+<h3 id="example-4">Example 4</h3>
+<p>A profile page lets users pick an avatar. The front end always sends the image as a base64 <code>data:</code> URI, so the developers never validate what the <code>avatar</code> parameter contains. An attacker intercepts the request and replaces the value with <code>http://attacker.example/pixel.png</code>. The application accepts it and, later, a server-side job or an administrator's browser fetches that URL. The request reaches the attacker, who learns that the input was never validated and may use it to reach internal hosts or to track other users.</p>
+<h3 id="example-5">Example 5</h3>
+<p>A product review form offers a rating from one to five stars through a set of radio buttons. If the back end only checks that the value is a number, <code>rating=-100</code> or <code>rating=99999</code> is stored and skews the average score, and a value such as <code>rating=NaN</code> may break the pages that display it.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify data injection points.</li>
+<li>Validate that all checks are occurring on the back end and can't be bypassed.</li>
+<li>Attempt to break the format of the expected data and analyze how the application is handling it.</li>
+<li>Determine whether parameters that the front end restricts (type, range, set of allowed values, or relationship to other fields) are restricted again on the server.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="generic-test-method">Generic Test Method</h3>
+<ul>
+<li>Review the project documentation and use exploratory testing looking for data entry points or hand off points between systems or software.</li>
+<li>Once found try to insert logically invalid data into the application/system.</li>
+</ul>
+<p>Specific Testing Method:</p>
+<ul>
+<li>Perform front-end GUI Functional Valid testing on the application to ensure that the only "valid" values are accepted.</li>
+<li>Using an intercepting proxy observe the HTTP POST/GET looking for places that variables such as cost and quantity are passed. Specifically, look for "hand-offs" between application/systems that may be possible injection or tamper points.</li>
+<li>Once variables are found start interrogating the field with logically "invalid" data, such as social security numbers or unique identifiers that do not exist or that do not fit the business logic. This testing verifies that the server functions properly and does not accept logically invalid data.</li>
+</ul>
+<h3 id="parameter-based-test-cases">Parameter-Based Test Cases</h3>
+<p>For every parameter observed in the previous steps, replay the request with a modified value and compare the response, the stored data, and any later behavior (emails, background jobs, other users' views) with those of the valid request. The aim is to find values that the front end would never send but that the server accepts. Useful variations are:</p>
+<ul>
+<li>Range and sign: values below the minimum or above the maximum offered by the interface, zero, negative numbers, and very large numbers (for example a rating of <code>-1</code> or <code>1000</code>, a quantity of <code>0</code>, or a transfer of <code>-50</code>).</li>
+<li>Allowed set: values that are not in the list the interface offers, such as a role, country, plan, status, or currency that is not in the drop-down, or a different valid value that belongs to another user or tenant.</li>
+<li>Type and format: a different data type than expected (string instead of number, array or object instead of string, <code>null</code>, an empty value, <code>true</code> instead of <code>1</code>), or the same field with a different format (a URL where the application expects a <code>data:</code> URI or a filename, a date in another format, or Unicode digits).</li>
+<li>Length and encoding: empty values, values longer than the length enforced by the front end, and values containing characters that the interface filters out.</li>
+<li>Relationships between fields: values that are individually valid but inconsistent together, for example an end date before a start date, a discount that is larger than the price, or a shipping country that does not match the payment country.</li>
+<li>Missing and additional parameters: remove parameters that look mandatory and add parameters the interface never sends (see <a href="../11-Injection/16-Mass_Assignment.html">Mass Assignment</a>), and repeat a parameter with different values (see <a href="../11-Injection/18-HTTP_Parameter_Pollution.html">HTTP Parameter Pollution</a>).</li>
+<li>Hand-off values: values that are later passed to another system, such as an email address, a URL, or a file path (see <a href="../11-Injection/23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a>). Use a unique value that you control, so that you can detect when and where it is used, including by a delayed or out-of-band request.</li>
+</ul>
+<p>Record which of the variations were accepted, because the impact depends on how the application uses the value afterwards and not only on whether it was rejected.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li>All <a href="../11-Injection/README.html">Injection Testing</a> test cases.</li>
+<li><a href="../11-Injection/18-HTTP_Parameter_Pollution.html">HTTP Parameter Pollution</a>.</li>
+<li><a href="../11-Injection/16-Mass_Assignment.html">Mass Assignment</a>.</li>
+<li><a href="../11-Injection/23-Server-Side_Request_Forgery.html">Server-Side Request Forgery</a>.</li>
+<li><a href="10-Payment_Functionality.html">Payment Functionality</a>.</li>
+<li><a href="../07-Identity_Management/04-Account_Enumeration_and_Guessable_User_Account.html">Account Enumeration and Guessable User Account</a>.</li>
+<li><a href="../10-Session_Management/01-Session_Management_Schema.html">Session Management Schema</a>.</li>
+<li><a href="../10-Session_Management/04-Exposed_Session_Variables.html">Exposed Session Variables</a>.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<p>The application/system must ensure that only "logically valid" data is accepted at all input and hand off points of the application or system and data is not simply trusted once it has entered the system.</p>
+<ul>
+<li>Validate every parameter on the server, even when the front end restricts it. Check the type, the range, the length, the format, and membership in the set of allowed values (preferably with an allowlist).</li>
+<li>Validate relationships between fields and between the value and the state of the user, the account, or the order, and not only each value alone.</li>
+<li>Reject unexpected or unknown parameters instead of silently using or ignoring them.</li>
+<li>Treat data received from other systems with the same suspicion as data received from users.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://top10proactive.owasp.org/archive/2024/the-top-10/c3-validate-input-and-handle-exceptions/">OWASP Top 10 Proactive Controls (2024) C3: Validate Input and Handle Exceptions</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html">OWASP Cheat Sheet Series - Input Validation Cheat Sheet</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

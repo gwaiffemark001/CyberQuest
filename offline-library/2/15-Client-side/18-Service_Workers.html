@@ -1,0 +1,103 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="service-workers">Service Workers</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-18</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>A <a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API">service worker</a> is a script that the browser runs in the background, separate from any page. It sits between the application and the network: it can intercept every request made by the pages it controls, answer them from a cache, and receive push messages and background sync events while no tab is open.</p>
+<p>Service workers only run in a secure context (HTTPS, or <code>localhost</code>), and a worker can only control pages at or below the path it was loaded from, unless the server widens this with a <code>Service-Worker-Allowed</code> header. They are registered with <code>navigator.serviceWorker.register()</code>, and the registration persists between visits until it is updated or unregistered. The worker itself does not run continuously: the browser stops it when it is idle and starts it again when an event such as <code>fetch</code> or <code>push</code> needs it, so state kept in memory is lost while its caches and IndexedDB data stay.</p>
+<p>This lifetime and position make a service worker a high-value target:</p>
+<ul>
+<li>Script running in a worker sees every request made by the pages it controls, including requests to other paths and other origins, and can answer them with its own responses. This includes authenticated pages.</li>
+<li>A worker installed through a cross-site scripting (XSS) flaw can survive after the flaw is fixed, because the worker stays registered in the victim's browser.</li>
+<li>Cached responses can be served to the wrong user or after logout when the caching logic is careless.</li>
+</ul>
+<p>This page covers what is specific to service workers. For general script injection, see <a href="02-JavaScript_Execution.html">JavaScript Execution</a> and <a href="01.3-DOM-based_Cross_Site_Scripting.html">DOM-Based Cross Site Scripting</a>. For other client-side storage, see <a href="11-Browser_Storage.html">Browser Storage</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify the service workers an application registers and the scope each one controls.</li>
+<li>Determine whether an attacker can influence which script is registered, its scope, or the scripts it loads.</li>
+<li>Assess whether the worker's cache and fetch handling can expose or substitute sensitive responses.</li>
+<li>Determine whether a worker keeps running after logout or after a vulnerability is fixed.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="identify-registered-service-workers">Identify Registered Service Workers</h3>
+<p>In the browser developer tools, open the <strong>Application</strong> tab (Chrome, Edge and Firefox) and look at <strong>Service Workers</strong>. Note for each worker the script URL, the scope, and its status.</p>
+<p>The same information is available from a page's console:</p>
+<pre><code class="language-javascript">navigator.serviceWorker.getRegistrations().then(regs =&gt;
+  regs.forEach(r =&gt; console.log(r.scope, r.active &amp;&amp; r.active.scriptURL))
+);
+</code></pre>
+<p>Chromium-based browsers also list all registrations, for all sites, at <code>chrome://serviceworker-internals</code>, and Firefox at <code>about:debugging#/runtime/this-firefox</code>.</p>
+<p>Search the application source for calls to <code>serviceWorker.register(</code> and note whether the script URL or the <code>scope</code> option is built from user-controlled data such as query parameters, the URL fragment, or stored values.</p>
+<h3 id="review-the-script-url-and-scope">Review the Script URL and Scope</h3>
+<p>Check the following:</p>
+<ul>
+<li>The worker script is served from the application's own origin, with a JavaScript MIME type, from a path an attacker cannot write to. A worker script served from a path where users can upload or host files can be replaced by an attacker's script.</li>
+<li>The registration scope is no wider than necessary. A worker registered at <code>/</code> controls every page of the site.</li>
+<li>The <code>Service-Worker-Allowed</code> response header, if present, does not give a worker at a user-writable path control of the whole origin.</li>
+<li>Registration cannot be triggered with attacker-chosen parameters, for example a script URL that is read from the query string.</li>
+<li>No same-origin URL returns attacker-controlled content with a JavaScript MIME type, such as an uploaded file, a JSONP endpoint or a reflected response. <code>register()</code> only accepts a same-origin script served as JavaScript, so such a URL is what lets an attacker register their own worker.</li>
+</ul>
+<h3 id="review-imported-scripts">Review Imported Scripts</h3>
+<p>Open the worker script and look for <a href="https://developer.mozilla.org/en-US/docs/Web/API/WorkerGlobalScope/importScripts"><code>importScripts()</code></a> calls and ES module imports. Any script the worker loads from another origin runs with the worker's full control over the application's requests and responses. Note third-party libraries, tag managers and CDNs, and whether the loaded files use fixed, versioned URLs. See also <a href="12-Cross_Site_Script_Inclusion.html">Cross Site Script Inclusion</a> and <a href="../06-Configuration_and_Deployment_Management/10-Content_Security_Policy.html">Content Security Policy</a>.</p>
+<h3 id="review-cache-and-fetch-handling">Review Cache and Fetch Handling</h3>
+<p>Read the worker's <code>fetch</code> event handler and the caching it performs. In the developer tools, open <strong>Cache Storage</strong> to see what is stored. Look for:</p>
+<ul>
+<li>Authenticated or user-specific responses (API responses, account pages, tokens in response bodies) being stored in the cache and then returned to a later visitor of the same browser, including after logout.</li>
+<li>Responses cached regardless of status code or of <code>Cache-Control: no-store</code>, which the Cache API does not apply on its own.</li>
+<li>Cache lookups that pass <code>ignoreVary: true</code>, or responses stored without the <code>Vary</code> header they need, so a response cached for one request is returned for another. The Cache API honors <code>Vary</code> when matching and refuses to store a response with <code>Vary: *</code>.</li>
+<li>Redirect and error responses being cached and replayed.</li>
+<li>Requests to other origins being answered from the cache or forwarded without checks.</li>
+<li>Cache keys made from user-controlled parts of the URL, which allow one URL to poison the entry for another.</li>
+</ul>
+<h3 id="test-persistence">Test Persistence</h3>
+<p>Service workers outlive the page that registered them. Check:</p>
+<ul>
+<li>Whether logging out unregisters the worker (<code>registration.unregister()</code>) and deletes its caches (<code>caches.delete()</code>).</li>
+<li>How the worker is updated. By default the browser bypasses the HTTP cache when it checks the worker script for changes, but not for scripts loaded with <code>importScripts()</code>. With <code>updateViaCache: 'all'</code> the cached script is used, for at most 24 hours. Note any <code>updateViaCache</code> setting and the <code>Cache-Control</code> headers on the worker script and its imports.</li>
+<li>If an XSS flaw exists, whether it can be used to register a worker, and whether a malicious worker would remain after the flaw is fixed. Registering a worker also needs a same-origin URL that returns the attacker's script as JavaScript.</li>
+<li>What happens when the worker script is removed. If the script URL starts returning an error, the update fails and the existing worker stays registered and keeps intercepting requests.</li>
+</ul>
+<p>Do not leave a test worker registered in a production environment.</p>
+<h3 id="review-message-and-push-handling">Review Message and Push Handling</h3>
+<p>If the application uses <code>postMessage</code> between pages and the worker, or the Push API, review the <code>message</code>, <code>push</code> and <code>notificationclick</code> handlers:</p>
+<ul>
+<li>The <code>message</code> handler should check the sender, in the same way as <a href="10-Web_Messaging.html">Web Messaging</a> describes for pages.</li>
+<li>Data from a push payload should not be inserted into pages as HTML. Notifications show plain text, but the pages that receive the push data may not.</li>
+<li>A <code>notificationclick</code> handler that opens a URL taken from the payload should only open URLs on expected origins.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Serve the worker script from a fixed, version-controlled path that is not writable by users, and register it with the narrowest scope that works.</li>
+<li>Do not build the script URL or the scope from user input.</li>
+<li>Avoid <code>importScripts()</code> from third-party origins, or pin the resources to fixed, trusted versions.</li>
+<li>Never cache authenticated or user-specific responses in a shared cache, and respect <code>Cache-Control: no-store</code>.</li>
+<li>Unregister the worker and clear its caches when the user logs out, for example by sending a <code>Clear-Site-Data: "storage"</code> response header, which removes both the registration and the caches.</li>
+<li>To remove a worker, replace its script with one that unregisters itself, or send <code>Clear-Site-Data: "storage"</code>. Deleting the script file does not remove workers that are already registered.</li>
+<li>Validate the origin and shape of every <code>message</code> and <code>push</code> event.</li>
+<li>Use a Content Security Policy that restricts <code>worker-src</code> and <code>script-src</code>.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Browser developer tools (Application panel)</li>
+<li><code>chrome://serviceworker-internals</code> and Firefox's <code>about:debugging#/runtime/this-firefox</code></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li><a href="https://www.zaproxy.org/">Zed Attack Proxy (ZAP)</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.w3.org/TR/service-workers/">W3C: Service Workers</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API">MDN: Service Worker API</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers">MDN: Using Service Workers</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data">MDN: Clear-Site-Data</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/worker-src">MDN: Content-Security-Policy worker-src</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

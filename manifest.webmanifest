@@ -1,0 +1,9 @@
+{
+  "name": "CyberQuest Offline Cybersecurity Academy",
+  "short_name": "CyberQuest",
+  "description": "An offline-first cybersecurity academy with guided lessons, command-line challenges, safe cyber range simulations, and local Python labs.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101812",
+  "theme_color": "#101812"
+}

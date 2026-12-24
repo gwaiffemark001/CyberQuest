@@ -1,0 +1,57 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="4-introduction-and-objectives">4. Introduction and Objectives</h1>
+<p>This section describes the OWASP web application security testing methodology and explains how to test for evidence of vulnerabilities within the application due to deficiencies with identified security controls.</p>
+<h2 id="what-is-web-application-security-testing">What Is Web Application Security Testing?</h2>
+<p>A security test is a method of evaluating the security of a computer system or network by methodically validating and verifying the effectiveness of application security controls. A web application security test focuses only on evaluating the security of a web application. The process involves an active analysis of the application for any weaknesses, technical flaws, or vulnerabilities. Any security issues that are found will be presented to the system owner, together with an assessment of the impact, a proposal for mitigation, or a technical solution.</p>
+<h2 id="what-is-a-vulnerability">What Is a Vulnerability?</h2>
+<p>A vulnerability is a flaw or weakness in a system's design, implementation, operation, or management that could be exploited to compromise the system's security objectives.</p>
+<h2 id="what-is-a-threat">What Is a Threat?</h2>
+<p>A threat is anything (such as a malicious external attacker, an internal user, or a system instability) that may harm the assets owned by an application (resources of value, such as the data in a database or in the file system) by exploiting a vulnerability.</p>
+<h2 id="what-is-a-test">What Is a Test?</h2>
+<p>A test is an action to demonstrate that an application meets the security requirements of its stakeholders.</p>
+<h2 id="the-approach-in-writing-this-guide">The Approach in Writing This Guide</h2>
+<p>The OWASP approach is open and collaborative:</p>
+<ul>
+<li>Open: every security expert can participate with their experience in the project. Everything is free.</li>
+<li>Collaborative: brainstorming is performed before the articles are written so the team can share ideas and develop a collective vision of the project. That means rough consensus, a wider audience, and increased participation.</li>
+</ul>
+<p>This approach tends to result in a defined Testing Methodology that will be:</p>
+<ul>
+<li>Consistent</li>
+<li>Reproducible</li>
+<li>Rigorous</li>
+<li>Under quality control</li>
+</ul>
+<p>The problems to be addressed are fully documented and tested. It is important to use various methods to test all the known vulnerabilities and document all the security test activities.</p>
+<h2 id="what-is-the-owasp-testing-methodology">What Is the OWASP Testing Methodology?</h2>
+<p>Security testing will never be an exact science where a complete list of all possible issues that should be tested can be defined. In fact, security testing is only one of the several suitable techniques for testing the security of web applications under certain circumstances. The goal of this project is to collect all the possible testing techniques, explain these techniques, and keep the guide updated. The OWASP Web Application Security Testing methodology is based on the black-box approach. You have little to no information about the application to be tested.</p>
+<p>The testing model consists of:</p>
+<ul>
+<li>Tester: Who performs the testing activities</li>
+<li>Tools and methodology: The core of this Testing Guide project</li>
+<li>Application: The black box to test</li>
+</ul>
+<p>Testing can be categorized as passive or active:</p>
+<h3 id="passive-testing">Passive Testing</h3>
+<p>During passive testing, try to understand the application's logic and explore the application as an end user. Tools can be used for information gathering. For example, an HTTP(S) proxy can be used to observe all the HTTP(S) requests and responses. At the end of this phase, you should generally understand all the access points and functionality of the system (for example, HTTP headers, parameters, cookies, APIs, and technology usage or patterns). The <a href="../05-Information_Gathering/README.html">Information Gathering</a> section explains how to perform passive testing.</p>
+<p>For example, you may find a page at the following URL: <code>https://www.example.com/login/auth_form</code></p>
+<p>This may indicate an authentication form where the application requests a username and password.</p>
+<p>The following parameters represent two access points to the application: <code>https://www.example.com/appx?a=1&amp;b=1</code></p>
+<p>In this case, the application has two access points (parameters <code>a</code> and <code>b</code>). All the input points found in this phase represent targets for testing. Keeping track of the directory or call tree of the application and all the access points can be useful during active testing.</p>
+<h3 id="active-testing">Active Testing</h3>
+<p>During active testing, use the methodologies described in the following sections.</p>
+<p>The set of active tests has been split into 13 categories:</p>
+<ul>
+<li>Information Gathering</li>
+<li>Configuration and Deployment Management Testing</li>
+<li>Identity Management Testing</li>
+<li>Authentication Testing</li>
+<li>Authorization Testing</li>
+<li>Session Management Testing</li>
+<li>Injection Testing</li>
+<li>Error Handling</li>
+<li>Weak Cryptography</li>
+<li>Business Logic Testing</li>
+<li>Client-side Testing</li>
+<li>API Testing</li>
+<li>WebAssembly Testing</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

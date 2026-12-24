@@ -1,0 +1,172 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="oauth-weaknesses">OAuth Weaknesses</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHZ-05</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p><a href="https://oauth.net/2/">OAuth2.0</a> (hereinafter referred to as OAuth) is an authorization framework that allows a client to access resources on the behalf of its user.</p>
+<p>In order to achieve this, OAuth heavily relies on tokens to communicate between the different entities, each entity having a different <a href="https://datatracker.ietf.org/doc/html/rfc6749#section-1.1">role</a>:</p>
+<ul>
+<li>Resource Owner: The entity who grants access to a resource, the owner, and in most cases is the user themselves</li>
+<li>Client: The application that is requesting access to a resource on behalf of the Resource Owner. These clients come in two <a href="https://oauth.net/2/client-types/">types</a>:<ul>
+<li>Public: clients that can't protect a secret (for example, front-end applications such as SPAs and mobile applications)</li>
+<li>Confidential: clients that are able to securely authenticate with the authorization server by keeping their registered secrets safe (for example, back-end services)</li>
+</ul>
+</li>
+<li>Authorization Server: The server that holds authorization information and grants the access</li>
+<li>Resource Server: The application that serves the content accessed by the client</li>
+</ul>
+<p>Since OAuth's responsibility is to delegate access rights by the owner to the client, this is a very attractive target for attackers, and bad implementations lead to unauthorized access to the users' resources and information.</p>
+<p>In order to provide access to a client application, OAuth relies on several <a href="https://oauth.net/2/grant-types/">authorization grant types</a> to generate an access token:</p>
+<ul>
+<li><a href="https://oauth.net/2/grant-types/authorization-code/">Authorization Code</a>: used by both confidential and public clients to exchange an authorization code for an access token. <a href="https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1">RFC 9700</a> requires public clients to protect this grant with PKCE, and recommends PKCE for confidential clients as well</li>
+<li><a href="https://oauth.net/2/pkce/">Proof Key for Code Exchange (PKCE)</a>: PKCE binds the authorization code to the client instance that started the flow. Public clients MUST use it. Confidential clients SHOULD use it, even when they also authenticate with a client secret</li>
+<li><a href="https://oauth.net/2/grant-types/client-credentials/">Client Credentials</a>: used for machine to machine communication, where the "user" here is the machine requesting access to its own resources from the Resource Server</li>
+<li><a href="https://oauth.net/2/grant-types/device-code/">Device Code</a>: used for devices with limited input capabilities.</li>
+<li><a href="https://oauth.net/2/grant-types/refresh-token/">Refresh Token</a>: tokens provided by the authorization server to allow clients to refresh users' access tokens once they become invalid or expire. This grant type is used in conjunction with one other grant type.</li>
+</ul>
+<p>Two flows will be deprecated in the release of <a href="https://oauth.net/2.1/">OAuth2.1</a>, and their usage is not recommended:</p>
+<ul>
+<li><a href="https://oauth.net/2/grant-types/implicit/">Implicit Flow*</a>: PKCE's secure implementation renders this flow obsolete. Prior to PKCE, the implicit flow was used by client-side applications such as <a href="https://en.wikipedia.org/wiki/Single-page_application">single page applications</a> since <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS">CORS</a> relaxed the <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy">same-origin policy</a> for sites to inter-communicate. For more information on why the implicit grant is not recommended, review this <a href="https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.2">section</a>.</li>
+<li><a href="https://oauth.net/2/grant-types/password/">Resource Owner Password Credentials</a>: used to exchange users' credentials directly with the client, which then sends them to the authorization to exchange them for an access token. For information on why this flow is not recommended, review this <a href="https://datatracker.ietf.org/doc/html/rfc9700#section-2.4">section</a>.</li>
+</ul>
+<p>*: The implicit flow in OAuth only is deprecated, yet is still a viable solution within Open ID Connect (OIDC) to retrieve <code>id_tokens</code>. Be careful to understand how the implicit flow is being used, which can be identified if only the <code>/authorization</code> endpoint is being used to gain an access token, without relying on <code>/token</code> endpoint in any way. An example on this can be found <a href="https://auth0.com/docs/get-started/authentication-and-authorization-flow/implicit-flow-with-form-post">here</a>.</p>
+<p>OAuth flows are a complex topic, and the above includes only a summary of the key areas. The inline references contain further information about the specific flows.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Determine if OAuth2 implementation is vulnerable or using a deprecated or custom implementation.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="deprecated-grant-types">Deprecated Grant Types</h3>
+<p>Deprecated grant types were obsoleted for security and functionality reasons. Identifying if they're being used lets you quickly review if they're susceptible to any of the threats pertaining to their usage. Some might be out of scope to the attacker, such as the way a client might be using the users' credentials. This should be documented and raised to the internal engineering teams.</p>
+<p>For public clients, it is generally possible to identify the grant type in the request to the <code>/token</code> endpoint. It is indicated in the token exchange with the parameter <code>grant_type</code>.</p>
+<p>The following example shows the Authorization Code grant with PKCE.</p>
+<pre><code class="language-http">POST /oauth/token HTTP/1.1
+Host: as.example.com
+[...]
+
+{
+  &quot;client_id&quot;:&quot;example-client&quot;,
+  &quot;code_verifier&quot;:&quot;example&quot;,
+  &quot;grant_type&quot;:&quot;authorization_code&quot;,
+  &quot;code&quot;:&quot;example&quot;,
+  &quot;redirect_uri&quot;:&quot;https://client.example.com&quot;
+}
+</code></pre>
+<p>The values for the <code>grant_type</code> parameter and the grant type they indicate are:</p>
+<ul>
+<li><code>password</code>: Indicates the ROPC grant.</li>
+<li><code>client_credentials</code>: Indicates the Client Credential grant.</li>
+<li><code>authorization_code</code>: Indicates the Authorization Code grant.</li>
+</ul>
+<p>The Implicit Flow type is not indicated by the <code>grant_type</code> parameter since the token is presented in the response to the <code>/authorization</code> endpoint request, and instead can be identified through the <code>response_type</code>. Below is an example.</p>
+<pre><code class="language-http">GET /authorize
+  ?client_id=&lt;some_client_id&gt;
+  &amp;response_type=token 
+  &amp;redirect_uri=https%3A%2F%2Fclient.example.com%2F
+  &amp;scope=openid%20profile%20email
+  &amp;state=&lt;random_state&gt;
+</code></pre>
+<p>The following URL parameters indicate the OAuth flow being used:</p>
+<ul>
+<li><code>response_type=token</code>: Indicates Implicit Flow, as the client is directly requesting from the authorization server to return a token.</li>
+<li><code>response_type=code</code>: Indicates Authorization Code flow, as the client is requesting from the authorization server to return a code, that will be exchanged afterwards with a token.</li>
+<li><code>code_challenge=&lt;BASE64URL-SHA256 of the code_verifier&gt;</code> with <code>code_challenge_method=S256</code>: Indicates the PKCE extension. Prefer <code>S256</code>. Do not put the <code>code_verifier</code> itself into the authorization request.</li>
+</ul>
+<p>The following is an example authorization request for Authorization Code flow with PKCE:</p>
+<pre><code class="language-http">GET /authorize
+    ?redirect_uri=https%3A%2F%2Fclient.example.com%2F
+    &amp;client_id=&lt;some_client_id&gt;
+    &amp;scope=openid%20profile%20email
+    &amp;response_type=code
+    &amp;response_mode=query
+    &amp;state=&lt;random_state&gt;
+    &amp;nonce=&lt;random_nonce&gt;
+    &amp;code_challenge=&lt;BASE64URL-SHA256 of the code_verifier&gt;
+    &amp;code_challenge_method=S256 HTTP/1.1
+Host: as.example.com
+[...]
+</code></pre>
+<h4 id="public-clients">Public Clients</h4>
+<p>Public clients MUST use the Authorization Code grant with PKCE. An authorization request should contain <code>response_type=code</code>, a per-transaction <code>code_challenge</code>, and <code>code_challenge_method=S256</code>.</p>
+<p>The token exchange should contain the grant type <code>authorization_code</code> and the matching <code>code_verifier</code> in the token request body (or other non-URL transport), not in the browser-visible redirect URL.</p>
+<p>Improper grant types for public clients are:</p>
+<ul>
+<li>Authorization Code grant without the PKCE extension</li>
+<li>Client Credentials</li>
+<li>Implicit Flow</li>
+<li>ROPC</li>
+</ul>
+<h4 id="confidential-clients">Confidential Clients</h4>
+<p>Confidential clients SHOULD also use the Authorization Code grant with PKCE. Client authentication alone does not stop authorization code injection when an attacker can cause the legitimate confidential client to redeem a stolen code. See <a href="https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1">RFC 9700 Section 2.1.1</a>.</p>
+<p>Improper grant types for confidential clients are:</p>
+<ul>
+<li>Authorization Code grant without PKCE or an equivalent OpenID Connect <code>nonce</code>-based protection when the deployment can support either control. See <a href="https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1">RFC 9700 Sections 2.1.1 and 4.5.3.2</a>.</li>
+<li>Client Credentials (Except for machine-to-machine -- see below)</li>
+<li>Implicit Flow</li>
+<li>ROPC</li>
+</ul>
+<h5 id="machine-to-machine">Machine-to-Machine</h5>
+<p>In situations where no user interaction occurs and the clients are only confidential clients, the Client Credentials grant may be used.</p>
+<p>If you know the <code>client_id</code> and <code>client_secret</code>, it is possible to obtain a token by passing the <code>client_credentials</code> grant type.</p>
+<pre><code class="language-bash">$ curl --request POST \
+  --url https://as.example.com/oauth/token \
+  --header 'content-type: application/json' \
+  --data '{&quot;client_id&quot;:&quot;&lt;some_client_id&gt;&quot;,&quot;client_secret&quot;:&quot;&lt;some_client_secret&gt;&quot;,&quot;grant_type&quot;:&quot;client_credentials&quot;}' --proxy https://localhost:8080/ -k
+</code></pre>
+<h3 id="credential-leakage">Credential Leakage</h3>
+<p>Depending on the flow, OAuth transports several types of credentials in as URL parameters.</p>
+<p>The following tokens can be considered to be leaked credentials:</p>
+<ul>
+<li>access token</li>
+<li>refresh token</li>
+<li>authorization code</li>
+<li>PKCE <code>code_challenge</code> (expected in the authorization request URL)</li>
+<li>PKCE <code>code_verifier</code> (must appear only in the token request, not in browser-visible URLs)</li>
+</ul>
+<p>Due to how OAuth works, the authorization <code>code</code> and the PKCE <code>code_challenge</code> may appear in browser-visible URLs. The <code>code_verifier</code> belongs in the token request to the authorization server, typically as a POST body parameter, and MUST NOT be placed in the authorization redirect URL. The implicit flow transports the authorization token as part of the URL if the <code>response_mode</code> is not set to <a href="https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html"><code>form_post</code></a>. This may lead to leakage of the requested token or code in the referrer header, in log files, and proxies due to these parameters being passed either in the query or the fragment.</p>
+<p>The risk carried by the implicit flow leaking access tokens is far higher than leaking an authorization <code>code</code> or a <code>code_challenge</code>. A stolen code is still dangerous for public clients without PKCE, and for confidential clients if the attacker can force the legitimate client to redeem it.</p>
+<p>In order to test this scenario, make use of an HTTP intercepting proxy such as ZAP and intercept the OAuth traffic.</p>
+<ul>
+<li>Step through the authorization process and identify any credentials present in the URL.</li>
+<li>Confirm the <code>code_verifier</code> is sent only on the token request and is absent from the authorization redirect.</li>
+<li>If any external resources are included in a page involved with the OAuth flow, analyze the request made to them. Credentials could be leaked in the referrer header.</li>
+</ul>
+<p>After stepping through the OAuth flow and using the application, a few requests are captured in the request history of an HTTP intercepting proxy. Search for the HTTP referrer header (e.g. <code>Referer: https://idp.example.com/</code>) containing the authorization server and client URL in the request history.</p>
+<p>Reviewing the HTML meta tags (although this tag is <a href="https://caniuse.com/mdn-html_elements_meta_name_referrer">not supported</a> on all browsers), or the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy">Referrer-Policy</a> could help assess if any credential leakage is happening through the referrer header.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>When implementing OAuth, always consider the technology used and whether the application is a server-side application that can avoid revealing secrets, or a client-side application that cannot.</li>
+<li>Prefer the Authorization Code flow with PKCE for both public and confidential clients. One exception may be machine-to-machine Client Credentials flows.</li>
+<li>Send the <code>code_verifier</code> in the token request body or another non-URL channel. Keep <code>code_challenge_method=S256</code>.</li>
+<li>Use POST parameters or header values to transport secrets.</li>
+<li>When no other possibilities exists (for example, in legacy applications that can not be migrated), implement additional security headers such as a <code>Referrer-Policy</code>.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/releases">BurpSuite</a></li>
+<li><a href="https://github.com/akabe1/OAUTHScan">OAUTHScan</a>, a Burp Suite extension with passive and active checks for OAuth and OpenID Connect flows</li>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://oauth.net/articles/authentication/">User Authentication with OAuth 2.0</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6749">The OAuth 2.0 Authorization Framework</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6750">The OAuth 2.0 Authorization Framework: Bearer Token Usage</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6819">OAuth 2.0 Threat Model and Security Considerations</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9700">OAuth 2.0 Security Best Current Practice</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc7636">Proof Key for Code Exchange by OAuth Public Clients</a></li>
+<li><a href="https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce">Authorization Code Flow with Proof Key for Code Exchange</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

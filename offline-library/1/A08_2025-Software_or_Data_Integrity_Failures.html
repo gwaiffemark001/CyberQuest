@@ -1,0 +1,118 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="a082025-software-or-data-integrity-failures-styleheight80pxwidth80px-alignright">A08:2025 Software or Data Integrity Failures {: style="height:80px;width:80px" align="right"}</h1>
+<h2 id="background">Background.</h2>
+<p>Software or Data Integrity Failures continues at #8, with a slight, clarifying name change from "Software <em>and</em> Data Integrity Failures". This category is focused on the failure to maintain trust boundaries and verify the integrity of software, code, and data artifacts at a lower level than Software Supply Chain Failures. This category focuses on making assumptions related to software updates and critical data, without verifying integrity. Notable Common Weakness Enumerations (CWEs) include <em>CWE-829: Inclusion of Functionality from Untrusted Control Sphere</em>, <em>CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes</em>, and <em>CWE-502: Deserialization of Untrusted Data</em>.</p>
+<h2 id="score-table">Score table.</h2>
+<table>
+  <tr>
+   <td>CWEs Mapped 
+   </td>
+   <td>Max Incidence Rate
+   </td>
+   <td>Avg Incidence Rate
+   </td>
+   <td>Max Coverage
+   </td>
+   <td>Avg Coverage
+   </td>
+   <td>Avg Weighted Exploit
+   </td>
+   <td>Avg Weighted Impact
+   </td>
+   <td>Total Occurrences
+   </td>
+   <td>Total CVEs
+   </td>
+  </tr>
+  <tr>
+   <td>14
+   </td>
+   <td>8.98%
+   </td>
+   <td>2.75%
+   </td>
+   <td>78.52%
+   </td>
+   <td>45.49%
+   </td>
+   <td>7.11
+   </td>
+   <td>4.79
+   </td>
+   <td>501,327
+   </td>
+   <td>3,331
+   </td>
+  </tr>
+</table>
+
+<h2 id="description">Description.</h2>
+<p>Software and data integrity failures relate to code and infrastructure that does not protect against invalid or untrusted code or data being treated as trusted and valid. An example of this is where an application relies upon plugins, libraries, or modules from untrusted sources, repositories, and content delivery networks (CDNs). An insecure CI/CD pipeline without consuming and providing software integrity checks can introduce the potential for unauthorized access, insecure or malicious code, or system compromise. Another example of this is a CI/CD that pulls code or artifacts from untrusted places and/or doesn’t verify them before use (by checking the signature or similar mechanism). Lastly, many applications now include auto-update functionality, where updates are downloaded without sufficient integrity verification and applied to the previously trusted application. Attackers could potentially upload their own updates to be distributed and run on all installations. Another example is where objects or data are encoded or serialized into a structure that an attacker can see and modify is vulnerable to insecure deserialization.</p>
+<h2 id="how-to-prevent">How to prevent.</h2>
+<ul>
+<li>Use digital signatures or similar mechanisms to verify the software or data is from the expected source and has not been altered.</li>
+<li>Ensure libraries and dependencies, such as npm or Maven, are only consuming trusted repositories. If you have a higher risk profile, consider hosting an internal known-good repository that's vetted.</li>
+<li>Ensure that there is a review process for code and configuration changes to minimize the chance that malicious code or configuration could be introduced into your software pipeline.</li>
+<li>Ensure that your CI/CD pipeline has proper segregation, configuration, and access control to ensure the integrity of the code flowing through the build and deploy processes.</li>
+<li>Ensure that unsigned or unencrypted serialized data is not received from untrusted clients and subsequently used without some form of integrity check or digital signature to detect tampering or replay of the serialized data.</li>
+</ul>
+<h2 id="example-attack-scenarios">Example attack scenarios.</h2>
+<p><strong>Scenario #1 Inclusion of Web Functionality from an Untrusted Source:</strong> A company uses an external service provider to provide support functionality. For convenience, it has a DNS mapping for <code>myCompany.SupportProvider.com</code> to <code>support.myCompany.com</code>. This means that all cookies, including authentication cookies, set on the <code>myCompany.com</code> domain will now be sent to the support provider. Anyone with access to the support provider’s infrastructure can steal the cookies of all of your users that have visited <code>support.myCompany.com</code> and perform a session hijacking attack.</p>
+<p><strong>Scenario #2 Update without signing:</strong> Many home routers, set-top boxes, device firmware, and others do not verify updates via signed firmware. Unsigned firmware is a growing target for attackers and is expected to only get worse. This is a major concern as many times there is no mechanism to remediate other than to fix in a future version and wait for previous versions to age out.</p>
+<p><strong>Scenario #3 Use of Package from an Untrusted Source:</strong> A developer has trouble finding the updated version of a package they are looking for, so they download it not from the regular, trusted package manager, but from a website online. The package is not signed, and thus there is no opportunity to ensure integrity. The package includes malicious code.</p>
+<p><strong>Scenario #4 Insecure Deserialization:</strong> A React application calls a set of Spring Boot microservices. Being functional programmers, they tried to ensure that their code is immutable. The solution they came up with is serializing the user state and passing it back and forth with each request. An attacker notices the "rO0" Java object signature (in base64) and uses the <a href="https://github.com/federicodotta/Java-Deserialization-Scanner">Java Deserialization Scanner</a> to gain remote code execution on the application server.</p>
+<h2 id="references">References.</h2>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html">OWASP Cheat Sheet: Software Supply Chain Security</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Infrastructure_as_Code_Security_Cheat_Sheet.html">OWASP Cheat Sheet: Infrastructure as Code</a></li>
+<li><a href="https://wiki.owasp.org/index.php/Deserialization_Cheat_Sheet">OWASP Cheat Sheet: Deserialization</a></li>
+<li><a href="https://safecode.org/publication/SAFECode_Software_Integrity_Controls0610.pdf">SAFECode Software Integrity Controls</a></li>
+<li><a href="https://www.npr.org/2021/04/16/985439655/a-worst-nightmare-cyberattack-the-untold-story-of-the-solarwinds-hack">A 'Worst Nightmare' Cyberattack: The Untold Story Of The SolarWinds Hack</a></li>
+<li><a href="https://about.codecov.io/security-update">CodeCov Bash Uploader Compromise</a></li>
+<li><a href="https://www.manning.com/books/securing-devops">Securing DevOps by Julien Vehent</a></li>
+<li><a href="https://tenendo.com/insecure-deserialization/">Insecure Deserialization by Tenendo</a></li>
+</ul>
+<h2 id="list-of-mapped-cwes">List of Mapped CWEs</h2>
+<ul>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/345.html">CWE-345 Insufficient Verification of Data Authenticity</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/353.html">CWE-353 Missing Support for Integrity Check</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/426.html">CWE-426 Untrusted Search Path</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/427.html">CWE-427 Uncontrolled Search Path Element</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/494.html">CWE-494 Download of Code Without Integrity Check</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/502.html">CWE-502 Deserialization of Untrusted Data</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/506.html">CWE-506 Embedded Malicious Code</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/509.html">CWE-509 Replicating Malicious Code (Virus or Worm)</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/565.html">CWE-565 Reliance on Cookies without Validation and Integrity Checking</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/784.html">CWE-784 Reliance on Cookies without Validation and Integrity Checking in a Security Decision</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/829.html">CWE-829 Inclusion of Functionality from Untrusted Control Sphere</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/830.html">CWE-830 Inclusion of Web Functionality from an Untrusted Source</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/915.html">CWE-915 Improperly Controlled Modification of Dynamically-Determined Object Attributes</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/926.html">CWE-926 Improper Export of Android Application Components</a></p>
+</li>
+</ul><hr><small>From github.com/OWASP/Top10, CC BY-SA 4.0. Converted to HTML; images removed.</small>

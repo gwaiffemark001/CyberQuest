@@ -1,0 +1,38 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ssh">ssh</h1>
+<blockquote>
+<p>Secure Shell is a protocol used to securely log onto remote systems.
+It can be used for logging or executing commands on a remote server.
+More information: <a href="https://man.openbsd.org/ssh">https://man.openbsd.org/ssh</a>.</p>
+</blockquote>
+<ul>
+<li>Connect to a remote server:</li>
+</ul>
+<p><code>ssh {{username}}@{{remote_host}}</code></p>
+<ul>
+<li>Connect to a remote server with a specific [i]dentity (private key):</li>
+</ul>
+<p><code>ssh {{username}}@{{remote_host}} -i {{path/to/key_file}}</code></p>
+<ul>
+<li>Connect to a remote server with IP <code>10.0.0.1</code> and using a specific [p]ort (Note: <code>10.0.0.1</code> can be shortened to <code>10.1</code>):</li>
+</ul>
+<p><code>ssh {{username}}@10.0.0.1 -p {{2222}}</code></p>
+<ul>
+<li>Run a command on a remote server with a [t]ty allocation allowing interaction with the remote command:</li>
+</ul>
+<p><code>ssh {{username}}@{{remote_host}} -t {{command}} {{command_arguments}}</code></p>
+<ul>
+<li>SSH tunneling: Use [D]ynamic port forwarding (SOCKS proxy on <code>localhost:1080</code>):</li>
+</ul>
+<p><code>ssh {{username}}@{{remote_host}} -D 1080</code></p>
+<ul>
+<li>SSH tunneling: Forward a specific port (<code>localhost:9999</code> to <code>example.org:80</code>) along with disabling pseudo-[T]ty allocation and executio[N] of remote commands:</li>
+</ul>
+<p><code>ssh {{username}}@{{remote_host}} -L 9999:example.org:80 -N -T</code></p>
+<ul>
+<li>SSH [J]umping: Connect through a jumphost to a remote server (Multiple jump hops may be specified separated by comma characters):</li>
+</ul>
+<p><code>ssh {{username}}@{{remote_host}} -J {{username}}@{{jump_host}}</code></p>
+<ul>
+<li>Close a hanged session:</li>
+</ul>
+<p><code>&lt;Enter&gt;&lt;~&gt;&lt;.&gt;</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

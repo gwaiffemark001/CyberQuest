@@ -1,0 +1,151 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-resource-exhaustion-and-concurrency">WebAssembly Resource Exhaustion and Concurrency</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-WASM-06</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>WebAssembly (Wasm) executes at near-native speed inside browsers, Node.js, and server-side or edge WebAssembly System Interface (WASI) runtimes. While the Wasm sandbox restricts unauthorized host access, it does not automatically enforce Central Processing Unit (CPU) time quotas, compilation budgets, or strict memory ceilings unless the host explicitly configures them. Furthermore, multi-threaded Wasm workloads built with the WebAssembly threads proposal share a single linear memory buffer (<code>SharedArrayBuffer</code>) across workers, introducing concurrency hazards that do not exist in single-threaded modules.</p>
+<p>Weak resource governance and unsafe concurrency patterns in Wasm deployments can lead to:</p>
+<ul>
+<li>Denial of Service (DoS) by freezing the browser main thread or exhausting server-side worker pools through unbounded loops or recursive execution.</li>
+<li>Out-of-Memory (OOM) crashes and noisy-neighbor degradation when modules allocate excessive linear memory via <code>memory.grow</code> without host-enforced page ceilings.</li>
+<li>Excessive CPU and memory consumption during Just-In-Time (JIT) or Ahead-Of-Time (AOT) compilation when applications accept untrusted <code>.wasm</code> modules or plugins.</li>
+<li>Time-of-Check to Time-of-Use (TOCTOU) race conditions, data corruption, and thread deadlocks when multiple threads read, mutate, or wait on shared linear memory without proper synchronization.</li>
+<li>Overly permissive cross-origin resource exposure when applications enable Cross-Origin Opener Policy (COOP) and Cross-Origin Embedder Policy (COEP) headers to unlock <code>SharedArrayBuffer</code>.</li>
+</ul>
+<p>This test case provides a methodology for testing resource limits, compilation resilience, shared-memory concurrency, and cross-origin isolation configurations.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Verify whether linear memory and table growth (<code>memory.grow</code>, <code>table.grow</code>) are bounded by explicit maximum limits and host resource caps.</li>
+<li>Test whether long-running loops or algorithmic complexity in Wasm exports can starve browser threads or server-side runtimes lacking fuel metering or epoch interruption.</li>
+<li>Assess platforms that compile user-supplied Wasm modules for compilation-time and memory-usage exhaustion (compilation bombs).</li>
+<li>Identify TOCTOU race conditions, unsynchronized shared-state mutations, and unbounded wait deadlocks in multi-threaded modules using <code>SharedArrayBuffer</code>.</li>
+<li>Audit <code>COOP</code>, <code>COEP</code>, and Cross-Origin Resource Policy (CORP) headers deployed to enable Wasm threads for unintended cross-origin exposure.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Note: This test case builds on the section enumeration and runtime hooking techniques covered in <a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a> and <a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a>.</p>
+<h3 id="testing-for-unbounded-memory-and-table-growth">Testing for Unbounded Memory and Table Growth</h3>
+<p>Each WebAssembly linear memory page is 64 KiB. Non-shared memories may omit a declared maximum page count, allowing a module to call <code>memory.grow</code> until the host runtime exhausts available memory (up to 4 GiB for standard 32-bit memories, or higher for <code>memory64</code>). Similarly, <code>table.grow</code> can expand function or reference tables if left unbounded.</p>
+<ol>
+<li>Inspect the module's <code>Memory</code>, <code>Table</code>, and <code>Import</code> sections using the WebAssembly Binary Toolkit (WABT) to check whether maximum limits are declared:</li>
+</ol>
+<p><code>sh
+   wasm-objdump -x -j Memory module.wasm
+   wasm-objdump -x -j Table module.wasm
+   wasm-objdump -x -j Import module.wasm</code></p>
+<p>Look for entries without a <code>max=</code> parameter (for example, <code>memory[0] pages: initial=2</code> instead of <code>initial=2 max=256</code>). Note that shared memories are required by the specification to declare a <code>max</code> value, but that ceiling may still be set excessively high.</p>
+<ol>
+<li>Check the disassembly for <code>memory.grow</code> or <code>table.grow</code> instructions reachable from user-controlled inputs:</li>
+</ol>
+<p><code>sh
+   wasm2wat module.wasm | grep -E "memory\.grow|table\.grow"</code></p>
+<ol>
+<li>In browser or server-side endpoints that pass user-controlled sizes, counts, or large payloads into Wasm exports (such as image decoders, archive extractors, or JSON parsers), submit incrementally larger allocation requests and monitor memory consumption:</li>
+<li>In browsers, monitor tab heap and Wasm memory growth in DevTools (<strong>Memory</strong> tab) and check whether the tab crashes with an OOM error.</li>
+<li>In server-side or edge runtimes, test whether a single request can trigger an OOM kill of the worker process or degrade concurrent requests from other users.</li>
+</ol>
+<h3 id="testing-for-cpu-exhaustion-and-missing-execution-limits">Testing for CPU Exhaustion and Missing Execution Limits</h3>
+<p>WebAssembly bytecode does not include built-in preemption. Without host-enforced execution limits, a module executing an infinite loop, heavy cryptographic iteration, or catastrophic regular-expression backtracking blocks its execution thread indefinitely.</p>
+<ol>
+<li>Identify exported functions whose iteration counts, recursion bounds, or loop termination conditions depend on user input.</li>
+<li>Test browser-side execution placement:</li>
+<li>Determine whether heavy Wasm functions run on the browser's main user interface (UI) thread or inside a dedicated Web Worker.</li>
+<li>Supply worst-case inputs and verify whether the page becomes unresponsive, blocking user interaction and network callbacks.</li>
+<li>Test server-side and edge runtimes for execution quotas:</li>
+<li>On platforms running untrusted plugins or user-driven Wasm workloads (such as Wasmtime, Wasmer, or edge workers), send inputs designed to trigger high iteration counts or long-running loops.</li>
+<li>Verify whether the runtime cleanly aborts execution after a bounded timeout or instruction budget (for example, via Wasmtime's fuel metering or epoch-based interruption) and returns a controlled error rather than hanging the worker thread or exhausting the thread pool.</li>
+</ol>
+<h3 id="testing-for-compilation-bombs-in-untrusted-module-loaders">Testing for Compilation Bombs in Untrusted Module Loaders</h3>
+<p>Applications that allow users or tenants to upload custom Wasm plugins, filters, or smart-contract-style extensions must parse and compile untrusted binaries. Maliciously crafted modules can trigger superlinear compile times or memory spikes in optimizing JIT/AOT compilers even before a single instruction executes.</p>
+<p>When testing platforms that accept untrusted <code>.wasm</code> uploads:</p>
+<ol>
+<li>Check whether the host enforces strict file-size limits and structural validation before invoking <code>WebAssembly.compile</code> or server-side AOT compilation.</li>
+<li>Test resilience against structural stress cases in a controlled staging environment:</li>
+<li>Deeply nested control-flow blocks (<code>block</code> / <code>loop</code> / <code>if</code>) or massive <code>br_table</code> jump tables.</li>
+<li>Single functions containing tens of thousands of local variables or arithmetic instructions designed to stress register allocation in optimizing compilers (such as Cranelift or V8 TurboFan).</li>
+<li>Modules with large numbers of types, functions, or passive data segments.</li>
+<li>Measure compilation latency and peak host memory usage. Confirm that compilation is isolated with strict timeouts and memory limits rather than blocking the main application server.</li>
+</ol>
+<h3 id="testing-for-shared-memory-race-conditions-and-toctou">Testing for Shared Memory Race Conditions and TOCTOU</h3>
+<p>Modules compiled with POSIX threads (for example, Emscripten <code>-pthread</code> or Rust <code>atomics</code> + <code>bulk-memory</code>) use a single shared <code>WebAssembly.Memory</code> instance backed by a <code>SharedArrayBuffer</code> across the main thread and Web Workers.</p>
+<p>When the host or one thread validates data stored in shared linear memory before another thread (or the Wasm module) consumes it, an attacker who can trigger concurrent operations can modify the shared bytes between the check and the use (double-fetch / TOCTOU).</p>
+<p>Consider a pattern where JavaScript validates a command header inside shared memory before signaling a Wasm worker to execute it:</p>
+<pre><code class="language-javascript">// Main thread writes and validates a request in SharedArrayBuffer
+const sharedView = new Uint8Array(sharedMemory.buffer);
+if (isAllowedCommand(sharedView, offset)) {
+  // Race window: another worker sharing the same buffer can overwrite
+  // bytes at `offset` before the Wasm worker reads and executes them.
+  worker.postMessage({ action: &quot;run&quot;, offset });
+}
+</code></pre>
+<p>To test for shared-memory concurrency flaws:</p>
+<ol>
+<li>Confirm whether the module uses shared memory and atomic instructions:</li>
+</ol>
+<p><code>sh
+   wasm-objdump -x -j Memory module.wasm | grep shared
+   wasm-objdump -x -j Import module.wasm | grep shared
+   wasm2wat module.wasm | grep -E "atomic\."</code></p>
+<ol>
+<li>Identify shared buffers, ring buffers, or state structs in <code>SharedArrayBuffer</code> that are accessed from both JavaScript and Wasm workers.</li>
+<li>Look for non-atomic loads/stores (<code>i32.load</code>, <code>i32.store</code>) operating on shared flags, lengths, or indices instead of atomic operations (<code>i32.atomic.load</code>, <code>i32.atomic.rmw.cmpxchg</code>).</li>
+<li>Test for TOCTOU by spawning concurrent requests or modifying the target offset in <code>SharedArrayBuffer</code> in a tight loop from the browser console or a worker while triggering the validation-and-execution flow. Merely observing that a worker reads a mutated value is not sufficient, as the worker may legitimately read updated shared state. Confirm that validation and consumption operate on the same logical request and that the mutation produces a security-relevant bypass of the validation—for example, passing an authorization, bounds, or command-allowlist check with a benign value, overwriting that same shared offset with a disallowed value before consumption, and verifying that the Wasm worker executes the unvalidated request rather than rejecting it or operating on a private copy.</li>
+<li>Check for unbounded blocking waits (<code>memory.atomic.wait32</code>, <code>memory.atomic.wait64</code>, or <code>Atomics.wait</code> with no timeout) inside worker threads, and separately check for main-thread misuse—calling <code>Atomics.wait</code> on the browser's main thread throws a <code>TypeError</code> (and blocking <code>memory.atomic.wait*</code> traps) rather than blocking, so main-thread code must use <code>Atomics.waitAsync</code>. In workers, trigger error paths or dropped messages between threads to verify whether a missing <code>memory.atomic.notify</code> or an unreleased mutex permanently deadlocks worker threads and starves the worker pool.</li>
+</ol>
+<h3 id="auditing-cross-origin-isolation-coopcoep-and-side-channel-exposure">Auditing Cross-Origin Isolation (<code>COOP</code>/<code>COEP</code>) and Side-Channel Exposure</h3>
+<p>Browsers restrict <code>SharedArrayBuffer</code> to cross-origin isolated contexts to mitigate speculative execution side-channel attacks (such as Spectre). To enable Wasm threads, applications must serve:</p>
+<ul>
+<li><code>Cross-Origin-Opener-Policy: same-origin</code></li>
+<li><code>Cross-Origin-Embedder-Policy: require-corp</code> (or <code>credentialless</code>)</li>
+</ul>
+<p>Because <code>COEP: require-corp</code> blocks cross-origin subresources unless they opt in, developers sometimes misconfigure <code>Cross-Origin-Resource-Policy</code> (CORP) or Cross-Origin Resource Sharing (CORS) headers across their application to make assets load.</p>
+<ol>
+<li>Inspect HTTP response headers for the page hosting the threaded Wasm module and its subresources:</li>
+<li>Verify whether <code>window.crossOriginIsolated</code> evaluates to <code>true</code> in the browser console.</li>
+<li>Check whether sensitive user-specific subresources (such as private media, images, or personalized scripts) were hastily configured with <code>Cross-Origin-Resource-Policy: cross-origin</code>. While permissive CORP does not allow cross-origin JavaScript to read the raw response body, it permits third-party origins to embed the resource—potentially enabling metadata leaks, Cross-Site Script Inclusion (XSSI), or side-channel exposure in a cross-origin isolated attacker page.</li>
+<li>Separately verify that authenticated endpoints (such as JSON APIs) were not configured with overly broad CORS headers (for example, reflected <code>Access-Control-Allow-Origin</code> values alongside <code>Access-Control-Allow-Credentials: true</code>), which would allow cross-origin JavaScript to directly read sensitive response data.</li>
+<li>Check whether the application runs untrusted Wasm code or third-party scripts inside the same cross-origin isolated origin as sensitive secrets:</li>
+<li>In a cross-origin isolated context, browsers expose higher-resolution timers (<code>performance.now()</code>) and <code>SharedArrayBuffer</code>-based counting threads, which can facilitate microarchitectural timing attacks against sensitive data residing in the same renderer process.</li>
+</ol>
+<h3 id="analysis-notes-and-limitations">Analysis Notes and Limitations</h3>
+<ul>
+<li>Shared memory maximum requirement: Unlike non-shared <code>WebAssembly.Memory</code>, the WebAssembly threads specification requires every shared memory to declare a <code>maximum</code> page count. However, a very large declared maximum (for example, <code>65536</code> pages / 4 GiB) still permits excessive memory reservation or growth if the host does not enforce a lower cap.</li>
+<li>Browser versus server-side impact: In a browser, CPU or memory exhaustion primarily impacts the local user's tab (unless triggered persistently via stored input for other visitors). On multi-tenant server-side and edge Wasm platforms, missing execution or memory limits represent a high-severity availability risk affecting all tenants sharing the host.</li>
+<li>Deterministic versus probabilistic testing: TOCTOU race conditions on <code>SharedArrayBuffer</code> are timing-sensitive and may require repeated concurrent runs or artificial latency (such as DevTools CPU throttling) to reproduce reliably.</li>
+</ul>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a></li>
+<li><a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Always define conservative <code>maximum</code> page and table limits in <code>WebAssembly.Memory</code> and <code>WebAssembly.Table</code> descriptors, and enforce host-level memory caps (such as <code>StoreLimits</code> in Wasmtime) for server-side workloads.</li>
+<li>Offload long-running browser Wasm workloads to dedicated Web Workers so they cannot freeze the main UI thread, and enforce timeouts via <code>Worker.terminate()</code>.</li>
+<li>On server-side and edge runtimes, enforce strict execution budgets using fuel metering or epoch-based interruption so runaway loops terminate deterministically.</li>
+<li>When compiling untrusted Wasm modules, enforce strict binary size and complexity limits, use streaming or baseline compilation modes where appropriate, and isolate compilation in resource-bounded worker processes with timeouts.</li>
+<li>Copy validated input data out of <code>SharedArrayBuffer</code> into private, non-shared memory (or pass immutable copies) before acting on it to eliminate TOCTOU windows. Use atomic operations (<code>i32.atomic.*</code> / <code>Atomics</code>) for shared synchronization primitives, and apply an appropriate synchronization protocol (such as a lock or sequence counter) where compound operations or multi-field state updates require consistency across multiple values, since atomic operations alone do not make multi-step or cross-field updates safe. Enforce bounded timeouts on worker-side <code>memory.atomic.wait</code> and <code>Atomics.wait</code> calls (using <code>Atomics.waitAsync</code> on the main thread) so faulted threads cannot deadlock the worker pool or throw runtime errors.</li>
+<li>Apply <code>Cross-Origin-Resource-Policy: cross-origin</code> only to genuinely public static assets (rather than blanket-applying it or loosening CORS on authenticated endpoints) when enabling <code>COOP</code>/<code>COEP</code>, and never execute untrusted Wasm workloads in the same origin or process as sensitive authenticated data.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/WebAssembly/wabt">WebAssembly Binary Toolkit (WABT)</a> - <code>wasm-objdump</code> and <code>wasm2wat</code> for inspecting declared memory/table limits, <code>shared</code> flags, <code>memory.grow</code>, and atomic instructions.</li>
+<li><a href="https://developer.chrome.com/docs/devtools/wasm/">Chrome DevTools</a> and <a href="https://firefox-source-docs.mozilla.org/devtools-user/">Firefox DevTools</a> - Monitoring memory growth, CPU throttling to widen race windows, and inspecting <code>COOP</code>/<code>COEP</code>/<code>CORP</code> response headers.</li>
+<li><a href="https://github.com/bytecodealliance/wasmtime">Wasmtime</a> - Runs a module with fuel metering (<code>-W fuel=N</code>), a wall-clock timeout that uses epoch interruption (<code>-W timeout=10s</code>) or a memory cap (<code>-W max-memory-size=N</code>) for testing resource-bounded Wasm execution; embedders set the same limits through the <code>Config</code> and <code>StoreLimits</code> APIs.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer">MDN Web Docs: <code>SharedArrayBuffer</code> and Cross-Origin Isolation</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Opener-Policy">MDN Web Docs: Cross-Origin-Opener-Policy (COOP)</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy">MDN Web Docs: Cross-Origin-Embedder-Policy (COEP)</a></li>
+<li><a href="https://github.com/WebAssembly/threads/blob/main/proposals/threads/Overview.md">WebAssembly Threads Proposal</a></li>
+<li><a href="https://docs.wasmtime.dev/security.html">Wasmtime Documentation: Security and Resource Limits</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

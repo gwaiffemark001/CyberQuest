@@ -1,0 +1,291 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-dynamic-analysis">WebAssembly Dynamic Analysis</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-WASM-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Dynamic analysis evaluates a WebAssembly (Wasm) module by executing it within its host runtime (primarily modern web browsers) and observing its behavior in real time. While static analysis maps declared interfaces and embedded data at rest, dynamic analysis examines runtime execution state, live linear memory mutations, cross-boundary data flows between JavaScript (JS) and Wasm, and client-side decision logic.</p>
+<p>Because browser-based WebAssembly runs inside an isolated sandbox without direct access to the Document Object Model (DOM), network, or platform Application Programming Interfaces (APIs), it interacts with the application exclusively through imported host functions and exported module entry points. Modules compiled from C, C++, Rust, or Go usually exchange only numeric values (<code>i32</code>, <code>i64</code>, <code>f32</code>, <code>f64</code>) with the host. Higher-level data types, such as strings, arrays, JavaScript Object Notation (JSON) payloads, and cryptographic tokens, are passed across the boundary as numeric memory pointers (offsets) into the module's linear memory. Modules that use reference types (<code>externref</code>) or WebAssembly garbage collection (Wasm GC), such as Kotlin/Wasm or Dart builds, can also receive JavaScript values directly and keep objects outside linear memory.</p>
+<p>This test case provides an operational methodology for:</p>
+<ul>
+<li>Intercepting the module lifecycle using pre-load script injection, fetch breakpoints, and automated ECMAScript 6 (ES6) boundary proxies.</li>
+<li>Resolving memory pointers passed to exported functions and extracting plaintext data directly from linear memory.</li>
+<li>Inspecting and altering live linear memory via native browser developer tools.</li>
+<li>Setting runtime instruction breakpoints on disassembled WebAssembly Text Format (WAT) representations.</li>
+<li>Interacting directly with exported functions from the browser console.</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Intercept the module loading pipeline (<code>WebAssembly.instantiate</code>, <code>WebAssembly.instantiateStreaming</code>, and <code>new WebAssembly.Instance</code>) to capture references to active instances and memory segments.</li>
+<li>Capture and log bidirectional function calls, arguments, memory pointers, and return values crossing the JS/Wasm boundary without violating runtime proxy invariants.</li>
+<li>Dereference numeric memory pointers to reconstruct strings, structures, and sensitive parameters exchanged between JavaScript and WebAssembly.</li>
+<li>Search, inspect, and monitor live linear memory (<code>WebAssembly.Memory</code>) for transient secrets, unencrypted credentials, and authorization states using native browser tooling.</li>
+<li>Debug executing modules at runtime using instruction-level breakpoints within disassembled WAT views.</li>
+<li>Test client-side business logic and validation routines by invoking exported functions with crafted inputs via the browser console.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="manual-interception-via-devtools-fetch-breakpoints">Manual Interception via DevTools Fetch Breakpoints</h3>
+<p>When an application fetches a <code>.wasm</code> binary and only looks up <code>WebAssembly.instantiate</code> or <code>WebAssembly.instantiateStreaming</code> after the fetch has started (for example, inside a <code>.then()</code> callback or after an <code>await</code>), you can freeze execution prior to module instantiation using native browser breakpoints:</p>
+<ol>
+<li>Open DevTools (<code>F12</code>) and select the <strong>Sources</strong> tab.</li>
+<li>In the right-hand panel, expand <strong>XHR/fetch Breakpoints</strong> (<strong>XHR Breakpoints</strong> in Firefox) and click <strong>+</strong>.</li>
+<li>Enter <code>.wasm</code> (so the breakpoint triggers when the request URL contains <code>.wasm</code>).</li>
+<li>Refresh the page.</li>
+<li>Execution pauses as soon as the network request for the <code>.wasm</code> binary is initiated. At this stage, you have two options:</li>
+<li>Manual scope inspection: DevTools shows async call stacks by default. Set a breakpoint on the <code>WebAssembly.instantiate</code> (or <code>instantiateStreaming</code>) call that runs after the fetch, and resume execution (<code>F8</code>) to inspect the <code>importObject</code> in the <strong>Scope</strong> pane.</li>
+<li>Console hook injection: For loaders that look up the Wasm instantiation functions after the fetch starts, paste the boundary proxy script (detailed in the next section) into the <strong>Console</strong> and press <strong>Resume script execution</strong> (<code>F8</code>).</li>
+</ol>
+<p>Note on direct streaming calls: In loaders that pass <code>fetch()</code> directly as an argument, such as <code>WebAssembly.instantiateStreaming(fetch("app.wasm"), importObject)</code> (the canonical Go <code>wasm_exec.js</code> pattern), the JavaScript engine resolves the <code>WebAssembly.instantiateStreaming</code> function reference before evaluating <code>fetch()</code>. Replacing <code>WebAssembly.instantiateStreaming</code> in the console while paused at the fetch breakpoint will not intercept that in-flight call. To reliably hook all loading patterns, inject the proxy script before page load using DevTools Local Overrides (see <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a>) or an intercepting proxy's response modification rule (such as a ZAP Replacer rule that inserts the script into the page or loader JavaScript).</p>
+<h3 id="automated-boundary-interception-via-es6-proxies">Automated Boundary Interception via ES6 Proxies</h3>
+<p>WebAssembly exports are non-configurable and non-writable data properties on the module instance. Directly wrapping <code>instance.exports</code> in a standard proxy target causes modern JavaScript engines (such as V8) to throw a <code>TypeError</code> regarding proxy invariants.</p>
+<p>To capture both imports and exports transparently without breaking host runtime initialization or function identity checks, clone export descriptors into a mutable object proxy and cache the wrapper functions. Use <code>globalThis</code> rather than <code>window</code> so the hook works inside both main browser threads and Web Workers.</p>
+<p>Inject the following script prior to module instantiation (via DevTools Local Overrides, a browser userscript, an intercepting proxy, or during an eligible breakpoint):</p>
+<pre><code class="language-javascript">/**
+ * WebAssembly Boundary Hook (ES6 Proxy)
+ * Intercepts asynchronous and synchronous WebAssembly instantiation to capture
+ * references to the active module instance and linear memory on globalThis.
+ * Clones non-configurable export descriptors into a mutable target with cached
+ * wrappers to satisfy JS proxy invariants and preserve function identity.
+ */
+(() =&gt; {
+  const createSafeProxy = (realObj, boundaryName) =&gt; {
+    const mutableTarget = Object.assign({}, realObj);
+    const wrapperCache = new Map();
+    return new Proxy(mutableTarget, {
+      get(target, prop) {
+        const val = realObj[prop];
+        if (typeof val !== &quot;function&quot;) return val;
+        if (!wrapperCache.has(prop)) {
+          wrapperCache.set(prop, function (...args) {
+            console.group(`[Wasm Boundary] ${boundaryName} -&gt; ${String(prop)}()`);
+            console.log(&quot;Arguments:&quot;, args);
+            try {
+              const res = val.apply(this, args);
+              console.log(&quot;Returned:&quot;, res);
+              return res;
+            } catch (err) {
+              console.error(&quot;Execution Error:&quot;, err);
+              throw err;
+            } finally {
+              console.groupEnd();
+            }
+          });
+        }
+        return wrapperCache.get(prop);
+      }
+    });
+  };
+
+  const hookImports = (importObject = {}) =&gt;
+    Object.fromEntries(
+      Object.entries(importObject).map(([k, v]) =&gt; [
+        k,
+        typeof v === &quot;object&quot; &amp;&amp; v !== null ? createSafeProxy(v, `Import [${k}]`) : v
+      ])
+    );
+
+  const hookInstance = (instance, importObject) =&gt; {
+    globalThis._wasmInstance = instance;
+    globalThis._wasmMemory =
+      instance.exports.memory ||
+      instance.exports.mem ||
+      importObject?.env?.memory;
+    const safeExports = createSafeProxy(instance.exports, &quot;Export&quot;);
+    console.log(&quot;[+] Live Wasm module hooked (Imports &amp; Exports captured).&quot;);
+    return new Proxy(instance, {
+      get: (t, p) =&gt; (p === &quot;exports&quot; ? safeExports : Reflect.get(t, p, t))
+    });
+  };
+
+  const origStreaming = WebAssembly.instantiateStreaming;
+  if (typeof origStreaming === &quot;function&quot;) {
+    WebAssembly.instantiateStreaming = async (source, imports = {}) =&gt; {
+      const res = await origStreaming(source, hookImports(imports));
+      return { module: res.module, instance: hookInstance(res.instance, imports) };
+    };
+  }
+
+  const origInstantiate = WebAssembly.instantiate;
+  WebAssembly.instantiate = async (bytesOrModule, imports = {}) =&gt; {
+    const res = await origInstantiate(bytesOrModule, hookImports(imports));
+    return res.instance
+      ? { module: res.module, instance: hookInstance(res.instance, imports) }
+      : hookInstance(res, imports);
+  };
+
+  const OrigInstance = WebAssembly.Instance;
+  WebAssembly.Instance = function (module, imports = {}) {
+    const instance = new OrigInstance(module, hookImports(imports));
+    return hookInstance(instance, imports);
+  };
+  WebAssembly.Instance.prototype = OrigInstance.prototype;
+})();
+</code></pre>
+<h3 id="resolving-pointers-and-reading-memory">Resolving Pointers and Reading Memory</h3>
+<p>When interacting with web forms or APIs, WebAssembly functions accept pointers rather than raw strings. For example, passing the string <code>"hello"</code> to an Emscripten-compiled export produces console output similar to:</p>
+<pre><code class="language-text">[Wasm Boundary] Export -&gt; _emscripten_stack_alloc()
+Arguments: [6]
+Returned: 65520
+
+[Wasm Boundary] Export -&gt; greetings()
+Arguments: [65520]
+Returned: undefined
+</code></pre>
+<p>In this trace:</p>
+<ol>
+<li><code>_emscripten_stack_alloc(6)</code> allocates 6 bytes (5 ASCII characters + null terminator <code>\0</code>) and returns memory pointer <code>65520</code>.</li>
+<li><code>greetings(65520)</code> takes the pointer as its argument.</li>
+</ol>
+<p>The pointer value itself isn't meaningful. It depends on the compiler version, the configured stack size and what the module has already allocated, so expect a different number on each target. What matters is matching the value an allocator returns with the argument a later export receives.</p>
+<p>Dereference this pointer and read the underlying value directly from linear memory via the browser console:</p>
+<pre><code class="language-javascript">// Read null-terminated UTF-8 string at a specific byte offset
+function readWasmString(offset, maxLength = 256) {
+  if (!globalThis._wasmMemory) return null;
+  const memoryView = new Uint8Array(globalThis._wasmMemory.buffer);
+  let end = offset;
+  while (end &lt; offset + maxLength &amp;&amp; end &lt; memoryView.length &amp;&amp; memoryView[end] !== 0) {
+    end++;
+  }
+  return new TextDecoder(&quot;utf-8&quot;).decode(memoryView.slice(offset, end));
+}
+
+// Example: Dereference the captured pointer 65520
+console.log(&quot;Extracted String:&quot;, readWasmString(65520));
+// Output: &quot;hello&quot;
+</code></pre>
+<h3 id="live-memory-inspection-via-devtools-memory-inspector">Live Memory Inspection via DevTools Memory Inspector</h3>
+<p>Linear memory is exposed as an <code>ArrayBuffer</code> (or <code>SharedArrayBuffer</code> when threads are enabled). When cryptographic routines, session tokens, or API credentials are decrypted or constructed during runtime, they reside in this buffer.</p>
+<p>Modern Chromium-based browsers feature a built-in Memory Inspector:</p>
+<ol>
+<li>Open DevTools and select the <strong>Console</strong> tab.</li>
+<li>Type <code>globalThis._wasmMemory.buffer</code> and press Enter.</li>
+<li>Click the small memory icon next to the returned <code>ArrayBuffer</code> (or right-click and select <strong>Inspect in Memory Inspector</strong>).</li>
+<li>The Memory Inspector panel provides an interactive hex/ASCII viewer:</li>
+<li>Enter a byte offset (such as <code>65520</code> or hex <code>0xfff0</code>) in the navigation bar to jump directly to target data.</li>
+<li>Inspect data representations as unsigned/signed 8/16/32-bit integers, floating-point numbers, or ASCII characters.</li>
+</ol>
+<h4 id="searching-live-memory-for-transient-indicators">Searching Live Memory for Transient Indicators</h4>
+<p>Scan active linear memory for secrets that were not visible during static analysis. Decode the buffer using the <code>latin1</code> label (which engines map to <code>windows-1252</code>) rather than <code>utf-8</code>. This preserves a strict 1:1 mapping between string character indices and raw byte offsets, keeping the reported index accurate (note that bytes <code>0x80</code> to <code>0x9F</code> decode to <code>windows-1252</code> punctuation, so avoid byte-range patterns like <code>[^\x00-\x7F]</code>):</p>
+<pre><code class="language-javascript">function searchLiveMemory(pattern, flags = &quot;g&quot;) {
+  if (!globalThis._wasmMemory) {
+    console.error(&quot;No active Wasm memory reference captured.&quot;);
+    return [];
+  }
+  const buffer = new Uint8Array(globalThis._wasmMemory.buffer);
+  // Use latin1 (windows-1252) to map each byte to exactly one character, keeping match.index accurate
+  // Decode a copy, since TextDecoder rejects views over a SharedArrayBuffer (threaded builds)
+  const text = new TextDecoder(&quot;latin1&quot;).decode(buffer.slice());
+  const regex = new RegExp(pattern, flags);
+  const matches = [];
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    matches.push({ match: match[0], byteOffset: match.index });
+  }
+  return matches;
+}
+
+// Example: Search live memory for JSON Web Tokens (JWTs), bearer tokens, or AWS keys
+console.table(
+  searchLiveMemory(&quot;(Bearer\\s[A-Za-z0-9\\-_\\.]+|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9\\-_\\.]+)&quot;)
+);
+</code></pre>
+<h3 id="interactive-invocation-and-argument-crafting">Interactive Invocation and Argument Crafting</h3>
+<p>Evaluate client-side validation and business logic by invoking exported functions directly from the browser console, bypassing user interface (UI) restrictions. If a sensitive action succeeds after forcing a client-side check, verify whether the server independently enforces authorization and input validation.</p>
+<p>When invoking an export that requires a string or byte array, allocate memory using the module's heap allocator (<code>malloc</code>, <code>_malloc</code>, or <code>__wbindgen_malloc</code> for Rust/wasm-bindgen builds). Memory from <code>_emscripten_stack_alloc</code> can be overwritten by the next call into the module, so if it is the only allocator exported, wrap the allocation, the write, and the call in <code>stackSave()</code>/<code>stackRestore()</code>. If no allocator is exported, write the payload into an unused region near the end of the current linear memory buffer rather than low offsets (such as <code>1024</code>), which typically hold static data segments:</p>
+<pre><code class="language-javascript">function writeStringToMemory(str) {
+  if (!globalThis._wasmInstance || !globalThis._wasmMemory) {
+    throw new Error(&quot;Wasm instance or memory not captured.&quot;);
+  }
+  const encoded = new TextEncoder().encode(str);
+  const exports = globalThis._wasmInstance.exports;
+  const size = encoded.length + 1;
+  const malloc = exports.malloc || exports._malloc;
+
+  let ptr;
+
+  if (typeof malloc === &quot;function&quot;) {
+    ptr = malloc(size);
+  } else if (typeof exports.__wbindgen_malloc === &quot;function&quot;) {
+    ptr = exports.__wbindgen_malloc(size, 1); // (size, alignment)
+  } else if (typeof exports._emscripten_stack_alloc === &quot;function&quot;) {
+    // Stack memory: call stackSave() before and stackRestore() after the target call.
+    ptr = exports._emscripten_stack_alloc(size);
+  } else {
+    // Fallback: Write near the end of the current linear memory buffer.
+    // Confirm the region is zero/unused in the Memory Inspector first.
+    ptr = globalThis._wasmMemory.buffer.byteLength - (encoded.length + 64);
+  }
+
+  // Create the TypedArray AFTER allocation, as memory.grow detaches old buffers.
+  const memory = new Uint8Array(globalThis._wasmMemory.buffer);
+  memory.set(encoded, ptr);
+  memory[ptr + encoded.length] = 0; // Null terminator for C-ABI strings
+
+  return { ptr, len: encoded.length };
+}
+
+// Example: Invoke an exported validation routine with a crafted payload.
+// Argument conventions depend on the target Application Binary Interface (ABI):
+// C/C++ exports typically take (ptr), whereas Rust/Go exports often take (ptr, len).
+const tokenPayload = writeStringToMemory(&quot;admin_test_token&quot;);
+const isAuthorized = globalThis._wasmInstance.exports.verify_token(tokenPayload.ptr);
+console.log(&quot;Validation output:&quot;, isAuthorized);
+</code></pre>
+<h3 id="bytecode-execution-debugging">Bytecode Execution Debugging</h3>
+<p>Modern browsers automatically disassemble loaded WebAssembly binaries into WAT for runtime debugging:</p>
+<ol>
+<li>In DevTools, open the <strong>Sources</strong> tab.</li>
+<li>Locate the loaded module under the <code>wasm://</code> scheme or host domain tree.</li>
+<li>Review the disassembled instruction listing (<code>call</code>, <code>i32.load</code>, <code>local.get</code>, <code>br_if</code>).</li>
+<li>Click on a line number to set a breakpoint at critical branching or validation points.</li>
+<li>Trigger the application flow:</li>
+<li>When execution halts, inspect the <strong>Scope</strong> pane to observe the operand stack, local variables, global variables, and linear memory references.</li>
+<li>Use <strong>Step Over</strong> (<code>F10</code>) and <strong>Step Into</strong> (<code>F11</code>) to trace conditional execution branches.</li>
+</ol>
+<p>Note on Debugging With Attributed Record Formats (DWARF) metadata: If the target module retains DWARF symbols (see <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a>), install the <a href="https://chromewebstore.google.com/detail/cc++-devtools-support-dwa/pdcpmagijalfljmkmjngeonclgbbannb">C/C++ DevTools Support (DWARF)</a> browser extension to step through original C, C++, or Rust source files alongside the disassembled WAT view.</p>
+<h3 id="analysis-notes-and-limitations">Analysis Notes and Limitations</h3>
+<ul>
+<li>Proxy invariant rules: Directly proxying <code>instance.exports</code> violates ECMAScript proxy invariants for non-configurable properties. Always clone descriptors into a mutable target object (<code>Object.assign({}, realObj)</code>) and cache function wrappers when building hooks around WebAssembly exports.</li>
+<li>Multi-instance and late-bound imports: The example hook stores the most recently instantiated module on <code>globalThis._wasmInstance</code> and snapshots <code>importObject</code> namespaces at call time. Applications that load multiple Wasm modules concurrently or populate import namespaces asynchronously during dynamic linking require storing instances in an array and proxying the parent import object directly.</li>
+<li>Memory detachment: For non-shared memory, calling <code>memory.grow</code> detaches existing <code>ArrayBuffer</code> references and cached typed arrays (<code>Uint8Array</code>) become zero-length. For shared memory, the old <code>SharedArrayBuffer</code> is not detached, but existing views keep their old length and silently miss the new pages. In both cases, re-read <code>globalThis._wasmMemory.buffer</code> after any call that may grow memory.</li>
+<li>String encodings and representations: Strings in WebAssembly are not universally null-terminated. While C/C++ modules typically rely on null-terminated strings, modules compiled with Go or Rust represent strings as pointer-plus-length slices without a trailing null byte. Always verify the module's target ABI and calling conventions before reading or writing linear memory.</li>
+<li>Out-of-bounds traps: Passing an address outside the current memory size to a function expecting a valid memory pointer triggers a WebAssembly execution trap (<code>RuntimeError: memory access out of bounds</code>), immediately halting execution. An arbitrary in-bounds value reads unrelated data without an error.</li>
+</ul>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a></li>
+<li><a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis (WSTG-WASM-02)</a></li>
+<li><a href="../09-Authorization/02-Bypassing_Authorization_Schema.html">Bypassing Authorization Schema (WSTG-ATHZ-02)</a></li>
+<li><a href="../14-Business_Logic/01-Business_Logic_Data_Validation.html">Business Logic Data Validation (WSTG-BUSL-01)</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Treat all data crossing the WebAssembly boundary as untrusted. Enforce strict input validation, authorization, and business logic checks on the server-side rather than relying on client-side WebAssembly execution.</li>
+<li>Avoid storing sensitive data, such as unencrypted credentials or persistent session tokens, in WebAssembly linear memory longer than necessary. Explicitly zero out memory regions after processing cryptographic material or secrets.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://developer.chrome.com/docs/devtools/wasm/">Chrome DevTools</a> and <a href="https://firefox-source-docs.mozilla.org/devtools-user/">Firefox DevTools</a> - Native WebAssembly debugging, instruction stepping, and linear memory inspection.</li>
+<li><a href="https://chromewebstore.google.com/detail/cc++-devtools-support-dwa/pdcpmagijalfljmkmjngeonclgbbannb">C/C++ DevTools Support (DWARF)</a> - Official Chromium extension enabling DWARF-based source-level debugging inside DevTools.</li>
+<li><a href="https://playwright.dev/">Playwright</a> and <a href="https://pptr.dev/">Puppeteer</a> - Browser automation frameworks providing access to the Chrome DevTools Protocol (<code>Debugger</code> and <code>Runtime</code> domains) for scriptable testing.</li>
+<li><a href="https://www.zaproxy.org/">ZAP</a> and <a href="https://portswigger.net/burp">Burp Suite</a> - Intercepting HTTP proxies used to inject boundary-logging scripts into responses prior to module execution.</li>
+<li><a href="https://github.com/danleh/wasabi">Wasabi</a> - A dynamic analysis framework for WebAssembly, providing a high-level API for binary instrumentation.</li>
+<li><a href="https://github.com/kateinoigakukun/wasminspect">wasminspect</a> - An interactive debugger for WebAssembly modules.</li>
+<li><a href="https://github.com/PKU-ASAL/SeeWasm">SeeWasm</a> - An automated symbolic execution engine for WebAssembly.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.chrome.com/docs/devtools/wasm/">Chrome DevTools: Debugging WebAssembly with modern tools</a></li>
+<li><a href="https://developer.chrome.com/docs/devtools/memory-inspector/">Chrome DevTools: Inspecting ArrayBuffers with the Memory Inspector</a></li>
+<li><a href="https://www.w3.org/TR/wasm-js-api-1/">WebAssembly JavaScript Interface (W3C Specification)</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/WebAssembly/JavaScript_interface/Memory">MDN Web Docs: Working with WebAssembly Memory</a></li>
+<li><a href="https://github.com/ManuMassi/vuln_wasm">ManuMassi/vuln_wasm</a> - Collection of vulnerable WebAssembly applications (client-side and server-side) built for the study of WebAssembly security.</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

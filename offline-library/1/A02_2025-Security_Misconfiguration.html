@@ -1,0 +1,140 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="a022025-security-misconfiguration-styleheight80pxwidth80px-alignright">A02:2025 Security Misconfiguration {: style="height:80px;width:80px" align="right"}</h1>
+<h2 id="background">Background.</h2>
+<p>Moving up from #5 in the previous edition, 100% of the applications tested were found to have some form of misconfiguration, with an average incidence rate of 3.00%, and over 719k occurrences of a Common Weakness Enumeration (CWE) in this risk category. With more shifts into highly configurable software, it's not surprising to see this category moving up. Notable CWEs included are <em>CWE-16 Configuration</em> and <em>CWE-611 Improper Restriction of XML External Entity Reference (XXE)</em>.</p>
+<h2 id="score-table">Score table.</h2>
+<table>
+  <tr>
+   <td>CWEs Mapped 
+   </td>
+   <td>Max Incidence Rate
+   </td>
+   <td>Avg Incidence Rate
+   </td>
+   <td>Max Coverage
+   </td>
+   <td>Avg Coverage
+   </td>
+   <td>Avg Weighted Exploit
+   </td>
+   <td>Avg Weighted Impact
+   </td>
+   <td>Total Occurrences
+   </td>
+   <td>Total CVEs
+   </td>
+  </tr>
+  <tr>
+   <td>16
+   </td>
+   <td>27.70%
+   </td>
+   <td>3.00%
+   </td>
+   <td>100.00%
+   </td>
+   <td>52.35%
+   </td>
+   <td>7.96
+   </td>
+   <td>3.97
+   </td>
+   <td>719,084
+   </td>
+   <td>1,375
+   </td>
+  </tr>
+</table>
+
+<h2 id="description">Description.</h2>
+<p>Security misconfiguration is when a system, application, or cloud service is set up incorrectly from a security perspective, creating vulnerabilities.</p>
+<p>The application might be vulnerable if:</p>
+<ul>
+<li>It is missing appropriate security hardening across any part of the application stack or improperly configured permissions on cloud services.</li>
+<li>Unnecessary features are enabled or installed (e.g., unnecessary ports, services, pages, accounts, testing frameworks, or privileges).</li>
+<li>Default accounts and their passwords are still enabled and unchanged.</li>
+<li>A lack of central configuration for intercepting excessive error messages. Error handling reveals stack traces or other overly informative error messages to users.</li>
+<li>For upgraded systems, the latest security features are disabled or not configured securely.</li>
+<li>Excessive prioritization of backward compatibility leading to insecure configuration.</li>
+<li>The security settings in the application servers, application frameworks (e.g., Struts, Spring, ASP.NET), libraries, databases, etc., are not set to secure values.</li>
+<li>The server does not send security headers or directives, or they are not set to secure values.</li>
+</ul>
+<p>Without a concerted, repeatable application security configuration hardening process, systems are at a higher risk.</p>
+<h2 id="how-to-prevent">How to prevent.</h2>
+<p>Secure installation processes should be implemented, including:</p>
+<ul>
+<li>A repeatable hardening process enabling the fast and easy deployment of another environment that is appropriately locked down. Development, QA, and production environments should all be configured identically, with different credentials used in each environment. This process should be automated to minimize the effort required to set up a new secure environment.</li>
+<li>A minimal platform without any unnecessary features, components, documentation, or samples. Remove or do not install unused features and frameworks.</li>
+<li>A task to review and update the configurations appropriate to all security notes, updates, and patches as part of the patch management process (see <a href="A03_2025-Software_Supply_Chain_Failures.html">A03 Software Supply Chain Failures</a>). Review cloud storage permissions (e.g., S3 bucket permissions).</li>
+<li>A segmented application architecture provides effective and secure separation between components or tenants, with segmentation, containerization, or cloud security groups (ACLs).</li>
+<li>Sending security directives to clients, e.g., Security Headers.</li>
+<li>An automated process to verify the effectiveness of the configurations and settings in all environments.</li>
+<li>Proactively add a central configuration to intercept excessive error messages as a backup.</li>
+<li>If these verifications are not automated, they should be manually verified annually at a minimum.</li>
+<li>Use identity federation, short-lived credentials, or role-based access mechanisms provided by the underlying platform instead of embedding static keys or secrets in code, configuration files, or pipelines.</li>
+</ul>
+<h2 id="example-attack-scenarios">Example attack scenarios.</h2>
+<p><strong>Scenario #1:</strong> The application server comes with sample applications not removed from the production server. These sample applications have known security flaws that attackers use to compromise the server. Suppose one of these applications is the admin console, and default accounts weren't changed. In that case, the attacker logs in with the default password and takes over.</p>
+<p><strong>Scenario #2:</strong> Directory listing is not disabled on the server. An attacker discovers they can simply list directories. The attacker finds and downloads the compiled Java classes, which they decompile and reverse engineer to view the code. The attacker then finds a severe access control flaw in the application.</p>
+<p><strong>Scenario #3:</strong> The application server's configuration allows detailed error messages, such as stack traces to be returned to users. This potentially exposes sensitive information or underlying flaws, such as component versions that are known to be vulnerable.</p>
+<p><strong>Scenario #4:</strong> A cloud service provider (CSP) defaults to having sharing permissions open to the Internet. This allows sensitive data stored within cloud storage to be accessed.</p>
+<h2 id="references">References.</h2>
+<ul>
+<li><a href="https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/README">OWASP Testing Guide: Configuration Management</a></li>
+<li><a href="https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/08-Testing_for_Error_Handling/01-Testing_For_Improper_Error_Handling">OWASP Testing Guide: Testing for Error Codes</a></li>
+<li><a href="https://github.com/OWASP/ASVS/blob/master/5.0/en/0x22-V13-Configuration.md">Application Security Verification Standard V13 Configuration</a></li>
+<li><a href="https://csrc.nist.gov/publications/detail/sp/800-123/final">NIST Guide to General Server Hardening</a></li>
+<li><a href="https://www.cisecurity.org/cis-benchmarks/">CIS Security Configuration Guides/Benchmarks</a></li>
+<li><a href="https://blog.websecurify.com/2017/10/aws-s3-bucket-discovery.html">Amazon S3 Bucket Discovery and Enumeration</a></li>
+<li>ScienceDirect: Security Misconfiguration</li>
+</ul>
+<h2 id="list-of-mapped-cwes">List of Mapped CWEs</h2>
+<ul>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/5.html">CWE-5 J2EE Misconfiguration: Data Transmission Without Encryption</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/11.html">CWE-11 ASP.NET Misconfiguration: Creating Debug Binary</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/13.html">CWE-13 ASP.NET Misconfiguration: Password in Configuration File</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/15.html">CWE-15 External Control of System or Configuration Setting</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/16.html">CWE-16 Configuration</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/260.html">CWE-260 Password in Configuration File</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/315.html">CWE-315 Cleartext Storage of Sensitive Information in a Cookie</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/489.html">CWE-489 Active Debug Code</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/526.html">CWE-526 Exposure of Sensitive Information Through Environmental Variables</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/547.html">CWE-547 Use of Hard-coded, Security-relevant Constants</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/611.html">CWE-611 Improper Restriction of XML External Entity Reference</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/614.html">CWE-614 Sensitive Cookie in HTTPS Session Without 'Secure' Attribute</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/776.html">CWE-776 Improper Restriction of Recursive Entity References in DTDs ('XML Entity Expansion')</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/942.html">CWE-942 Permissive Cross-domain Policy with Untrusted Domains</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/1004.html">CWE-1004 Sensitive Cookie Without 'HttpOnly' Flag</a></p>
+</li>
+<li>
+<p><a href="https://cwe.mitre.org/data/definitions/1174.html">CWE-1174 ASP.NET Misconfiguration: Improper Model Validation</a></p>
+</li>
+</ul><hr><small>From github.com/OWASP/Top10, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,108 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="feature-flag-security-bypass">Feature Flag Security Bypass</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CONF-13</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Feature flags are commonly used to control application functionality and enable progressive delivery. They allow features to be enabled, disabled, or gradually rolled out without a full application deployment. Modern applications increasingly use feature flags and kill-switches to gate security-relevant functionality such as authentication, authorization, fraud detection, rate limiting, and risk controls, whether implemented through feature flag services (LaunchDarkly, Split, Flagsmith, ConfigCat) or custom solutions.</p>
+<p>When security controls depend on feature flags, inconsistent flag states can introduce vulnerabilities. A control may be enabled in one service while disabled in another, or a rollback may restore application code without restoring the corresponding security configuration. Client-side flags may also be manipulated to reveal functionality that should remain protected.</p>
+<p>A common failure pattern occurs when a kill-switch disables enforcement logic but leaves a trusted assertion behind. For example, a fraud-prevention control may be disabled due to performance issues, yet a back-end service continues to trust a <code>fraud_checked=true</code> parameter that the (now-disabled) control would previously have set. An attacker can replay a previously captured request containing that parameter to make the back end treat an unchecked request as though it had passed the fraud check.</p>
+<p>This test evaluates whether security controls remain consistently enforced across all feature flag states, including enablement, disablement, rollback, partial rollout, canary deployment, and feature-flag-service failure.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify feature flags and kill-switches that control security-relevant functionality.</li>
+<li>Determine whether feature flag states can be manipulated by an unauthorized client, and verify that back-end security controls remain enforced independently of client-side flag state.</li>
+<li>Verify that security controls remain consistently enforced across flag transitions, rollbacks, staged deployments, and services or instances, including whether stale security assertions or session state can be reused after a transition.</li>
+<li>Evaluate fail-safe behavior when the feature flag service is unavailable.</li>
+<li>Identify sensitive information exposed through feature flag configurations, and stale flags that may expose deprecated or unpatched code paths.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Feature flag testing can be performed as black-box testing, inferring flag-gated behavior through response diffing across rollout stages, replaying captured requests, and timing analysis; or as gray-box testing, where the tester has visibility into the flag management system and can directly toggle states to assess enforcement consistency. Where possible, combine both approaches: black-box testing confirms what an external attacker can actually exploit, while gray-box testing confirms whether the back end enforces controls independently of the flag state itself.</p>
+<h3 id="identify-security-relevant-feature-flags">Identify Security-Relevant Feature Flags</h3>
+<p>Identify feature flags, kill-switches, and configuration values that control security-relevant behavior, including authentication, multi-factor authentication, authorization, fraud detection, rate limiting, risk-based authentication, account recovery, administrative functionality, and security monitoring.</p>
+<h4 id="analyze-client-side-resources">Analyze Client-Side Resources</h4>
+<p>Inspect JavaScript bundles and other client-side resources for common feature flag patterns:</p>
+<pre><code class="language-text">featureFlags
+isFeatureEnabled
+featureEnabled
+flags
+killSwitch
+securityFeature
+</code></pre>
+<p>Tools such as <code>source-map-explorer</code> or the webpack Bundle Analyzer can help locate flag-related code inside minified bundles.</p>
+<h4 id="monitor-network-traffic-and-api-responses">Monitor Network Traffic and API Responses</h4>
+<p>Use an intercepting proxy (Burp Suite, ZAP) to capture requests made to feature flag services or internal configuration endpoints (for example, calls to <code>app.launchdarkly.com</code>, <code>/api/config</code>, or <code>/api/flags</code>). Review the response payloads for flag names, default values, and targeting rules, and check whether any endpoint returns the full set of flags evaluated for a session, including flags unrelated to the current page. Overly broad flag payloads are a common source of information disclosure (see below).</p>
+<h3 id="test-for-client-side-flag-manipulation">Test for Client-Side Flag Manipulation</h3>
+<p>Where flags are evaluated or cached client-side (for example, in a JavaScript object, cookie, or local storage value), use a proxy to modify the flag value and replay the request:</p>
+<pre><code class="language-http">PUT /api/user/settings HTTP/1.1
+Host: example.com
+Content-Type: application/json
+
+{&quot;flags&quot;: {&quot;betaAdminPanel&quot;: true}}
+</code></pre>
+<ul>
+<li>Vulnerable: The application exposes hidden functionality, or the modified flag value is trusted without a corresponding server-side check.</li>
+<li>Secure: The client-side value has no effect on what the server will authorize; the server re-evaluates the flag independently.</li>
+</ul>
+<h3 id="verify-backend-authorization-independence">Verify Backend Authorization Independence</h3>
+<p>For every security-relevant flag identified, confirm that hiding functionality in the UI is matched by an equivalent restriction wherever that functionality is actually implemented (an API endpoint, a back-end service call, a message handler, and so on). Attempt to invoke the underlying functionality directly while the flag is disabled for the current user, for example:</p>
+<pre><code class="language-http">GET /api/admin/reports HTTP/1.1
+Host: example.com
+Authorization: Bearer {low-privilege-token}
+</code></pre>
+<p>Expected result: The server must enforce authorization independently of client-side flag state - an unauthorized user must be denied access (for example, <code>401 Unauthorized</code> or <code>403 Forbidden</code>) even if the flag is manipulated client-side. If the feature is disabled globally by design, the functionality should remain inaccessible to all users, rather than the flag only hiding the UI element while the underlying functionality remains reachable.</p>
+<h3 id="test-behavior-during-flag-transitions-and-rollbacks">Test Behavior During Flag Transitions and Rollbacks</h3>
+<ul>
+<li>Kill-switch bypass: Disable a security-relevant flag (fraud check, rate limit, step-up authentication) and replay a request captured before the flag was disabled, which contains a parameter, token, or session claim previously set by that control (e.g. <code>fraud_checked=true</code>). Confirm the back end does not still trust that stale assertion.</li>
+<li>Rollback: Simulate or observe an application rollback and confirm that any security configuration tied to the rolled-back version is also restored - not left in its prior (potentially disabled) state.</li>
+<li>Partial rollout / canary: Where multiple instances or services may be running different flag states simultaneously, send repeated requests and compare responses across instances to detect inconsistent enforcement.</li>
+<li>Second scenario - MFA kill-switch: Disable step-up/MFA verification for a subset of users via a kill-switch. Confirm that a downstream service does not continue trusting an existing session claim (e.g. <code>mfa_verified=true</code>) that was only valid because MFA was previously enforced. If the claim is trusted after the control is disabled, an attacker with a stale session can bypass step-up verification entirely.</li>
+</ul>
+<h3 id="evaluate-fail-safe-behavior-when-the-flag-service-is-unavailable">Evaluate Fail-Safe Behavior When the Flag Service Is Unavailable</h3>
+<p>Block or throttle access to the feature flag service (for example, via proxy rules or DNS blackholing in a test environment) and observe how the application behaves when it cannot retrieve flag state.</p>
+<ul>
+<li>Vulnerable: The application fails open, defaulting security-relevant flags to an enabled/permissive state.</li>
+<li>Expected Result: Security-relevant controls remain enforced or fall back to a documented secure configuration when the feature flag service is unavailable.</li>
+</ul>
+<h3 id="analyze-feature-flag-configurations-for-information-disclosure">Analyze Feature Flag Configurations for Information Disclosure</h3>
+<p>Review any flag configuration retrievable by the client (via API response, JS bundle, or exposed admin panel) for:</p>
+<ul>
+<li>Names of unreleased features or internal services.</li>
+<li>Targeting rules that reveal internal user segments, employee accounts, or test cohorts.</li>
+<li>Configuration values (URLs, feature descriptions) that expose implementation details.</li>
+</ul>
+<h3 id="identify-stale-feature-flags">Identify Stale Feature Flags</h3>
+<p>Search the codebase (where accessible) or ask for a list of flags no longer actively toggled. Stale flags that gate now-unused code paths can still be reachable and may reference logic that has not received subsequent security patches. Confirm whether such paths are still reachable in the running application and, if so, whether they are still enforced correctly.</p>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Enforce all security-relevant authorization checks on the back end, independent of any client-supplied or client-visible flag state.</li>
+<li>Ensure kill-switches remove trust in any parameter, token, or session claim that was only valid because the associated control was active.</li>
+<li>Tie security configuration to the same deployment/version control as application code so rollbacks restore both together.</li>
+<li>Ensure feature flag services use a documented secure fallback for security-relevant flags when unavailable.</li>
+<li>Avoid exposing the full flag configuration to the client; return only the flags relevant to the current user and context.</li>
+<li>Periodically audit and remove stale flags, along with the code paths they gate, once a rollout is complete.</li>
+<li>Apply consistent flag evaluation across all services and instances handling a given request.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+<li><a href="../19-Appendix/F-Leveraging_Dev_Tools.html">Browser Developer Tools</a></li>
+<li><a href="https://github.com/danvk/source-map-explorer">source-map-explorer</a> / webpack Bundle Analyzer (for locating flag logic in minified JS bundles)</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://martinfowler.com/articles/feature-toggles.html">Feature Toggles (aka Feature Flags) - Martin Fowler</a></li>
+<li><a href="https://launchdarkly.com/docs/home/account/secure">LaunchDarkly Account Security</a></li>
+<li><a href="https://owasp.org/projects/asvs">OWASP ASVS - Configuration</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/284.html">CWE-284: Improper Access Control</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/863.html">CWE-863: Incorrect Authorization</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

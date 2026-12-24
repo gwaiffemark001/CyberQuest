@@ -1,0 +1,102 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="regular-expression-denial-of-service">Regular Expression Denial of Service</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-25</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Regular expression denial of service (ReDoS) happens when an application matches user input against a regular expression that takes a very long time on some inputs. Most regular expression engines in common use, including the ones in JavaScript, Java, Python, PHP (PCRE), Ruby and .NET by default, are backtracking engines. When a pattern can match the same part of the input in many different ways, a backtracking engine may try every one of them before it gives up, and the number of attempts can grow exponentially with the length of the input.</p>
+<p>A classic example is the pattern <code>^(a+)+$</code>. Matching it against <code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!</code> fails, but only after the engine has tried every way of splitting the <code>a</code> characters between the inner and outer group. Each extra <code>a</code> roughly doubles the time, so an input of a few dozen characters can keep a CPU busy for seconds or minutes. Real patterns rarely look this obvious. The same problem shows up in validation patterns for email addresses, URLs, usernames and filenames, many of which have been copied between projects for years.</p>
+<p>Not every slow pattern is exponential. Patterns such as <code>\s+$</code> take time that grows with the square of the input length when the input is a long run of whitespace followed by another character. The common trim pattern <code>^\s+|\s+$</code> behaves the same way only when the run does not start at the beginning of the input, for example a letter, then a long run of spaces, then another letter. Leading whitespace is matched by the first alternative right away. That is usually harmless for short fields, but it is enough to cause an outage when the input is a whole request body or a long text field.</p>
+<p>The impact depends on where the pattern runs:</p>
+<ul>
+<li>On a server with a single event loop, such as Node.js, one slow match blocks every other request handled by that process.</li>
+<li>On thread-based servers, each slow request ties up a worker thread, and a handful of concurrent requests can exhaust the pool.</li>
+<li>In the browser, a slow match freezes the tab of the user who triggered it. This matters when the attacker controls content that is matched in other users' browsers, such as a message or a profile field.</li>
+</ul>
+<p>Applications that let users supply their own regular expression, for example in a search filter, a routing rule or a log query, are exposed to the same problem even when the application's own patterns are safe.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify inputs that are validated or processed with regular expressions.</li>
+<li>Determine whether any of those regular expressions take super-linear time on crafted input.</li>
+<li>Determine whether users can supply their own regular expressions and whether those are run with any limits.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>ReDoS testing can make a shared environment unresponsive. Agree the scope with the application owner first, prefer a non-production environment, send one request at a time, and stop increasing the input size as soon as response times start to grow.</p>
+<h3 id="find-regular-expressions">Find Regular Expressions</h3>
+<p>Look for places where input is checked against a format or transformed with a pattern:</p>
+<ul>
+<li>Fields with format rules, such as email, phone number, URL, username, password complexity, postal code and date fields. Error messages like "invalid email format" suggest that a pattern is applied.</li>
+<li>Client-side JavaScript. Validation patterns are often duplicated in the browser, so search the scripts for regular expression literals (<code>/.../</code>), <code>new RegExp(</code>, <code>pattern</code> attributes on <code>input</code> elements and calls such as <code>.match(</code>, <code>.test(</code> and <code>.replace(</code>.</li>
+<li>Search, filter and query features. Check whether characters such as <code>.*</code>, <code>(</code>, <code>[</code> or <code>\</code> change the results, which suggests that the input itself is used as a pattern.</li>
+<li>Parsers for structured headers and values, such as <code>User-Agent</code>, <code>Accept-Language</code>, cookies and Markdown or template content.</li>
+<li>Third-party libraries. Identify libraries and their versions from client-side bundles or response headers, and check them against public advisories, as many published advisories for JavaScript packages are ReDoS issues.</li>
+</ul>
+<p>When the source code is available, review patterns for these warning signs:</p>
+<ul>
+<li>Nested quantifiers, such as <code>(a+)+</code>, <code>(a*)*</code> or <code>(\w+\s?)+</code>.</li>
+<li>Alternation where the branches can match the same text, such as <code>(a|a)*</code>, <code>(a|ab)*</code> or <code>(\w|\d)+</code>.</li>
+<li>Several quantified parts next to each other that can match the same characters, such as <code>\s*\s*$</code> or <code>.*.*=.*</code>.</li>
+</ul>
+<h3 id="measure-response-times">Measure Response Times</h3>
+<p>For each candidate input, send the same request with inputs of increasing length and compare the response times. The input should be long runs of characters that the pattern accepts, followed by one character that makes the match fail, because the engine only explores every alternative when it cannot find a match.</p>
+<p>For a field validated with a pattern like <code>^([a-zA-Z0-9]+\.?)+@example\.com$</code>, an input such as <code>aaaaaaaaaaaaaaaaaaaaaaaa!</code> works. A simple loop with <code>curl</code> shows how the time grows:</p>
+<pre><code class="language-bash">for n in 10 14 18 20 22 24 26; do
+  payload=$(printf 'a%.0s' $(seq 1 $n))'!'
+  t=$(curl -s -o /dev/null --max-time 10 -w '%{time_total}' \
+    --data-urlencode &quot;email=$payload&quot; https://example.com/register) || { echo &quot;$n: timed out&quot;; break; }
+  echo &quot;$n: $t&quot;
+  # Stop as soon as a response takes more than 2 seconds. Do not keep growing the input.
+  awk -v t=&quot;$t&quot; 'BEGIN { exit !(t &gt; 2) }' &amp;&amp; break
+done
+</code></pre>
+<p>The loop uses <code>--max-time</code> and stops once a response is slow, so a vulnerable target is not pushed into an outage.</p>
+<p>Response times that stay roughly flat suggest the pattern is safe for that input. Times that double with every one or two extra characters indicate exponential backtracking. Times that grow steadily but much faster than the input length indicate polynomial backtracking, which is worth confirming with longer inputs if the field accepts them.</p>
+<p>Network jitter can hide small differences, so repeat each measurement a few times, and compare against a request with a valid input of the same length. If the application enforces a short length limit before applying the pattern, note the limit, as it may make the issue impractical to exploit.</p>
+<p>For client-side patterns, the same inputs can be tested in the browser developer tools console by timing the match directly, for example with <code>console.time()</code> and <code>console.timeEnd()</code> around <code>pattern.test(input)</code>.</p>
+<h3 id="user-supplied-patterns">User-Supplied Patterns</h3>
+<p>If the application accepts a regular expression from the user, submit a pattern known to backtrack badly together with a matching input, for example the pattern <code>^(a+)+$</code> against content that contains a long run of <code>a</code> characters followed by another character. Check whether the application:</p>
+<ul>
+<li>Rejects or limits the pattern.</li>
+<li>Applies a timeout and returns an error.</li>
+<li>Uses an engine that is not affected, in which case the response time stays low.</li>
+</ul>
+<h3 id="validation-bypass-on-backtracking-limits">Validation Bypass on Backtracking Limits</h3>
+<p>Some engines stop after a fixed amount of backtracking instead of running forever. For example, PHP's PCRE functions return <code>false</code> or <code>null</code> when <code>pcre.backtrack_limit</code> is reached. If the application only checks whether a match was found, an input that hits the limit may be treated differently from both a match and a non-match. Where a validation pattern backtracks heavily, check whether an input that hits the limit is accepted when it should be rejected.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../14-Business_Logic/01-Business_Logic_Data_Validation.html">Business Logic Data Validation</a></li>
+<li><a href="../14-Business_Logic/07-Defenses_Against_Application_Misuse.html">Defenses Against Application Misuse</a></li>
+<li><a href="../14-Business_Logic/06-Circumvention_of_Work_Flows.html">Circumvention of Work Flows</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Use a regular expression engine that guarantees linear-time matching for untrusted input, such as <a href="https://github.com/google/re2">RE2</a>, Go's <code>regexp</code> package, Rust's <code>regex</code> crate, or <code>RegexOptions.NonBacktracking</code> in .NET 7 and later.</li>
+<li>Where a backtracking engine has to be used, set a match timeout. .NET accepts a timeout when a <code>Regex</code> is created, Ruby 3.2 and later has <code>Regexp.timeout</code>, and the third-party <code>regex</code> module for Python accepts a <code>timeout</code> argument.</li>
+<li>Rewrite patterns so that each part of the input can only be matched one way, for example by removing nested quantifiers and overlapping alternatives. Check patterns with a ReDoS analysis tool in code review or CI.</li>
+<li>Limit the length of input before applying a pattern.</li>
+<li>Treat an engine error, such as a timeout or a backtracking limit, as a failed validation.</li>
+<li>Avoid running user-supplied patterns. If the feature is required, run them with a linear-time engine, or with a strict timeout and length limits.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://makenowjust-labs.github.io/recheck/">recheck</a>, a ReDoS checker for JavaScript and other regular expression syntaxes</li>
+<li><a href="https://github.com/doyensec/regexploit">regexploit</a>, which finds regular expressions vulnerable to ReDoS and suggests an attack string</li>
+<li>CodeQL queries for <a href="https://codeql.github.com/codeql-query-help/javascript/js-redos/">exponential</a> and <a href="https://codeql.github.com/codeql-query-help/javascript/js-polynomial-redos/">polynomial</a> ReDoS in JavaScript</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS">OWASP: Regular expression Denial of Service - ReDoS</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/1333.html">CWE-1333: Inefficient Regular Expression Complexity</a></li>
+<li><a href="https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/">Cloudflare: Details of the Cloudflare outage on July 2, 2019</a></li>
+<li><a href="https://swtch.com/~rsc/regexp/regexp1.html">Russ Cox: Regular Expression Matching Can Be Simple And Fast</a></li>
+<li><a href="https://www.ruby-lang.org/en/news/2022/12/25/ruby-3-2-0-released/">Ruby 3.2.0: Regexp improvements against ReDoS</a></li>
+<li><a href="https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-regex">Microsoft: Best practices for regular expressions in .NET</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,141 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-host-boundary-and-wasi-misconfigurations">WebAssembly Host Boundary and WASI Misconfigurations</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-WASM-05</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>WebAssembly (Wasm) enforces a deny-by-default sandbox: a module cannot access the Document Object Model (DOM), network, filesystem, or operating system unless the host explicitly supplies those capabilities through imported functions. This design protects the host from direct unauthorized execution, but it shifts the security boundary to the host-guest interface.</p>
+<p>Even when a Wasm module is compiled from a memory-safe language such as Rust or Go, misconfigurations at the host boundary or within server-side WebAssembly System Interface (WASI) runtimes (such as Wasmtime, Wasmer, WasmEdge, or edge compute platforms) can introduce severe vulnerabilities. Common failure modes include:</p>
+<ul>
+<li>Exposing overly permissive JavaScript (JS) or host Application Programming Interfaces (APIs) through the module's <code>importObject</code>.</li>
+<li>Weakening browser Content Security Policy (CSP) headers with <code>'unsafe-eval'</code> instead of <code>'wasm-unsafe-eval'</code> to allow Wasm compilation.</li>
+<li>Treating data returned from a Wasm module as trusted and passing it into unsanitized DOM sinks, database queries, or shell commands.</li>
+<li>Granting broad WASI filesystem, environment variable, or network capabilities to untrusted or multi-tenant Wasm workloads.</li>
+<li>Reusing a single <code>WebAssembly.Instance</code> across multiple users or requests without resetting linear memory and global state, leading to cross-tenant data leakage.</li>
+</ul>
+<p>This test case focuses on auditing the host-guest trust boundary in browser, Node.js, and server-side/edge WASI deployments.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Enumerate all host imports and WASI capabilities granted to a Wasm module and identify overly permissive bindings.</li>
+<li>Audit browser Content Security Policy (CSP) headers to verify that Wasm execution does not rely on <code>'unsafe-eval'</code> or overly broad source allowlists.</li>
+<li>Test whether attacker-controlled data crossing the JS/Wasm boundary or Foreign Function Interface (FFI) glue code triggers Cross-Site Scripting (XSS), prototype pollution, or host command injection.</li>
+<li>Verify that WASI filesystem mounts enforce least-privilege directory scoping, read-only permissions where appropriate, and symlink restrictions.</li>
+<li>Check for leaked host environment variables and unrestricted outbound networking leading to Server-Side Request Forgery (SSRF) in WASI workloads.</li>
+<li>Test server-side and edge Wasm deployments for state and memory leakage across reused instances.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Note: This test case builds on the interface mapping and boundary hooking techniques covered in <a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a> and <a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a>.</p>
+<h3 id="auditing-over-privileged-host-imports">Auditing Over-Privileged Host Imports</h3>
+<p>In browser and Node.js runtimes, the host controls what a module can do via the <code>importObject</code> passed to <code>WebAssembly.instantiate</code>, <code>WebAssembly.instantiateStreaming</code>, or <code>new WebAssembly.Instance</code>.</p>
+<ol>
+<li>Enumerate the module's declared imports statically using the WebAssembly Binary Toolkit (WABT) or <code>wasm-tools</code>:</li>
+</ol>
+<p><code>sh
+   wasm-objdump -x -j Import module.wasm</code></p>
+<p>For modules built against the WebAssembly Component Model (WASI Preview 2 / 0.2, or WASI 0.3, which is the current stable release and adds async functions with <code>stream&lt;T&gt;</code> and <code>future&lt;T&gt;</code>), inspect the typed WebAssembly Interface Type (WIT) imports instead:</p>
+<p><code>sh
+   wasm-tools component wit component.wasm</code></p>
+<ol>
+<li>Inspect the host loader code (or capture the live <code>importObject</code> using the boundary hook from <a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a>) to map each imported function to its underlying host implementation.</li>
+<li>Flag dangerous capabilities exposed to the guest module:</li>
+<li>Browser hosts: wrappers around <code>eval</code>, <code>new Function</code>, <code>document.write</code>, <code>innerHTML</code>, <code>fetch</code> (without Uniform Resource Locator (URL) allowlisting), or <code>localStorage</code>/<code>document.cookie</code>.</li>
+<li>Node.js or custom server hosts: bindings to <code>child_process</code>, <code>fs</code>, database clients, or internal HTTP clients.</li>
+<li>Trace whether untrusted input processed by the Wasm module flows into these imports or into exported return values consumed by the host. For example, a Rust module compiled with <code>wasm-bindgen</code> may return a formatted string that the JavaScript caller assigns directly to <code>element.innerHTML</code>, causing DOM-based XSS without any memory corruption inside the Wasm binary.</li>
+</ol>
+<h3 id="auditing-browser-content-security-policy-csp-for-webassembly">Auditing Browser Content Security Policy (CSP) for WebAssembly</h3>
+<p>Modern browsers enforce CSP on WebAssembly compilation and instantiation (<code>WebAssembly.compile</code>, <code>WebAssembly.instantiate</code>, and <code>WebAssembly.instantiateStreaming</code>). Because strict <code>script-src</code> policies block Wasm compilation by default, developers frequently weaken the policy to make modules load.</p>
+<ol>
+<li>Inspect the <code>Content-Security-Policy</code> HTTP response header on pages that load <code>.wasm</code> modules.</li>
+<li>Check whether <code>script-src</code> (or <code>default-src</code>) includes <code>'unsafe-eval'</code> solely to permit WebAssembly execution:</li>
+<li>Flag <code>'unsafe-eval'</code> as a misconfiguration: it enables arbitrary JavaScript string evaluation (<code>eval()</code>, <code>new Function()</code>, and string-based <code>setTimeout()</code>), weakening XSS protections across the entire origin.</li>
+<li>Verify whether the application instead uses the dedicated <code>'wasm-unsafe-eval'</code> keyword, which permits Wasm compilation without enabling JavaScript <code>eval()</code>.</li>
+<li>Review <code>connect-src</code> and <code>script-src</code> allowlists to ensure <code>.wasm</code> binaries cannot be fetched from overly broad or untrusted third-party origins (such as wildcard hosts or unpinned public Content Delivery Networks (CDNs)).</li>
+</ol>
+<h3 id="testing-cross-boundary-serialization-and-ffi-glue-code">Testing Cross-Boundary Serialization and FFI Glue Code</h3>
+<p>High-level language bindings (such as <code>wasm-bindgen</code>, <code>serde-wasm-bindgen</code>, or Emscripten's Embind) automatically marshal complex JavaScript objects, arrays, and strings across the linear memory boundary.</p>
+<p>Consider a host wrapper that passes a deserialized JSON object or JavaScript value into a Wasm export and merges the returned object back into application state:</p>
+<pre><code class="language-javascript">const parsed = wasmModule.parse_user_config(userInput);
+Object.assign(appConfig, parsed);
+</code></pre>
+<p>To test FFI and serialization boundaries:</p>
+<ol>
+<li>Pass unexpected JavaScript types (<code>null</code>, <code>undefined</code>, objects with custom <code>toString()</code>/<code>valueOf()</code>, oversized <code>BigInt</code> values, or deeply nested JSON) to exported functions and observe whether the glue code throws unhandled exceptions, coerces values unexpectedly, or bypasses validation.</li>
+<li>Test for prototype pollution when a Wasm module parses JSON or key-value pairs and constructs JavaScript objects across the boundary (for example, submitting keys such as <code>__proto__</code>, <code>constructor</code>, or <code>prototype</code> to see whether host object properties are polluted after the return value is merged).</li>
+<li>Verify whether host-side validation and Wasm-side parsing disagree on input structure (parser differential), such as duplicate JSON keys, Unicode normalization, or embedded null bytes (<code>\u0000</code>) where a C-based Wasm parser truncates the string earlier than the JavaScript validator.</li>
+</ol>
+<h3 id="testing-wasi-filesystem-capabilities-and-directory-escapes">Testing WASI Filesystem Capabilities and Directory Escapes</h3>
+<p>WASI uses a capability-based model where the host grants access to specific directories (called preopened directories, typically configured via flags such as <code>--dir</code> in Wasmtime). Misconfigured mounts or weak path validation inside the guest can expose sensitive host files.</p>
+<ol>
+<li>Check the module's WASI filesystem imports (<code>wasi_snapshot_preview1</code> functions such as <code>path_open</code>, <code>fd_read</code>, <code>fd_write</code>, <code>path_symlink</code>, <code>path_unlink_file</code>, or Preview 2 <code>wasi:filesystem/types</code> interfaces).</li>
+<li>Review runtime launch arguments, container manifests, or host embedding code (for example, <code>WasiCtxBuilder::preopened_dir</code> in Wasmtime) to identify:</li>
+<li>Overly broad mounts (such as mounting <code>/</code>, <code>/etc</code>, <code>/var</code>, or the application root containing <code>.env</code> files, source code, or private keys).</li>
+<li>Unnecessary write permissions (<code>DirPerms::WRITE</code> / <code>FilePerms::WRITE</code>) on directories that only require read access.</li>
+<li>Submit path traversal payloads (<code>../../.env</code>, <code>/etc/passwd</code>, mixed slashes, or URL-encoded sequences) to endpoints whose inputs are passed to WASI file operations:</li>
+<li>Although compliant WASI runtimes block <code>..</code> traversal outside a preopened directory root, traversal <em>within</em> an overly broad preopened directory still succeeds.</li>
+<li>If the guest can create symlinks (<code>path_symlink</code>) or the preopened directory contains existing symlinks pointing outside the mount, test whether the runtime or host configuration permits symlink resolution across the directory boundary.</li>
+</ol>
+<h3 id="testing-wasi-environment-variable-and-network-exposure">Testing WASI Environment Variable and Network Exposure</h3>
+<p>Server-side and edge WASI workloads often run alongside host secrets and internal networks.</p>
+<ol>
+<li>Inspect imports for environment access (<code>environ_get</code> and <code>environ_sizes_get</code> in WASI Preview 1, or <code>wasi:cli/environment</code> in Preview 2) and networking (<code>sock_accept</code>, <code>sock_recv</code>, <code>sock_send</code>, or <code>wasi:http/outgoing-handler</code> and <code>wasi:sockets</code>).</li>
+<li>Check whether the host runtime inherits the full host environment (consult the runtime's current documentation for its environment options, or look for host code passing <code>process.env</code> directly into a WASI context). If the Wasm module logs diagnostics, renders templates, or executes user-supplied plugins, test whether host secrets (cloud credentials, database connection strings, or API tokens) can be read from the guest environment.</li>
+<li>When the module has outbound HTTP or socket capabilities (either through WASI interfaces or host-imported <code>fetch</code> bindings), test for SSRF:</li>
+<li>Supply internal target addresses such as <code>http://169.254.169.254/latest/meta-data/</code>, <code>http://127.0.0.1:&lt;port&gt;/</code>, or internal cluster DNS names.</li>
+<li>Test DNS rebinding and HTTP redirects (such as an external URL returning <code>302 Found</code> to <code>http://127.0.0.1/</code>) to verify whether the host enforces allowlists after redirect resolution and IP resolution rather than only on the initial URL string.</li>
+</ol>
+<h3 id="testing-multi-tenant-instance-reuse-and-state-leakage">Testing Multi-Tenant Instance Reuse and State Leakage</h3>
+<p>To avoid repeated compilation and instantiation latency, server-side hosts and plugin platforms sometimes pool and reuse a single <code>WebAssembly.Instance</code> across multiple requests or tenants. Unlike native OS processes, reusing a Wasm instance preserves linear memory, global variables, and any in-memory WASI state between invocations.</p>
+<p>To test for cross-tenant state leakage:</p>
+<ol>
+<li>Send an authenticated request (Tenant A) that processes sensitive data, such as a session token, authorization flag, or Personally Identifiable Information (PII), inside the Wasm workload.</li>
+<li>Immediately send a second request (Tenant B) to the same endpoint with a different account, empty payload, or minimal input, and check whether:</li>
+<li>Global state (such as a cached role, user ID, or configuration flag) from Tenant A persists and affects Tenant B's authorization or output.</li>
+<li>Uninitialized buffers or residual heap data from Tenant A appear in Tenant B's response (for example, via a short write or length mismatch).</li>
+<li>Files written to a shared preopened temporary directory (such as <code>/tmp</code>) by Tenant A remain readable or modifiable by Tenant B.</li>
+</ol>
+<h3 id="analysis-notes-and-limitations">Analysis Notes and Limitations</h3>
+<ul>
+<li>WASI Preview 1 versus Preview 2 and 0.3 (Component Model): Legacy WASI modules import flat C-style functions from <code>wasi_snapshot_preview1</code> (45 functions; its socket support is limited to <code>sock_accept</code>, <code>sock_recv</code>, <code>sock_send</code> and <code>sock_shutdown</code>, with no <code>listen</code> or <code>connect</code>). WASI Preview 2 (0.2, released January 2024) components and WASI 0.3 (released June 2026, the current stable release) import versioned WIT interfaces (<code>wasi:filesystem</code>, <code>wasi:cli</code>, <code>wasi:http</code>, <code>wasi:sockets</code>) that can be reviewed one interface at a time, and 0.3 removes the <code>wasi:io</code> package. Standard <code>wasm-objdump</code> does not parse Component Model binaries; use <code>wasm-tools component wit</code> to inspect their capability surface. Record the exact interface versions in the report, because they differ between runtime releases.</li>
+<li>Host adapters: A Preview 1 module may be run on a newer host through an adapter that maps its flat imports onto component interfaces. Verify from the host configuration that the adapter does not grant the module broader capabilities (filesystem, environment, network) than the module needs.</li>
+<li>Runtime sandbox bugs versus misconfigurations: This test case evaluates host configuration and boundary trust assumptions. Escape vulnerabilities caused by bugs in the underlying Wasm engine (such as JIT compiler or bounds-check flaws in V8, Wasmtime, or Wasmer) depend on the exact engine version and should be tracked against vendor security advisories.</li>
+<li>Capability lifetime: In most Wasm runtimes, capabilities passed at instantiation (such as preopened file descriptors or closures inside <code>importObject</code>) remain valid for the entire lifetime of the instance and cannot be revoked dynamically once execution begins.</li>
+</ul>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a></li>
+<li><a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a></li>
+<li><a href="../15-Client-side/01.3-DOM-based_Cross_Site_Scripting.html">DOM-Based Cross Site Scripting</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Apply the principle of least privilege to <code>importObject</code> and WASI capabilities: expose only the exact host functions required by the module, and never bind generic execution primitives (<code>eval</code>, <code>Function</code>, unrestricted <code>child_process</code>, or unfiltered <code>fetch</code>) to untrusted Wasm code.</li>
+<li>Use <code>'wasm-unsafe-eval'</code> rather than <code>'unsafe-eval'</code> in the CSP <code>script-src</code> directive when enabling WebAssembly in browsers, and restrict <code>connect-src</code> and <code>script-src</code> to trusted origins.</li>
+<li>Treat all values returned by a Wasm module as untrusted input on the host side. Apply context-appropriate encoding, sanitization, and schema validation before passing Wasm output to DOM sinks, SQL queries, or OS APIs.</li>
+<li>Scope WASI filesystem mounts to dedicated, minimal directories with read-only permissions wherever write access is unnecessary, and avoid mounting directories that contain host secrets or symlinks pointing outside the sandbox.</li>
+<li>Explicitly allowlist individual environment variables and outbound HTTP/socket destinations rather than inheriting the host environment (<code>--inherit-env</code>) or allowing unrestricted egress.</li>
+<li>Isolate multi-tenant workloads by creating a fresh <code>WebAssembly.Instance</code> (and isolated temporary directory) per request or tenant, or by using engine-supported instance pooling with clean memory resets between invocations.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/WebAssembly/wabt">WebAssembly Binary Toolkit (WABT)</a> - <code>wasm-objdump -x -j Import</code> for enumerating core module and WASI Preview 1 imports.</li>
+<li><a href="https://github.com/bytecodealliance/wasm-tools">wasm-tools</a> - <code>wasm-tools component wit</code> for inspecting WASI Preview 2, WASI 0.3 and Component Model interfaces.</li>
+<li><a href="https://github.com/bytecodealliance/wasmtime">Wasmtime</a> - Bytecode Alliance WebAssembly runtime with fine-grained WASI capability flags for local reproduction and testing.</li>
+<li><a href="https://www.zaproxy.org/">ZAP</a> and <a href="https://portswigger.net/burp">Burp Suite</a> - Intercepting proxies for testing SSRF, path traversal, and cross-tenant state leakage against server-side and edge Wasm endpoints.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://webassembly.org/docs/security/">WebAssembly Security Model</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src">MDN Web Docs: CSP <code>script-src</code> (<code>wasm-unsafe-eval</code>)</a></li>
+<li><a href="https://wasi.dev/">WebAssembly System Interface (WASI)</a></li>
+<li><a href="https://component-model.bytecodealliance.org/">WebAssembly Component Model</a></li>
+<li><a href="https://docs.wasmtime.dev/security.html">Wasmtime Security Documentation</a></li>
+<li><a href="https://github.com/wasm-bindgen/wasm-bindgen">wasm-bindgen Repository</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,41 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="weak-authentication-methods">Weak Authentication Methods</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-06</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>The most prevalent and most easily administered authentication mechanism is a static password. The password represents the keys to the kingdom, but is often subverted by users in the name of usability. In each of the recent high profile hacks that have revealed user credentials, it is lamented that most common passwords are still: <code>123456</code>, <code>password</code> and <code>qwerty</code>.</p>
+<p>Additionally, applications may utilize alternative credentials that are treated the same as a password, but are considerably weaker, such as a birthdates, social security numbers, PINs, or security questions. In some scenarios, these more easily guessed credentials may act as the only user supplied value for authentication.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Determine the resistance of the application against brute force password guessing using available password dictionaries by evaluating the length, complexity, reuse, and aging requirements of passwords.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<ol>
+<li>What characters are permitted and forbidden for use within a password? Is the user required to use characters from different character sets such as lower and uppercase letters, digits and special symbols?</li>
+<li>How often can a user change their password? How quickly can a user change their password after a previous change? Users may bypass password history requirements by changing their password 5 times in a row so that after the last password change they have configured their initial password again.</li>
+<li>When must a user change their password?<ul>
+<li>Both <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST</a> and <a href="https://www.ncsc.gov.uk/collection/passwords/updating-your-approach#PasswordGuidance:UpdatingYourApproach-Don'tenforceregularpasswordexpiry">NCSC</a> recommend against forcing regular password expiry, although it may be required by standards such as PCI DSS.</li>
+</ul>
+</li>
+<li>How often can a user reuse a password? Does the application maintain a history of the user's previous used 8 passwords?</li>
+<li>How different must the next password be from the last password?</li>
+<li>Is the user prevented from using his username or other account information (such as first or last name) in the password?</li>
+<li>What are the minimum and maximum password lengths that can be set, and are they appropriate for the sensitivity of the account and application?</li>
+<li>Is it possible to set common passwords such as <code>Password1</code> or <code>123456</code>?</li>
+<li>Is the credential chosen for the user by the application, such as a social security number or a birthdate? Is the credential that's utilized in lieu of a standard password easily obtainable, predictable, or susceptible to brute-force attacks?</li>
+</ol>
+<h2 id="remediation">Remediation</h2>
+<p>To mitigate the risk of easily guessed passwords facilitating unauthorized access there are two solutions: introduce additional authentication controls (such as two-factor authentication) or introduce a strong password policy. The simplest and cheapest of these is the introduction of a strong password policy that ensures password length, complexity, reuse, and aging; although ideally both of them should be implemented.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/www-community/attacks/Brute_force_attack">Brute Force Attacks</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

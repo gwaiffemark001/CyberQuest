@@ -1,0 +1,163 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="secure-application-development-cheat-sheet">Secure Application Development Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This cheat sheet helps developers identify security concerns that apply to their application architecture and find actionable guidance in OWASP Cheat Sheets.</p>
+<p>Modern application development requires embedding security across the entire software development lifecycle. The <a href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a> provides an essential awareness document highlighting the most critical application security risks, while frameworks such as the <a href="https://csrc.nist.gov/pubs/sp/800/218/final">NIST Secure Software Development Framework (SSDF)</a> outline secure development practices. Each of the following sections addresses a core architectural domain, outlines when and why that domain matters, provides a light mapping to relevant <a href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a> categories, and points to the relevant specialized cheat sheets.</p>
+<h2 id="1-identity-authentication-and-access-control">1. Identity, Authentication, and Access Control</h2>
+<p>Identity, authentication, and access control establish who is interacting with an application—whether a human user or an automated service—and enforce what actions that subject is permitted to perform. <strong>Authentication</strong> verifies who an entity is by validating credentials, authenticators, or cryptographic assertions. <strong>Authorization</strong> determines what that authenticated identity is permitted to access or execute. Both controls are necessary because verifying an identity alone does not establish permission to perform any given operation. Inadequate controls allow attackers to impersonate legitimate entities, hijack active sessions, bypass tenant boundaries, or execute unauthorized actions.</p>
+<p><strong>OWASP Top 10 Mapping:</strong></p>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/">A01:2025 – Broken Access Control</a></li>
+<li><a href="https://owasp.org/Top10/2025/A07_2025-Authentication_Failures/">A07:2025 – Authentication Failures</a></li>
+</ul>
+<p><strong>Relevant OWASP Cheat Sheets:</strong></p>
+<ul>
+<li><strong>User Authentication and Credentials:</strong><ul>
+<li><a href="Authentication_Cheat_Sheet.html">Authentication Cheat Sheet</a>: General authentication controls, password policies, and credential verification.</li>
+<li><a href="Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a>: Work-factor password hashing algorithms (Argon2id, bcrypt, scrypt) and storage hygiene.</li>
+<li><a href="Multifactor_Authentication_Cheat_Sheet.html">Multifactor Authentication Cheat Sheet</a>: Multi-factor authentication (MFA) design and factor verification.</li>
+<li><a href="Passkey_Security_Cheat_Sheet.html">Passkey Security Cheat Sheet</a>: Phishing-resistant passwordless authentication with WebAuthn and FIDO2.</li>
+<li><a href="Forgot_Password_Cheat_Sheet.html">Forgot Password Cheat Sheet</a>: Secure account recovery and credential reset flows.</li>
+</ul>
+</li>
+<li><strong>Session Management:</strong><ul>
+<li><a href="Session_Management_Cheat_Sheet.html">Session Management Cheat Sheet</a>: Session lifecycle, cookie security attributes, timeouts, and termination.</li>
+<li><a href="JSON_Web_Token_Cheat_Sheet.html">JSON Web Token Cheat Sheet</a>: Cryptographic verification and claims handling for token-based sessions.</li>
+</ul>
+</li>
+<li><strong>Authorization and Access Control:</strong><ul>
+<li><a href="Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a>: Principles of least privilege, default-deny authorization, and access enforcement.</li>
+<li><a href="Transaction_Authorization_Cheat_Sheet.html">Transaction Authorization Cheat Sheet</a>: Contextual step-up authorization and re-authentication for high-impact operations.</li>
+</ul>
+</li>
+<li><strong>Service Identities and Trust Boundaries:</strong><ul>
+<li><a href="Workload_Identity_Federation_Cheat_Sheet.html">Workload Identity Federation Cheat Sheet</a>: Machine identity federation without long-lived static credentials.</li>
+<li><a href="Identity_Propagation_Patterns_Cheat_Sheet.html">Identity Propagation Patterns Cheat Sheet</a>: Propagating verified user context and calling service identity across microservices.</li>
+</ul>
+</li>
+</ul>
+<h2 id="2-input-handling-and-injection-prevention">2. Input Handling and Injection Prevention</h2>
+<p>Input handling and injection defense govern how an application receives, inspects, processes, and displays data from untrusted sources. Untrusted input is not limited to direct user submissions; it encompasses data arriving from external services, incoming emails, third-party APIs, webhooks, uploaded files, database feeds, and message queues. When applications process untrusted data without validation, parameterization, or context-aware encoding, attackers can manipulate query interpreters, execute unauthorized commands, or run malicious scripts in client contexts.</p>
+<p><strong>OWASP Top 10 Mapping:</strong></p>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/A05_2025-Injection/">A05:2025 – Injection</a></li>
+</ul>
+<p><strong>Relevant OWASP Cheat Sheets:</strong></p>
+<ul>
+<li><strong>Input Validation:</strong><ul>
+<li><a href="Input_Validation_Cheat_Sheet.html">Input Validation Cheat Sheet</a>: Allow-list validation strategies, syntactic checks, and semantic verification.</li>
+</ul>
+</li>
+<li><strong>Query Parameterization and Database Injections:</strong><ul>
+<li><a href="Query_Parameterization_Cheat_Sheet.html">Query Parameterization Cheat Sheet</a>: Prepared statements and parameterization to separate SQL code from untrusted data.</li>
+<li><a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention Cheat Sheet</a>: Defense-in-depth against SQL injection across relational database interfaces.</li>
+</ul>
+</li>
+<li><strong>Output Encoding and Cross-Site Scripting (XSS):</strong><ul>
+<li><a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross Site Scripting Prevention Cheat Sheet</a>: Context-aware output encoding to prevent reflected and stored XSS.</li>
+<li><a href="DOM_based_XSS_Prevention_Cheat_Sheet.html">DOM based XSS Prevention Cheat Sheet</a>: Safe client-side JavaScript execution, sink defense, and DOM manipulation.</li>
+</ul>
+</li>
+<li><strong>Files, Payloads, and System Commands:</strong><ul>
+<li><a href="File_Upload_Cheat_Sheet.html">File Upload Cheat Sheet</a>: File type validation, storage isolation, and safe handling of uploaded files.</li>
+<li><a href="XML_External_Entity_Prevention_Cheat_Sheet.html">XML External Entity Prevention Cheat Sheet</a>: Disabling external entity resolution and DTD processing in XML parsers.</li>
+<li><a href="OS_Command_Injection_Defense_Cheat_Sheet.html">OS Command Injection Defense Cheat Sheet</a>: Safe argument handling and avoiding direct shell execution.</li>
+<li><a href="Deserialization_Cheat_Sheet.html">Deserialization Cheat Sheet</a>: Safe object serialization and preventing arbitrary code execution during deserialization.</li>
+<li><a href="Webhook_Security_Cheat_Sheet.html">Webhook Security Cheat Sheet</a>: Verifying authenticity and payload integrity for incoming webhooks.</li>
+</ul>
+</li>
+</ul>
+<h2 id="3-cryptography-and-sensitive-data-protection">3. Cryptography and Sensitive Data Protection</h2>
+<p>Cryptography and sensitive data protection preserve the confidentiality and integrity of information across different operational states:</p>
+<ul>
+<li><strong>Protection in Transit</strong>: Safeguards data flowing across networks against eavesdropping and tampering. Modern <a href="Transport_Layer_Security_Cheat_Sheet.html">Transport Layer Security (TLS)</a> is the baseline expectation for all network communications—including standard application traffic and internal service calls—regardless of whether traditionally sensitive data is present.</li>
+<li><strong>Protection at Rest</strong>: Safeguards information stored persistently in databases, object stores, files, and backups using robust encryption algorithms and secure key handling, as detailed in the <a href="Cryptographic_Storage_Cheat_Sheet.html">Cryptographic Storage Cheat Sheet</a>.</li>
+<li><strong>End-to-End Protection</strong>: Secures data from the originating endpoint to the ultimate destination so that intermediate systems, service providers, or infrastructure operators cannot access the plaintext. This control is necessary when intermediate transport hops cannot be fully trusted.</li>
+</ul>
+<p>These controls serve distinct purposes and are not interchangeable; TLS protects data while moving across the wire, but does not protect stored records or untrusted intermediaries. Prioritize establishing TLS across all communication boundaries first, apply at-rest encryption to sensitive assets and backups, and implement end-to-end encryption with sound <a href="Key_Management_Cheat_Sheet.html">Key Management</a> when the architecture requires that intermediaries cannot read the plaintext.</p>
+<p><strong>OWASP Top 10 Mapping:</strong></p>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/A04_2025-Cryptographic_Failures/">A04:2025 – Cryptographic Failures</a></li>
+</ul>
+<p><strong>Relevant OWASP Cheat Sheets:</strong></p>
+<ul>
+<li><strong>Transport Layer Security:</strong><ul>
+<li><a href="Transport_Layer_Security_Cheat_Sheet.html">Transport Layer Security Cheat Sheet</a>: Modern TLS protocol configuration, certificate validation, and secure channel setup.</li>
+<li><a href="HTTP_Strict_Transport_Security_Cheat_Sheet.html">HTTP Strict Transport Security Cheat Sheet</a>: Enforcing encrypted HTTPS connections and preventing downgrade attacks.</li>
+<li><a href="Pinning_Cheat_Sheet.html">Pinning Cheat Sheet</a>: Certificate and public key pinning for native applications and controlled endpoints.</li>
+</ul>
+</li>
+<li><strong>Data at Rest and Privacy:</strong><ul>
+<li><a href="Cryptographic_Storage_Cheat_Sheet.html">Cryptographic Storage Cheat Sheet</a>: Selecting vetted algorithms, encryption modes, and initialization vectors for data at rest.</li>
+<li><a href="User_Privacy_Protection_Cheat_Sheet.html">User Privacy Protection Cheat Sheet</a>: Data minimization and privacy controls for personal data throughout its lifecycle.</li>
+</ul>
+</li>
+<li><strong>Secrets and Key Management:</strong><ul>
+<li><a href="Secrets_Management_Cheat_Sheet.html">Secrets Management Cheat Sheet</a>: Safeguarding application credentials, API keys, vault integration, and rotation practices.</li>
+<li><a href="Key_Management_Cheat_Sheet.html">Key Management Cheat Sheet</a>: Cryptographic key lifecycle management, including generation, storage, rotation, and destruction.</li>
+</ul>
+</li>
+</ul>
+<h2 id="4-application-architecture-and-communication-boundaries">4. Application Architecture and Communication Boundaries</h2>
+<p>Application architecture and communication boundaries define how services interact with one another, how trust is partitioned, and how unexpected conditions are handled. These controls matter whenever applications expose APIs, communicate across network boundaries, integrate with third-party systems, or run behind reverse proxies. Without secure architecture defaults and explicit boundary defenses, applications are susceptible to request forgery, unintended exposure of internal topologies, and information disclosure through diagnostic messages.</p>
+<p><strong>OWASP Top 10 Mapping:</strong></p>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/">A01:2025 – Broken Access Control</a></li>
+<li><a href="https://owasp.org/Top10/2025/A02_2025-Security_Misconfiguration/">A02:2025 – Security Misconfiguration</a></li>
+<li><a href="https://owasp.org/Top10/2025/A06_2025-Insecure_Design/">A06:2025 – Insecure Design</a></li>
+<li><a href="https://owasp.org/Top10/2025/A10_2025-Mishandling_of_Exceptional_Conditions/">A10:2025 – Mishandling of Exceptional Conditions</a></li>
+</ul>
+<p><strong>Relevant OWASP Cheat Sheets:</strong></p>
+<ul>
+<li><strong>Outbound Request Protection:</strong><ul>
+<li><a href="Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">Server Side Request Forgery Prevention Cheat Sheet</a>: Destination host validation and network egress controls to prevent SSRF.</li>
+</ul>
+</li>
+<li><strong>API and Service Architecture:</strong><ul>
+<li><a href="REST_Security_Cheat_Sheet.html">REST Security Cheat Sheet</a>: Endpoint authorization, HTTP method restrictions, and input constraints for REST APIs.</li>
+<li><a href="GraphQL_Cheat_Sheet.html">GraphQL Cheat Sheet</a>: Defending GraphQL APIs against query depth attacks, introspection exposure, and batch abuse.</li>
+<li><a href="Microservices_Security_Cheat_Sheet.html">Microservices Security Cheat Sheet</a>: Security perimeter enforcement and service-to-service trust models.</li>
+<li><a href="Zero_Trust_Architecture_Cheat_Sheet.html">Zero Trust Architecture Cheat Sheet</a>: Microsegmentation, least privilege, and continuous explicit verification.</li>
+</ul>
+</li>
+<li><strong>Secure Defaults, Browser Defense, and Error Handling:</strong><ul>
+<li><a href="HTTP_Headers_Cheat_Sheet.html">HTTP Headers Cheat Sheet</a>: Hardening browser clients through defensive HTTP response headers.</li>
+<li><a href="Content_Security_Policy_Cheat_Sheet.html">Content Security Policy Cheat Sheet</a>: Restricting script sources, resource loading, and frame ancestry.</li>
+<li><a href="Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">Cross-Site Request Forgery Prevention Cheat Sheet</a>: Mitigating cross-site request forgery with anti-CSRF tokens and SameSite cookies as defense in depth.</li>
+<li><a href="Error_Handling_Cheat_Sheet.html">Error Handling Cheat Sheet</a>: Fail-safe error processing and preventing sensitive information disclosure in stack traces.</li>
+</ul>
+</li>
+</ul>
+<h2 id="5-dependencies-deployment-and-security-operations">5. Dependencies, Deployment, and Security Operations</h2>
+<p>Dependencies, deployment, and security operations protect software throughout its build pipeline, execution environment, and production lifecycle. Organizations must maintain and promptly update third-party dependencies, operating systems, middleware, and runtime environments to prevent the accumulation of known vulnerabilities. Security operations require actively tracking vulnerability advisories and remediating affected components in a timely manner, as covered in the <a href="Vulnerable_Dependency_Management_Cheat_Sheet.html">Vulnerable Dependency Management Cheat Sheet</a> and <a href="Software_Supply_Chain_Security_Cheat_Sheet.html">Software Supply Chain Security Cheat Sheet</a>. Inadequate patch management, insecure pipeline triggers, misconfigured container hosts, or unmonitored logs leave applications vulnerable to supply chain compromise and undetected intrusion.</p>
+<p><strong>OWASP Top 10 Mapping:</strong></p>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/A03_2025-Software_Supply_Chain_Failures/">A03:2025 – Software Supply Chain Failures</a></li>
+<li><a href="https://owasp.org/Top10/2025/A08_2025-Software_or_Data_Integrity_Failures/">A08:2025 – Software or Data Integrity Failures</a></li>
+<li><a href="https://owasp.org/Top10/2025/A09_2025-Security_Logging_and_Alerting_Failures/">A09:2025 – Security Logging and Alerting Failures</a></li>
+</ul>
+<p><strong>Relevant OWASP Cheat Sheets:</strong></p>
+<ul>
+<li><strong>Dependency and Supply Chain Security:</strong><ul>
+<li><a href="Software_Supply_Chain_Security_Cheat_Sheet.html">Software Supply Chain Security Cheat Sheet</a>: Verifying artifact provenance, dependency integrity, and build environment security.</li>
+<li><a href="Vulnerable_Dependency_Management_Cheat_Sheet.html">Vulnerable Dependency Management Cheat Sheet</a>: Identifying, tracking, and patching known vulnerabilities in third-party libraries.</li>
+<li><a href="CI_CD_Security_Cheat_Sheet.html">CI CD Security Cheat Sheet</a>: Hardening continuous integration and continuous deployment pipelines against tampering.</li>
+</ul>
+</li>
+<li><strong>Infrastructure and Deployment Hardening:</strong><ul>
+<li><a href="Docker_Security_Cheat_Sheet.html">Docker Security Cheat Sheet</a>: Container image hardening, rootless execution, and container isolation.</li>
+<li><a href="Kubernetes_Security_Cheat_Sheet.html">Kubernetes Security Cheat Sheet</a>: Cluster hardening, pod security standards, and network policies.</li>
+<li><a href="Infrastructure_as_Code_Security_Cheat_Sheet.html">Infrastructure as Code Security Cheat Sheet</a>: Static analysis and security scanning of infrastructure-as-code definitions.</li>
+</ul>
+</li>
+<li><strong>Logging, Monitoring, and Response:</strong><ul>
+<li><a href="Logging_Cheat_Sheet.html">Logging Cheat Sheet</a>: Recording security events, sanitizing log data, and protecting log file integrity.</li>
+<li><a href="Vulnerability_Disclosure_Cheat_Sheet.html">Vulnerability Disclosure Cheat Sheet</a>: Establishing coordinated vulnerability disclosure programs and security.txt contacts.</li>
+</ul>
+</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/">OWASP Top 10:2025</a></li>
+<li><a href="https://owasp.org/www-project-application-security-verification-standard/">OWASP Application Security Verification Standard (ASVS)</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/218/final">NIST SP 800-218: Secure Software Development Framework (SSDF) Version 1.1</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

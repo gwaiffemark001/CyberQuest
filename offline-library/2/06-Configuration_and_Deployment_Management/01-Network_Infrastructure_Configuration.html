@@ -1,0 +1,114 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="network-infrastructure-configuration">Network Infrastructure Configuration</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CONF-01</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>A web application's infrastructure - web/application servers, databases, authentication servers, load balancers/CDNs, and (in modern deployments) cloud network controls and container/orchestration layers - is only as secure as its weakest, most poorly configured element. A single unreviewed or vulnerable component can compromise the application itself, even if the application's own code is sound; for example, a web server flaw disclosing source code hands an attacker information to attack the application directly.</p>
+<p>After mapping the infrastructure (see <a href="../05-Information_Gathering/09-Map_Application_Architecture.html">Map Application Architecture</a>), testing should:</p>
+<ul>
+<li>Identify every element and how it affects the application's security.</li>
+<li>Review each element for known vulnerabilities.</li>
+<li>Review the administrative tools used to maintain them.</li>
+<li>Review authentication systems for manipulation by external users.</li>
+<li>Maintain and check against a change-controlled list of ports required by the application.</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Review the applications' configurations set across the network and validate that they are not vulnerable.</li>
+<li>Validate that used frameworks and systems are secure and not susceptible to known vulnerabilities due to unmaintained software or default settings and credentials.</li>
+<li>Where the infrastructure is cloud-hosted or containerized, review network isolation controls (security groups/NSGs, VPC/subnet layout, load balancer/CDN configuration, service mesh policies, Kubernetes <code>NetworkPolicy</code>) for unintended exposure or overly permissive rules.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="known-server-vulnerabilities">Known Server Vulnerabilities</h3>
+<p>Vulnerabilities in various areas of the application architecture, whether in the web server or the back-end database, can severely compromise the application. For example, consider a server vulnerability that allows a remote, unauthenticated user to upload files to the web server or even replace existing files. This vulnerability could compromise the application, since a rogue user may be able to replace the application itself or introduce code that would affect the back-end servers, as its application code would be run just like any other application.</p>
+<p>Reviewing server vulnerabilities can be hard to do if the test needs to be done through a blind penetration test. In these cases, vulnerabilities need to be tested from a remote site, typically using an automated tool. However, testing for some vulnerabilities can have unpredictable results on the web server, and testing for others (like those directly involved in denial of service attacks) might not be possible due to the service downtime involved if the test was successful.</p>
+<p>Some automated tools will flag vulnerabilities depending on the version of the web server they retrieve. This leads to both false positives and false negatives. On one hand, if the web server version has been removed or obscured by the local site administrator the scan tool will not flag the server as vulnerable even if it is. On the other hand, if the vendor providing the software does not update the web server version when vulnerabilities are fixed, the scan tool will flag vulnerabilities that do not exist. The latter case is actually very common as some operating system vendors back port patches of security vulnerabilities to the software they provide in the operating system, but do not do a full upload to the latest software version. This happens in most GNU/Linux distributions such as Debian, Red Hat, and SuSE. In most cases, vulnerability scanning of an application architecture will only find vulnerabilities associated with the "exposed" elements of the architecture (such as the web server) and will usually be unable to find vulnerabilities associated to elements which are not directly exposed, such as the authentication back end, the back-end database, or reverse proxies in use.</p>
+<p>Finally, not all software vendors publicly disclose vulnerabilities, which means these weaknesses may not be registered within known vulnerability databases (such as <a href="https://nvd.nist.gov/">NVD</a>, or vendor-specific advisories). This information is only disclosed to customers or published through fixes that do not have accompanying advisories. This reduces the effectiveness of vulnerability scanning tools. Typically, vulnerability coverage of these tools will be very good for common products (such as the Apache web server, Microsoft IIS, or IBM's Lotus Domino) but will be lacking for lesser known products.</p>
+<p>This is why reviewing vulnerabilities is best done when you have internal information about the software, including versions, releases, and patches applied. With this information, you can retrieve data from the vendor and analyze potential vulnerabilities in the architecture, as well as their potential impact on the application. When possible, these vulnerabilities can be tested to determine their real effects and to detect if there might be any external elements (such as intrusion detection or prevention systems) that might reduce or negate the possibility of successful exploitation. You might even determine through a configuration review that the vulnerability is not actually present since it affects a software component that is not in use.</p>
+<p>It is also worthwhile to note that vendors will sometimes silently fix vulnerabilities and make the fixes available with new software releases. Different vendors have varying release cycles that determine the support they may provide for older releases. A tester with detailed information about the software versions used by the architecture can analyse the risk associated with the use of old software releases that might be unsupported in the short term or are already unsupported. This is critical because if a vulnerability emerges in an unsupported older software version, the systems personnel may not be directly aware of it. No patches will be ever made available for it and advisories might not list that version as vulnerable as it is no longer supported. Even if they are aware of the vulnerability and the associated system risks, a full upgrade to a new software release will be necessary, potentially introducing significant downtime in the application architecture or necessitating application re-coding due to incompatibilities with the latest software version.</p>
+<h3 id="cloud-and-container-network-configuration">Cloud and Container Network Configuration</h3>
+<p>The same network-configuration-review principle applies where the "network infrastructure" is defined in cloud provider config or container/orchestration manifests rather than physical routers, switches, and firewalls. Misconfiguration here is one of the most common causes of unintended internet exposure of otherwise internal systems. The table below separates what can be checked without credentials (black-box) from what requires access to the provider's configuration (gray-box), and states the evidence that actually supports a finding - for all of these, a black-box result (a port answering, a service reachable) is the evidence; the configuration setting itself, seen gray-box, is the explanation of why.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Black-box test</th>
+<th>Gray-box test</th>
+<th>Evidence a finding requires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Security groups / NSGs / cloud firewall rules</td>
+<td>Port scan the target's public IPs for ports beyond the intended public listeners (especially SSH/RDP/database ports).</td>
+<td>Read the rule set directly: <code>aws ec2 describe-security-groups</code> (AWS), <code>az network nsg rule list --nsg-name &lt;nsg&gt;</code> (Azure), or <code>gcloud compute firewall-rules list</code> (GCP), checking for <code>0.0.0.0/0</code> ingress or unrestricted egress.</td>
+<td>The black-box scan shows the port actually answering (not just filtered/no-response), or the gray-box rule set shows a specific rule granting that access with no compensating control.</td>
+</tr>
+<tr>
+<td>VPC/subnet isolation</td>
+<td>Attempt to reach back-end tier hosts (database ports, internal admin paths) directly from the internet, using addresses/hostnames found via reconnaissance.</td>
+<td>Review the VPC/subnet layout and route tables: <code>aws ec2 describe-route-tables</code> (AWS), <code>az network vnet subnet list</code> plus route table inspection (Azure), or <code>gcloud compute networks subnets list</code> / <code>gcloud compute routes list</code> (GCP), confirming back-end tiers sit in private subnets with no route to an internet gateway.</td>
+<td>A direct connection from outside the VPC succeeds, or the route table shows a route to an internet/NAT gateway from a subnet that should be private.</td>
+</tr>
+<tr>
+<td>Load balancer/CDN configuration</td>
+<td>Attempt to reach the origin server directly (bypassing the load balancer/CDN hostname), using an IP found via DNS history, certificate transparency logs, or leaked headers.</td>
+<td>Review listener rules, origin configuration, and origin-restriction settings (e.g. an origin security group scoped to only the CDN's IP ranges, or an origin-verification header/secret).</td>
+<td>The origin responds directly to the bypass attempt (not just to traffic via the intended load balancer/CDN hostname).</td>
+</tr>
+<tr>
+<td>Service mesh policies</td>
+<td>Not directly testable from outside the mesh in most deployments; note as gray-box-only unless the tester has a foothold inside the cluster/mesh.</td>
+<td>For Istio: <code>kubectl get authorizationpolicy --all-namespaces</code> and <code>kubectl get peerauthentication --all-namespaces -o yaml</code> (checking <code>mtls.mode</code>) to review authorization policies and mTLS mode for services that should require mesh-internal authentication.</td>
+<td>An <code>ALLOW-ALL</code> policy or <code>PERMISSIVE</code>/absent mTLS mode found in configuration, ideally confirmed by an unauthenticated in-mesh call succeeding where the design intended it to be denied.</td>
+</tr>
+<tr>
+<td>Kubernetes <code>NetworkPolicy</code></td>
+<td>From a pod already inside the cluster (if in scope), attempt a connection from an unauthorized pod to a sensitive workload (e.g. a database pod).</td>
+<td>Confirm which CNI plugin is installed (<code>kubectl get pods -n kube-system</code> to identify the CNI's own pods, e.g. <code>calico-node</code> or <code>cilium</code>) and whether it enforces <code>NetworkPolicy</code>; run <code>kubectl get networkpolicy --all-namespaces</code> and <code>kubectl describe networkpolicy &lt;name&gt; -n &lt;namespace&gt;</code> to review policy objects for the sensitive workload and whether namespace-level default-deny is applied.</td>
+<td>The in-cluster connection attempt succeeds despite an apparently-restrictive <code>NetworkPolicy</code> being present (proving the CNI isn't enforcing it), or <code>kubectl get networkpolicy</code> returns nothing at all for a namespace containing a sensitive workload.</td>
+</tr>
+</tbody>
+</table>
+<p>A few things to keep in mind that apply across all five rows:</p>
+<ul>
+<li>These are illustrative checks, not an exhaustive list - the exact API calls, CLI commands, and console paths differ by provider and by version, and change over time. Adapt to the actual deployment (AWS vs. Azure vs. GCP, which CNI plugin, which service mesh) rather than treating the commands above as universal.</li>
+<li>Black-box results are the primary evidence for a finding; gray-box configuration review explains the cause and helps confirm the fix, but a black-box test that fails to reproduce the exposure (e.g. the port is filtered despite a permissive-looking rule, because another control blocks it) means the finding needs re-scoping, not that the configuration review was wrong.</li>
+</ul>
+<p>For example: a security group meant to allow the load balancer to reach the application on port 443 also has an inbound rule for port 3306 (MySQL) open to <code>0.0.0.0/0</code>, put there temporarily for a one-off migration script and never removed.</p>
+<h3 id="administrative-tools">Administrative Tools</h3>
+<p>Any web server infrastructure requires the existence of administrative tools to maintain and update the information used by the application. This information includes static content (web pages, graphic files), application source code, and user authentication databases. The type of administrative tools used can vary depending on the specific site, technology, or software in use: some are web-based administrative consoles (see also <a href="04-Enumerate_Infrastructure_and_Application_Admin_Interfaces.html">Enumerate Infrastructure and Application Admin Interfaces</a>, which covers this in more depth, including modern cloud, Kubernetes, and CI/CD consoles), some are plain-text configuration files (as with Apache), and some are OS-native GUI/command-line tools (as with Microsoft's IIS server or <code>kubectl</code>/cloud CLIs in modern deployments).</p>
+<p>In most cases, the server configuration is managed with various file maintenance tools, administered through SSH/SFTP, WebDAV, network file systems (NFS, CIFS), infrastructure-as-code pipelines (Terraform/CloudFormation/Ansible), or GitOps tooling that pushes configuration changes automatically. The operating system of the elements that make up the application architecture will also be managed using other tools. Applications may also contain embedded administrative interfaces for managing application data, such as users and content.</p>
+<p>After mapping the administrative interfaces used to manage different parts of the architecture, it is important to review them. If an attacker gains access to any of these interfaces, they could potentially compromise or damage the application architecture. To accomplish this, it's important to:</p>
+<ul>
+<li>Determine the mechanisms that control access to these interfaces and their associated susceptibilities. This information may be available online.</li>
+<li>Ensure that the default username and password are changed.</li>
+</ul>
+<p>Some companies choose not to manage all aspects of their web server applications and may delegate content management to other parties. This external company might provide only certain parts of the content (such as news updates or promotions), or it might completely manage the web server (including content and code). It is common to find administrative interfaces available from the internet in these situations, since using the internet is cheaper than providing a dedicated line that will connect the external company to the application infrastructure through a management-only interface. In such situations, it's crucial to test whether the administrative interfaces are vulnerable to attacks.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://nmap.org/">nmap</a> - network/port scanning and service fingerprinting.</li>
+<li><a href="https://github.com/nccgroup/ScoutSuite">ScoutSuite</a> - multi-cloud (AWS/Azure/GCP) security configuration auditing, including security groups/NSGs and network exposure.</li>
+<li><a href="https://github.com/prowler-cloud/prowler">Prowler</a> - AWS/Azure/GCP security assessment, including network and firewall rule checks.</li>
+<li><a href="https://github.com/aquasecurity/kube-bench">kube-bench</a> - CIS Kubernetes Benchmark scanner.</li>
+<li><a href="https://github.com/aquasecurity/kube-hunter">kube-hunter</a> - identifies exposed Kubernetes network-facing components (no commits since March 2024). <a href="https://github.com/kubescape/kubescape">Kubescape</a> is a more actively developed alternative for Kubernetes posture scanning.</li>
+<li><a href="https://www.shodan.io/">Shodan</a> / <a href="https://censys.com/">Censys</a> - internet-wide scan data useful for identifying unintentionally exposed infrastructure during black-box assessments.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://nvd.nist.gov/">NIST National Vulnerability Database (NVD)</a></li>
+<li><a href="https://www.cisecurity.org/cis-benchmarks">CIS Benchmarks</a> - hardening baselines for common web/application servers, cloud providers, and Kubernetes.</li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html">AWS: Security Groups for Your VPC</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview">Azure Network Security Groups</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes: Network Policies</a></li>
+<li><a href="https://istio.io/latest/docs/reference/config/security/authorization-policy/">Istio: Authorization Policy</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

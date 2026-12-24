@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101812">
+    <meta name="description" content="An offline-first cybersecurity academy with deep lessons, command-line challenges, safe cyber range simulations, and local Python labs.">
+    <title>CyberQuest — Offline Cybersecurity Academy</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="vendor/xterm/xterm.css">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#" data-nav="home">
+          <span class="brand-mark" aria-hidden="true">C<span>.</span></span>
+          <span class="brand-name">cyberquest<span class="brand-sub">OFFLINE CYBER ACADEMY</span></span>
+        </a>
+        <div class="sidebar-label">YOUR SPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <div class="sidebar-group-label">YOUR LEARNING JOURNEY</div>
+          <button class="nav-link active" data-nav="home"><span class="nav-icon">⌂</span>Overview</button>
+          <button class="nav-link" data-nav="sequence"><span class="nav-icon">1→</span>Study sequence</button>
+          <button class="nav-link" data-nav="foundations"><span class="nav-icon">▰</span>Common foundations<span class="nav-count" id="nav-course-count">0/12</span></button>
+          <button class="nav-link" data-nav="careerhub"><span class="nav-icon">⌁</span>Choose a career</button>
+          <button class="nav-link" data-nav="expert"><span class="nav-icon">✦</span>Expert Track</button>
+          <button class="nav-link" data-nav="career"><span class="nav-icon">◉</span>My career workspace</button>
+          <button class="nav-link" data-nav="setup"><span class="nav-icon">✓</span>Setup &amp; readiness</button>
+          <button class="nav-link" data-nav="resources"><span class="nav-icon">↗</span>Learning resources</button>
+          <div class="sidebar-group-label sidebar-group-spaced">PRACTICE &amp; REFERENCE</div>
+          <button class="nav-link" data-nav="labs"><span class="nav-icon">$_</span>Labs &amp; practice<span class="nav-count">122</span></button>
+          <button class="nav-link" data-nav="documents"><span class="nav-icon">▤</span>Guides &amp; documents</button>
+          <button class="nav-link" data-nav="notebook"><span class="nav-icon">▤</span>Field guide</button>
+          <button class="nav-link" data-nav="progress"><span class="nav-icon">◷</span>Your progress</button>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-progress">
+          <div class="side-progress-head"><span>YOUR FIELD LOG</span><span id="side-percent">0%</span></div>
+          <div class="progress-track"><span id="side-progress-bar"></span></div>
+          <p><strong id="side-completed">0</strong> of 12 missions complete</p>
+        </div>
+        <div class="safe-note"><span class="safe-dot"></span><span><strong>Clear lab labels</strong><br>Simulators, local scripts and isolated runtimes are identified separately.</span></div>
+        <div class="sidebar-foot">BUILT FOR OFFLINE LEARNING <span>v6.0</span></div>
+      </aside>
+
+      <main class="main-content" id="main-content" tabindex="-1">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation">☰</button>
+          <div class="breadcrumb"><span>CYBERQUEST</span><span class="crumb-slash">/</span><span id="breadcrumb-current">OVERVIEW</span></div>
+          <div class="topbar-right">
+            <span class="offline-pill"><span class="safe-dot"></span>OFFLINE-FIRST</span>
+            <button class="avatar" id="profile-avatar" aria-label="View your progress">A</button>
+          </div>
+        </header>
+        <section id="view-root" class="view-root" aria-live="polite"></section>
+        <footer class="page-footer"><span>CYBERQUEST <span class="footer-dot">·</span> Learn it. Practice it. Protect it.</span><span>Everything stays on this device.</span></footer>
+      </main>
+    </div>
+
+    <dialog id="mission-dialog" class="mission-dialog" aria-labelledby="dialog-title">
+      <div id="mission-content"></div>
+    </dialog>
+    <dialog id="term-dialog" class="term-dialog" aria-labelledby="term-dialog-title">
+      <div class="term-dialog-inner">
+        <div class="term-dialog-top"><span class="eyebrow">GLOSSARY EXPLANATION</span><button id="close-term-dialog" class="dialog-close" type="button" aria-label="Close definition">×</button></div>
+        <h2 id="term-dialog-title"></h2>
+        <p id="term-dialog-definition"></p>
+        <p class="term-dialog-note">This definition opens without leaving your lesson. Close this window to continue reading.</p>
+      </div>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="course.js"></script>
+    <script src="academy-curriculum.js"></script>
+    <script src="python-curriculum.js"></script>
+    <script src="career-paths.js"></script>
+    <script src="content-packs.js"></script>
+    <script src="range.js"></script>
+    <script src="expert-track.js"></script>
+    <script src="documentation.js"></script>
+    <script src="command-challenges.js"></script>
+    <script src="vendor/xterm/xterm.js"></script>
+    <script src="vendor/xterm/addon-fit.js"></script>
+    <script src="command-lab.js"></script>
+    <script src="study-sequence.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,192 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="content-security-policy">Content Security Policy</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CONF-10</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Content Security Policy (CSP) is a declarative allow-list policy enforced through <code>Content-Security-Policy</code> response header or equivalent <code>&lt;meta&gt;</code> element. It allows developers to restrict the sources from which resources such as JavaScript, CSS, images, and files are loaded. CSP is an effective defense in depth technique to mitigate the risk of vulnerabilities such as Cross Site Scripting (XSS) and Clickjacking.</p>
+<p>Content Security Policy supports directives which allow granular control to the flow of policies. (See <a href="#references">References</a> for further details.)</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Review the Content-Security-Policy header or meta element to identify misconfigurations.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Identifying Content Security Policy (CSP) weaknesses requires more than verifying the presence of the header. Evaluate whether the policy meaningfully reduces the attack surface and is properly enforced.</p>
+<h3 id="identify-and-confirm-csp-enforcement">Identify and Confirm CSP Enforcement</h3>
+<ul>
+<li>Inspect HTTP responses for the presence of the <code>Content-Security-Policy</code> header.</li>
+<li>Check for <code>Content-Security-Policy-Report-Only</code>. If only Report-Only is present, the policy is not enforced.</li>
+<li>Verify whether CSP is delivered via HTTP header or <code>&lt;meta&gt;</code> tag (HTTP headers are preferred).</li>
+<li>Consider that CSP delivered via <code>&lt;meta&gt;</code> tags does not support certain directives such as <code>frame-ancestors</code>, <code>report-uri</code>, <code>report-to</code>, or <code>sandbox</code>.</li>
+<li>Confirm that the policy is consistently applied across sensitive endpoints.</li>
+</ul>
+<h3 id="review-high-risk-directives">Review High-Risk Directives</h3>
+<p>Inspect the policy for insecure or overly permissive directives:</p>
+<ul>
+<li><code>unsafe-inline</code> allows inline scripts or styles and significantly weakens XSS protections.</li>
+<li><code>unsafe-eval</code> permits dynamic code evaluation (<code>eval()</code>), increasing bypass risk.</li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#unsafe-hashes"><code>unsafe-hashes</code></a> lets hash sources also match inline event handlers (such as <code>onclick</code>) and <code>style</code> attributes. Check that each allowed hash belongs to an attribute the application still needs.</li>
+<li>On a page served over HTTP(S), a bare <code>*</code> source <a href="https://www.w3.org/TR/CSP3/#match-url-to-source-expression">matches any <code>http:</code> or <code>https:</code> URL</a>, but not <code>data:</code> or <code>blob:</code> URLs, which only match when they are listed. Check for them separately: <code>data:</code> in <code>script-src</code>, for example, allows scripts loaded from <code>data:</code> URLs. (CSP3 also lets <code>*</code> match URLs that use the page's own scheme, so on a page served over a non-HTTP(S) scheme, <code>*</code> covers that scheme too.)<ul>
+<li><code>https://*</code> allows any host over HTTPS, so for those loads it is as broad as <code>*</code>. <code>*.cdn.com</code> allows every subdomain of <code>cdn.com</code>, but not <code>cdn.com</code> itself.</li>
+<li>In <code>connect-src</code>, check WebSocket sources separately. <code>https://*</code> does not cover <code>wss:</code> URLs, but <code>wss:</code>, <code>wss://*</code> or <code>ws:</code> allows WebSocket connections to any host (<a href="https://www.w3.org/TR/CSP3/#match-schemes">scheme-part matching</a>).</li>
+<li>Determine whether allowlisted domains host JSONP endpoints or user-controlled content.</li>
+</ul>
+</li>
+<li>Absence or misuse of <code>frame-ancestors</code> may expose the application to clickjacking.</li>
+<li>A missing <code>object-src</code> is only a gap when <code>default-src</code> does not restrict it either, because fetch directives such as <code>object-src</code> and <code>script-src</code> <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/default-src">fall back to <code>default-src</code></a>. <code>base-uri</code>, <code>form-action</code> and <code>frame-ancestors</code> do not fall back to it, so <code>default-src 'none'</code> alone leaves them unrestricted. Check for them separately.</li>
+<li>Review usage of <code>require-trusted-types-for</code> and <code>trusted-types</code>. In high-risk applications, absence of Trusted Types may leave DOM-based injection sinks exposed. If <code>trusted-types</code> policies are defined, ensure they are not overly permissive.</li>
+<li>Check for duplicate directives or conflicting policy definitions that may result in unintended enforcement behavior.</li>
+</ul>
+<h3 id="validate-nonce-hash-and-strict-dynamic-usage">Validate Nonce, Hash, and strict-dynamic Usage</h3>
+<p>If the policy uses nonces:</p>
+<ul>
+<li>Confirm that nonces are cryptographically random.</li>
+<li>Verify that nonces are regenerated per response and not reused.</li>
+<li>Ensure that legacy inline script patterns are not inadvertently trusted.</li>
+</ul>
+<p>If the policy uses hash-based sources (e.g. <code>'sha256-...'</code>, <code>'sha384-...'</code>, <code>'sha512-...'</code>) instead of, or alongside, nonces:</p>
+<ul>
+<li>Confirm the hash matches the exact inline script/style content, including whitespace - any change to the inline content invalidates the hash (this is a maintenance cost, not a bypass, but is worth noting if teams have worked around it by widening the policy elsewhere).</li>
+<li>Check whether <code>unsafe-hashes</code> is used to permit hashed inline event handlers (e.g. <code>onclick="..."</code>) - this extends trust to attribute-based sinks and should be scoped tightly.</li>
+<li>Determine whether an attacker-findable "hash gadget" exists: an existing, hash-allowlisted inline script that can be reused or whose behavior can be influenced (e.g. via a DOM sink) to execute attacker logic without needing a new hash.</li>
+</ul>
+<p>If <code>strict-dynamic</code> is used:</p>
+<ul>
+<li>Understand that trust propagates from nonce- or hash-based scripts.</li>
+<li>Confirm that no unsafe trust chain allows attacker-controlled script loading.</li>
+<li>Note that browsers ignoring <code>strict-dynamic</code> (legacy browsers) fall back to the listed <code>script-src</code> hosts/schemes - check that this fallback list is not itself overly permissive.</li>
+</ul>
+<h3 id="review-trusted-types-interaction">Review Trusted Types Interaction</h3>
+<p><a href="https://w3c.github.io/trusted-types/dist/spec/">Trusted Types</a> is a browser API, enforced via CSP (<code>require-trusted-types-for 'script'</code> and <code>trusted-types &lt;policy-names&gt;</code>), that mitigates DOM-based XSS by requiring dangerous DOM sinks (<code>innerHTML</code>, <code>document.write</code>, <code>Function()</code>, and <code>eval()</code>) to receive a <code>TrustedHTML</code>/<code>TrustedScript</code>/<code>TrustedScriptURL</code> object rather than a raw string.</p>
+<ul>
+<li>Confirm whether <code>require-trusted-types-for 'script'</code> is present. Without it, Trusted Types is not enforced even if <code>trusted-types</code> policy names are declared.</li>
+<li>Enumerate the named policies allowed by <code>trusted-types</code> (e.g. <code>trusted-types policyA policyB;</code>). Review each policy's <code>createHTML</code>/<code>createScript</code>/<code>createScriptURL</code> implementation (typically in application JavaScript) for sanitization gaps - a permissive or pass-through policy defeats the protection.</li>
+<li>Check for <code>trusted-types *</code> or a <code>default</code> policy that is overly permissive, since either can allow arbitrary strings through.</li>
+<li>Because Trusted Types only covers DOM XSS sinks reachable from script, cross-reference this with <a href="../15-Client-side/01.3-DOM-based_Cross_Site_Scripting.html">DOM-based Cross-Site Scripting</a> testing - CSP/Trusted Types is a mitigating control there, not a substitute for fixing the underlying sink.</li>
+<li>Trusted Types does not cover markup-based injection (e.g. HTML injection via server-rendered templates); cross-reference <a href="../15-Client-side/03-HTML_Injection.html">HTML Injection</a> for that class of issue.</li>
+</ul>
+<h3 id="evaluate-csp-reporting-mechanisms">Evaluate CSP Reporting Mechanisms</h3>
+<p>If <code>report-uri</code> or <code>report-to</code> is configured:</p>
+<ul>
+<li>Verify that reporting endpoints are reachable and functional.</li>
+<li>Determine whether sensitive information is exposed in reports (e.g. full URLs with query strings or tokens in <code>blocked-uri</code>/<code>document-uri</code>).</li>
+<li>Confirm that reporting does not create new injection or denial-of-service vectors (e.g. an internal endpoint that parses reports unsafely, or lack of rate limiting allowing report-flooding).</li>
+<li>
+<p>For <code>report-to</code> (CSP Level 3, Reporting API), confirm the referenced endpoint group is actually declared via a <code>Reporting-Endpoints</code> header (or legacy <code>Report-To</code> header), for example:</p>
+<p><code>http
+Reporting-Endpoints: csp-endpoint="https://example.com/csp-reports"
+Content-Security-Policy: default-src 'self'; report-to csp-endpoint</code></p>
+<p>If the <code>report-to</code> group name in the CSP does not match a declared endpoint, violations are silently dropped - this is a common misconfiguration when migrating from <code>report-uri</code>.
+- Where both <code>report-uri</code> and <code>report-to</code> are present for backward compatibility, confirm they point to equivalent destinations and that testers/monitoring don't rely on only one.</p>
+</li>
+</ul>
+<h3 id="attempt-controlled-bypass-techniques">Attempt Controlled Bypass Techniques</h3>
+<p>Where appropriate and authorized, attempt to validate enforcement by testing controlled payloads:</p>
+<ul>
+<li>Inline script injection attempts.</li>
+<li>Data URL-based payloads.</li>
+<li>JSONP callback manipulation from allowlisted domains.</li>
+<li>DOM-based gadget chaining using trusted script sources.</li>
+</ul>
+<p>Successful execution of injected JavaScript indicates CSP misconfiguration or ineffective enforcement.</p>
+<p>Tools such as <a href="https://cspbypass.com/">CSPBypass</a> (<a href="https://github.com/renniepak/CSPBypass">source</a>) automate this check: paste a candidate policy in and it reports known bypass techniques applicable to that policy (e.g. allowlisted JSONP/AngularJS/CDN hosts, permissive schemes). Treat its output as a starting point, not proof of exploitability - confirm any flagged bypass actually executes attacker-controlled JavaScript in the target application's context before reporting it as a finding.</p>
+<p>These bypass attempts overlap with, and should be validated alongside, <a href="../15-Client-side/README.html">Client-Side Testing</a> - a CSP bypass is typically only impactful if it lands in an actual injection point covered there (DOM XSS, HTML Injection, JavaScript Execution).</p>
+<h3 id="assess-policy-strength">Assess Policy Strength</h3>
+<p>Business-critical applications should aim to implement a strict policy. A robust CSP typically:</p>
+<ul>
+<li>Avoids <code>unsafe-inline</code> and <code>unsafe-eval</code>.</li>
+<li>Uses nonce- or hash-based script controls.</li>
+<li>Restricts object embedding (<code>object-src 'none'</code>).</li>
+<li>Restricts base tag manipulation (<code>base-uri 'none'</code>).</li>
+<li>Restricts framing using <code>frame-ancestors</code>.</li>
+</ul>
+<h3 id="common-csp-bypass-patterns">Common CSP Bypass Patterns</h3>
+<p>Even when CSP is present, misconfigurations or design weaknesses may allow bypass. Testers should consider the following common patterns:</p>
+<h4 id="jsonp-and-trusted-third-party-endpoints">JSONP and Trusted Third-Party Endpoints</h4>
+<p>If a CSP allowlists third-party domains (e.g., CDNs), determine whether those domains expose JSONP endpoints or user-controlled content. Attackers may leverage callback injection to execute arbitrary JavaScript while still complying with the policy.</p>
+<h4 id="wildcard-and-broad-source-policies">Wildcard and Broad Source Policies</h4>
+<p>Policies that rely on wildcards (<code>*</code>, <code>https://*</code>, <code>*.example.com</code>) significantly expand the trust boundary. Subdomain takeovers or compromised third-party services may enable bypass within the allowed scope.</p>
+<h4 id="nonce-reuse-or-predictable-nonces">Nonce Reuse or Predictable Nonces</h4>
+<p>If nonces are reused across requests or generated predictably, attackers may reuse or guess them to execute injected scripts. Each response should generate a fresh, cryptographically strong nonce.</p>
+<h4 id="over-reliance-on-strict-dynamic">Over-Reliance on strict-dynamic</h4>
+<p>While <code>strict-dynamic</code> improves nonce-based policies, trust propagates from trusted scripts. If a trusted script loads attacker-controlled resources, the protection may be weakened.</p>
+<h4 id="missing-defense-in-depth-directives">Missing Defense-in-Depth Directives</h4>
+<p>Absence of directives such as:</p>
+<ul>
+<li><code>object-src 'none'</code></li>
+<li><code>base-uri 'none'</code></li>
+<li><code>frame-ancestors</code></li>
+</ul>
+<p>may leave the application exposed to object injection, base tag manipulation, or clickjacking, even if script execution is partially restricted.</p>
+<h4 id="csp-in-report-only-mode">CSP in Report-Only Mode</h4>
+<p>Applications sometimes deploy CSP in <code>Report-Only</code> mode indefinitely. In such cases, violations are logged but not blocked, providing no real protection.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Organizations should implement a strong, well-scoped Content Security Policy that meaningfully reduces the attack surface rather than simply satisfying compliance requirements.</p>
+<h3 id="general-recommendations">General Recommendations</h3>
+<ul>
+<li>Avoid use of <code>unsafe-inline</code> and <code>unsafe-eval</code>.</li>
+<li>Prefer nonce- or hash-based script controls.</li>
+<li>Use a restrictive <code>default-src</code> directive.</li>
+<li>Explicitly define:<ul>
+<li><code>object-src 'none'</code></li>
+<li><code>base-uri 'none'</code></li>
+<li><code>frame-ancestors</code></li>
+</ul>
+</li>
+<li>Minimize the number of allowlisted third-party domains.</li>
+<li>Regularly review CSP policies when introducing new front-end dependencies.</li>
+</ul>
+<h3 id="deployment-best-practices">Deployment Best Practices</h3>
+<ul>
+<li>Deploy <code>Content-Security-Policy-Report-Only</code> temporarily for testing, then enforce <code>Content-Security-Policy</code> once validated.</li>
+<li>Monitor violation reports for legitimate breakage and potential attack attempts.</li>
+<li>Prefer <code>report-to</code> (CSP Level 3) while maintaining <code>report-uri</code> for backward compatibility where required.</li>
+<li>Ensure nonces are cryptographically random and regenerated per response.</li>
+<li>Review policies during major front-end refactoring or framework changes.</li>
+</ul>
+<h3 id="strict-policy-guidance">Strict Policy Guidance</h3>
+<p>A strict policy provides protection against stored, reflected, and certain DOM-based XSS attacks and should be the goal for high-risk or business-critical applications.</p>
+<p>Based on nonce-based approaches, example policies include:</p>
+<p>Moderate Strict Policy:</p>
+<pre><code class="language-HTTP">script-src 'nonce-r4nd0m' 'strict-dynamic';
+object-src 'none';
+base-uri 'none';
+</code></pre>
+<p>Locked Down Strict Policy:</p>
+<pre><code class="language-HTTP">script-src 'nonce-r4nd0m';
+object-src 'none';
+base-uri 'none';
+</code></pre>
+<blockquote>
+<p>Note: <code>'nonce-r4nd0m'</code> is shown as an example placeholder. In practice, nonces must be cryptographically strong, base64-encoded values that are uniquely generated for every HTTP response.</p>
+</blockquote>
+<p>Teams should adapt strict policies carefully, ensuring compatibility with application architecture while maintaining security objectives.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://csp-evaluator.withgoogle.com/">Google CSP Evaluator</a></li>
+<li><a href="https://portswigger.net/bappstore/35237408a06043e9945a11016fcbac18">CSP Auditor - Burp Suite Extension</a></li>
+<li><a href="https://chromewebstore.google.com/detail/ahlnecfloencbkpfnpljbojmjkfgnmdc">CSP Generator Chrome</a> / <a href="https://addons.mozilla.org/en-US/firefox/addon/csp-generator/">Firefox</a></li>
+<li><a href="https://cspvalidator.netlify.app/">CSP Validator</a></li>
+<li><a href="https://www.zaproxy.org/">ZAP</a> - Includes automated and passive analysis for CSP misconfigurations.</li>
+<li><a href="https://cspbypass.com/">CSPBypass</a> - Tool designed to help security testers analyze and attempt bypass techniques against restrictive CSP implementations.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html">OWASP Content Security Policy Cheat Sheet</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP">Mozilla Developer Network: Content Security Policy</a></li>
+<li><a href="https://www.w3.org/TR/CSP3/">CSP Level 3 W3C</a></li>
+<li><a href="https://csp.withgoogle.com/docs/index.html">CSP with Google</a></li>
+<li><a href="https://content-security-policy.com/">Content-Security-Policy</a></li>
+<li><a href="https://speakerdeck.com/lweichselbaum/csp-a-successful-mess-between-hardening-and-mitigation">CSP A Successful Mess Between Hardening And Mitigation</a></li>
+<li><a href="https://content-security-policy.com/unsafe-hashes/">The unsafe-hashes Source List Keyword</a></li>
+<li><a href="https://w3c.github.io/trusted-types/dist/spec/">Trusted Types W3C</a></li>
+<li><a href="https://www.w3.org/TR/reporting-1/">Reporting API W3C</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

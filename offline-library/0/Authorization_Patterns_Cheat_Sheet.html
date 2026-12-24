@@ -1,0 +1,59 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="authorization-patterns-cheat-sheet">Authorization Patterns Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Authorization patterns determine where an application decides and enforces access. A <strong>Policy Enforcement Point (PEP)</strong> protects an operation; a <strong>Policy Decision Point (PDP)</strong> evaluates the applicable policy. <a href="https://openid.net/specs/authorization-api-1_0.html">OpenID AuthZEN</a> defines an interface between these components. Use the <a href="Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a> for baseline controls and <a href="Identity_Propagation_Patterns_Cheat_Sheet.html">Identity Propagation Patterns</a> for trustworthy caller context.</p>
+<p>In the diagrams, a <strong>Policy Administration Point (PAP)</strong> manages rules and a <strong>Policy Information Point (PIP)</strong> supplies attributes used to evaluate them.</p>
+<h2 id="service-level-authorization">Service-Level Authorization</h2>
+<p>Keep enforcement close to the protected resource so it can check the requested action, object, and tenant. Deny by default and <a href="Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request">validate permissions on every request</a>. Separating policy evaluation from enforcement does not transfer the PEP's responsibility to enforce the result; the <a href="https://openid.net/specs/authorization-api-1_0.html#section-11.4">AuthZEN trust model</a> explicitly relies on that responsibility.</p>
+<h3 id="policies-in-application-code">Policies in Application Code</h3>
+<p>The service implements both decision and enforcement logic, using a framework's authorization facilities where possible.</p>
+<p></p>
+<p>This can suit a small application with a limited policy surface. Centralize checks within the application's authorization layer and test every protected entry point. Scattered conditional checks make omissions and inconsistent policies harder to detect; changing these rules requires deploying application code. Code-based policies are not inherently fail-open.</p>
+<h3 id="separately-managed-policies">Separately Managed Policies</h3>
+<p>The service remains the PEP but asks a PDP to evaluate policies managed independently of business code. The PDP may be embedded, local, or remote; central policy ownership does not require a single central runtime.</p>
+<p></p>
+<p>Use this separation when several services need consistent rules and a shared review process. Supply authenticated subject context and authoritative resource attributes, enforce the returned decision before accessing the resource, and deny the operation if no valid decision is available. See <a href="Authorization_Policy_And_Data_Distribution_Cheat_Sheet.html">Policy and Data Distribution</a> for keeping inputs current and <a href="Authorization_Decisions_And_Output_Handling_Cheat_Sheet.html">Decisions and Output Handling</a> for enforcing results.</p>
+<h2 id="gateway-and-proxy-enforcement">Gateway and Proxy Enforcement</h2>
+<p>A gateway can enforce coarse access rules before forwarding a request. A service-local proxy can perform similar checks on calls to one service. <a href="https://www.envoyproxy.io/docs/envoy/v1.36.9/configuration/http/http_filters/ext_authz_filter">Envoy's external authorization filter</a> illustrates delegation to a PDP and documents how routing changes after authorization can invalidate an earlier check.</p>
+<p></p>
+<p>Treat complete traffic coverage as a deployment requirement, not an automatic property of a gateway. Authenticate permitted callers, restrict direct access to services, and cover internal calls and alternate endpoints. Keep object-level and business-specific checks in the service when the proxy lacks the necessary context. Reevaluate authorization if the effective resource or action changes after a check.</p>
+<h3 id="propagating-an-authorization-context">Propagating an Authorization Context</h3>
+<p>A gateway may attach signed context describing an authenticated subject or an authorization decision for downstream use.</p>
+<p></p>
+<p>Downstream services must validate the trusted issuer, integrity, audience, expiry, and the context's applicability to the actual request. Reject direct calls that lack the required context. Strip client-supplied copies of trusted headers before populating them. A signature alone neither prevents bypass nor authorizes a different resource, tenant, or action; follow the <a href="https://www.rfc-editor.org/rfc/rfc8725#section-3">JWT validation guidance</a> and retain service-level enforcement.</p>
+<h2 id="pdp-deployment-and-failure-behavior">PDP Deployment and Failure Behavior</h2>
+<p>Choose deployment independently of the access control model. For example, <a href="https://www.openpolicyagent.org/docs/integration">OPA supports HTTP, library, and WebAssembly integration</a>; a product name does not imply one deployment mode or a particular access control standard.</p>
+<table>
+<thead>
+<tr>
+<th>Deployment</th>
+<th>Security benefit</th>
+<th>Required control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Embedded library</td>
+<td>Evaluation can continue without a remote PDP connection</td>
+<td>Keep policy and data current; verify enforcement on every entry point</td>
+</tr>
+<tr>
+<td>Local sidecar or daemon</td>
+<td>Shared decision implementation near the service</td>
+<td>Restrict its API and handle process failure; locality alone does not establish trust</td>
+</tr>
+<tr>
+<td>Remote service</td>
+<td>Shared evaluation and centralized policy administration</td>
+<td>Authenticate and authorize PEPs, protect responses, and deny when a valid decision is unavailable</td>
+</tr>
+</tbody>
+</table>
+<p>All modes depend on the policy and data they use. A local PDP with stale revocation data can still permit access incorrectly. Log the decision and its enforcement, with enough policy/version context to investigate discrepancies and without exposing sensitive attributes.</p>
+<p>Configure PDP errors and timeouts to deny protected operations. <a href="https://www.envoyproxy.io/docs/envoy/v1.39.0/api-v3/extensions/filters/http/ext_authz/v3/ext_authz.proto">Envoy's failure-mode setting</a> makes this choice explicit: allowing requests when authorization fails bypasses the control. A previously loaded policy may continue to be evaluated only within the freshness requirements described in <a href="Authorization_Policy_And_Data_Distribution_Cheat_Sheet.html#freshness-and-outages">Policy and Data Distribution</a>.</p>
+<p>Prefer service-level enforcement with shared, separately reviewed policies as the system grows. Add gateway checks for early rejection and traffic control; verify that protected operations remain covered when a gateway, policy source, or PDP is unavailable.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://openid.net/specs/authorization-api-1_0.html">OpenID AuthZEN Authorization API 1.0</a></li>
+<li><a href="https://www.openpolicyagent.org/docs/integration">OPA integration documentation</a></li>
+<li><a href="https://www.envoyproxy.io/docs/envoy/v1.36.9/configuration/http/http_filters/ext_authz_filter#security-considerations">Envoy external authorization security considerations</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

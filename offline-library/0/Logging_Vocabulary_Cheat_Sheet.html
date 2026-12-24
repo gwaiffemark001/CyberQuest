@@ -1,0 +1,1026 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="application-logging-vocabulary-cheat-sheet">Application Logging Vocabulary Cheat Sheet</h1>
+<p>This document proposes a standard vocabulary for logging security events. The intent is to simplify monitoring and alerting such that, assuming developers trap errors and log them using this vocabulary, monitoring and alerting would be improved by simply keying on these terms.</p>
+<h2 id="overview">Overview</h2>
+<p>Each year IBM Security commissions the Ponemon Institute to survey companies around the world for information related to security breaches, mitigation, and the associated costs; the result is called the Cost of a Data Breach Report.</p>
+<p>In addition to the millions of dollars lost due to breaches the report finds that the <strong>mean time to identify</strong> a breach continues to hover around <strong>200 days</strong>. Clearly our ability to monitor applications and alert on anomalous behavior would improve our time to identify and mitigate an attack against our applications.</p>
+<p></p>
+<blockquote>
+<p><a href="https://www.ibm.com/forms/mkt-asset-31c90">IBM Cost of a Data Breach Report 2025</a>, Fig.4, pg.12</p>
+</blockquote>
+<p>This logging standard would seek to define specific keywords which, when applied consistently across software, would allow groups to simply monitor for these events terms across all applications and respond quickly in the event of attack.</p>
+<h2 id="assumptions">Assumptions</h2>
+<ul>
+<li>Observability/SRE groups must support the use of this standard and encourage developers to use it</li>
+<li>Incident Response must either ingest this data OR provide a means by which other monitoring teams can send a notification of alert, preferably programmatically.</li>
+<li>Architects must support, adopt, and contribute to this standard</li>
+<li>Developers must embrace this standard and begin to implement (requires knowledge and intent to understand potential attacks and trap those errors in code).</li>
+</ul>
+<h2 id="getting-started">Getting Started</h2>
+<p>As a reminder, the goal of logging is to be able to alert on specific security events. Of course, the first step to logging these events is good error handling, if you're not trapping the events, you don't have an event to log.</p>
+<h3 id="identifying-events">Identifying Events</h3>
+<p>In order to better understand security event logging a good high-level understanding of threat modeling would be helpful, even if it's a simple approach of:</p>
+<ol>
+<li>
+<p><strong>What could go wrong?</strong></p>
+</li>
+<li>
+<p>Orders: could someone order on behalf of another?</p>
+</li>
+<li>Authentication: could I log in as someone else?</li>
+<li>
+<p>Authorization: could I see someone else' account?</p>
+</li>
+<li>
+<p><strong>What would happen if it did?</strong></p>
+</li>
+<li>
+<p>Orders: I've placed an order on behalf of another... to an abandoned warehouse in New Jersey. Oops.</p>
+</li>
+<li>Then I bragged about it on 4Chan.</li>
+<li>
+<p>Then I told the New York Times about it.</p>
+</li>
+<li>
+<p><strong>Who might intend to do this?</strong></p>
+</li>
+<li>
+<p>Intentional attacks by hackers.</p>
+</li>
+<li>An employee "testing" how things work.</li>
+<li>An API coded incorrectly doing things the author did not intend.</li>
+</ol>
+<h3 id="implementation">Implementation</h3>
+<p>Some languages have libraries which ease the job of adopting this logging vocabulary in applications:</p>
+<ul>
+<li>Python: <a href="https://github.com/lucabello/owasp-logger">lucabello/owasp-logger</a></li>
+<li>C#/.NET: <a href="https://github.com/ByteGuard-HQ/byteguard-security-logger">byteguard-hq/byteguard-security-logger</a></li>
+<li>Python / Java / Go / Node.js: <a href="https://github.com/thatsjet/security_event_logger">thatsjet/security_event_logger</a></li>
+</ul>
+<h2 id="format">Format</h2>
+<p><em>NOTE: All dates should be logged in <a href="https://en.wikipedia.org/wiki/ISO_8601">ISO 8601</a> format <strong>WITH</strong> UTC offset to ensure maximum portability</em></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2021-01-01T01:01:01-0700&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;AUTHN_login_success:joebob1&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 login successfully&quot;,
+    &quot;useragent&quot;: &quot;Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.3904.108 Safari/537.36&quot;,
+    &quot;source_ip&quot;: &quot;165.225.50.94&quot;,
+    &quot;host_ip&quot;: &quot;10.12.7.9&quot;,
+    &quot;hostname&quot;: &quot;portalauth.foobar.com&quot;,
+    &quot;protocol&quot;: &quot;https&quot;,
+    &quot;port&quot;: &quot;440&quot;,
+    &quot;request_uri&quot;: &quot;/api/v2/auth/&quot;,
+    &quot;request_method&quot;: &quot;POST&quot;,
+    &quot;region&quot;: &quot;AWS-US-WEST-2&quot;,
+    &quot;geo&quot;: &quot;USA&quot;
+}
+</code></pre>
+<h2 id="the-vocabulary">The Vocabulary</h2>
+<p>What follows are the various event types that should be captured. For each event type there is a prefix like "authn" and additional data that may be included for that event.</p>
+<p>Portions of the full logging format are included for example, but a complete event log should follow the format above.</p>
+<p><strong>Note on Data Privacy:</strong></p>
+<p>All fields logged after event type should be considered optional. Businesses implementing this logging method should consider value of the fields being logged vs. responsibility as a data steward for the data logged. For example: logging user IP address may be useful for detection and response, but may be considered personally identifiable information when combined with other data and subject to regulation or deletion requests.</p>
+<hr />
+<h2 id="authentication-authn">Authentication [AUTHN]</h2>
+<h3 id="authn_login_successuserid">authn_login_success[:userid]</h3>
+<p><strong>Description</strong>
+All login events should be recorded including success.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_login_success:joebob1&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 login successfully&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_login_successafterfailuseridretries">authn_login_successafterfail[:userid,retries]</h3>
+<p><strong>Description</strong>
+The user successfully logged in after previously failing.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_login_successafterfail:joebob1,2&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 login successfully&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_login_failuserid">authn_login_fail[:userid]</h3>
+<p><strong>Description</strong>
+All login events should be recorded including failure.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_login_fail:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 login failed&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_login_fail_maxuseridmaxlimitint">authn_login_fail_max[:userid,maxlimit(int)]</h3>
+<p><strong>Description</strong>
+All login events should be recorded including failure.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_login_fail_max:joebob1,3&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 reached the login fail limit of 3&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_login_lockuseridreason">authn_login_lock[:userid,reason]</h3>
+<p><strong>Description</strong>
+When the feature exists to lock an account after x retries or other condition, the lock should be logged with relevant data.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Reasons:</strong></p>
+<ul>
+<li>maxretries: The maximum number of retries was reached</li>
+<li>suspicious: Suspicious activity was observed on the account</li>
+<li>customer: The customer requested their account be locked</li>
+<li>other: Other</li>
+</ul>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_login_lock:joebob1,maxretries&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 login locked because maxretries exceeded&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_password_changeuserid">authn_password_change[:userid]</h3>
+<p><strong>Description</strong>
+Every password change should be logged, including the userid that it was for.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_password_change:joebob1&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 has successfully changed their password&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_password_change_failuserid">authn_password_change_fail[:userid]</h3>
+<p><strong>Description</strong>
+An attempt to change a password that failed. May also trigger other events such as <code>authn_login_lock</code>.</p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_password_change_fail:joebob1&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 failed to change their password&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_impossible_traveluseridregion1region2">authn_impossible_travel[:userid,region1,region2]</h3>
+<p><strong>Description</strong>
+When a user is logged in from one city and suddenly appears in another, too far away to have traveled in a reasonable timeframe, this often indicates a potential account takeover.</p>
+<p><strong>Level:</strong>: CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_impossible_travel:joebob1,US-OR,CN-SH&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 has accessed the application in two distant cities at the same time&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_token_createduserid-entitlements">authn_token_created[:userid, entitlement(s)]</h3>
+<p><strong>Description</strong>
+When a token is created for service access it should be recorded</p>
+<p><strong>Level:</strong>: INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;aws.foobar.com&quot;,
+    &quot;event&quot;: &quot;authn_token_created:app.foobarapi.prod,create,read,update&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;A token has been created for app.foobarapi.prod with create,read,update&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_token_revokeduseridtokenid">authn_token_revoked[:userid,tokenid]</h3>
+<p><strong>Description</strong>
+A token has been revoked for the given account.</p>
+<p><strong>Level:</strong>: INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;aws.foobar.com&quot;,
+    &quot;event&quot;: &quot;authn_token_revoked:app.foobarapi.prod,xyz-abc-123-gfk&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;Token ID: xyz-abc-123-gfk was revoked for user app.foobarapi.prod&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_token_reuseuseridtokenid">authn_token_reuse[:userid,tokenid]</h3>
+<p><strong>Description</strong>
+A previously revoked token was attempted to be reused.</p>
+<p><strong>Level:</strong>: CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;aws.foobar.com&quot;,
+    &quot;event&quot;: &quot;authn_token_reuse:app.foobarapi.prod,xyz-abc-123-gfk&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User app.foobarapi.prod attempted to use token ID: xyz-abc-123-gfk which was previously revoked&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authn_token_deleteappid">authn_token_delete[:appid]</h3>
+<p><strong>Description</strong>
+When a token is deleted it should be recorded</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authn_token_delete:foobarapi&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;The token for foobarapi has been deleted&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="authorization-authz">Authorization [AUTHZ]</h2>
+<hr />
+<h3 id="authz_failuseridresource">authz_fail[:userid,resource]</h3>
+<p><strong>Description</strong>
+An attempt was made to access a resource which was unauthorized</p>
+<p><strong>Level:</strong>: CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authz_fail:joebob1,resource&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 attempted to access a resource without entitlement&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authz_changeuseridfromto">authz_change[:userid,from,to]</h3>
+<p><strong>Description</strong>
+The user or entity entitlements was changed</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authz_change:joebob1,user,admin&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 access was changed from user to admin&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="authz_adminuseridevent">authz_admin[:userid,event]</h3>
+<p><strong>Description</strong>
+All activity by privileged users such as admin should be recorded.</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;authz_admin:joebob1,user_privilege_change&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;Administrator joebob1 has updated privileges of user foobarapi from user to admin&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="encryptiondecryption-crypt">Encryption/Decryption [CRYPT]</h2>
+<h3 id="crypt_decrypt_failuserid">crypt_decrypt_fail[userid]</h3>
+<p><strong>Description</strong>
+Failure to perform encryption and decryption could be simply due to a system error, or it may be related to authorization failures where a user lacks permissions on the related data.</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;crypt_decrypt_fail:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 was unable to perform decryption&quot; + err,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="crypt_encrypt_failuserid">crypt_encrypt_fail[userid]</h3>
+<p><strong>Description</strong>
+Failure to perform encryption and decryption could be simply due to a system error, or it may be related to authorization failures where a user lacks permissions on the related data.</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;crypt_encrypt_fail:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 was unable to perform encryption&quot; + err,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="excessive-use-excess">Excessive Use [EXCESS]</h2>
+<h3 id="excess_rate_limit_exceededuseridmax">excess_rate_limit_exceeded[userid,max]</h3>
+<p><strong>Description</strong>
+Expected service limit ceilings should be established and alerted when exceeded, even if simply for managing costs and scaling.</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;excess_rate_limit_exceeded:app.foobarapi.prod,100000&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User app.foobarapi.prod has exceeded max:100000 requests&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="excess_sessions_exceededuseridmax">excess_sessions_exceeded[userid,max]</h3>
+<p><strong>Description</strong>
+When a user exceeds the maximum number of concurrent sessions allowed it should be logged. An unusually high concurrent-session count can indicate credential sharing or account takeover.</p>
+<p><strong>Level:</strong>: WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;excess_sessions_exceeded:app.foobarapi.prod,5&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User app.foobarapi.prod exceeded the max of 5 concurrent sessions&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="file-upload-upload">File Upload [UPLOAD]</h2>
+<h3 id="upload_completeuseridfilenametype">upload_complete[userid,filename,type]</h3>
+<p><strong>Description</strong>
+On successful file upload the first step in the validation process is that the upload has completed.</p>
+<p><strong>Level:</strong>: INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>    {
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;upload_complete:joebob1,user_generated_content.png,PNG&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 has uploaded user_generated_content.png&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="upload_storedfilenamefromto">upload_stored[filename,from,to]</h3>
+<p><strong>Description</strong>
+One step in good file upload validation is to move/rename the file and when providing the content back to end users, never reference the original filename in the download. This is true both when storing in a filesystem as well as in block storage.</p>
+<p><strong>Level:</strong>: INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;upload_stored:user_generated_content.png,kjsdhkrjhwijhsiuhdf000010202002&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;File user_generated_content.png was stored in the database with key abcdefghijk101010101&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="upload_validationfilenamevirusscanimagemagickfailedincompletepassed">upload_validation[filename,(virusscan|imagemagick|...):(FAILED|incomplete|passed)]</h3>
+<p><strong>Description</strong>
+All file uploads should have some validation performed, both for correctness (is in fact of file type x), and for safety (does not contain a virus).</p>
+<p><strong>Level:</strong>: INFO|CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;upload_validation:filename,virusscan:FAILED&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;File user_generated_content.png FAILED virus scan and was purged&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="upload_deleteuseridfileid">upload_delete[userid,fileid]</h3>
+<p><strong>Description</strong>
+When a file is deleted for normal reasons it should be recorded.</p>
+<p><strong>Level:</strong>: INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;upload_delete:joebob1,&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 has marked file abcdefghijk101010101 for deletion.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="input-validation-input">Input Validation [INPUT]</h2>
+<h3 id="input_validation_failfieldonefieldtwouserid">input_validation_fail:[(fieldone,fieldtwo...),userid]</h3>
+<p><strong>Description</strong>
+When input validation fails on the server-side it must either be because a) sufficient validation was not provided on the client, or b) client-side validation was bypassed. In either case it's an opportunity for attack and should be mitigated quickly.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;input_validation_fail:(zip,date_of_birth),joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 submitted data that failed validation.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="input_validation_discrete_failfielduserid">input_validation_discrete_fail[:field,userid]</h3>
+<p><strong>Description</strong>
+When server-side validation of a value against a discrete list of options (e.g. drop down list, radio buttons) fails, it is a strong indication of malicious activity as this indicates the client-side code has been tampered with.</p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-json">{
+    &quot;datetime&quot;: &quot;2021-02-01T08:30:00-0500&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;input_validation_discrete_fail:country,joebob1&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 submitted an invalid value for the 'country' field.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="malicious-behavior-malicious">Malicious Behavior [MALICIOUS]</h2>
+<h3 id="malicious_excess_404useridipuseragent">malicious_excess_404:[userid|IP,useragent]</h3>
+<p><strong>Description</strong>
+When a user makes numerous requests for files that don't exist it often is an indicator of attempts to "force-browse" for files that could exist and is often behavior indicating malicious intent.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_excess404:123.456.789.101,M@l1c10us-Hax0rB0t0-v1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;A user at 123.456.789.101 has generated a large number of 404 requests.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_extraneoususeridipinputnameuseragent">malicious_extraneous:[userid|IP,inputname,useragent]</h3>
+<p><strong>Description</strong>
+When a user submits data to a backend handler that was not expected it can indicate probing for input validation errors. If your backend service receives data it does not handle or have an input for this is an indication of likely malicious abuse.</p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_extraneous:dr@evil.com,creditcardnum,Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20100101 Firefox/10.0&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User dr@evil.com included field creditcardnum in the request which is not handled by this service.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_attack_tooluseridiptoolnameuseragent">malicious_attack_tool:[userid|IP,toolname,useragent]</h3>
+<p><strong>Description</strong>
+When obvious attack tools are identified either by signature or by user agent they should be logged.</p>
+<p>For example, the tool "Nikto" leaves behind its user agent by default with a string like <strong><em>"Mozilla/5.00 (Nikto/2.1.6) (Evasions:None) (Test:Port Check)"</em></strong></p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_attack_tool:127.0.0.1,nikto,Mozilla/5.00 (Nikto/2.1.6) (Evasions:None) (Test:Port Check)&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;Attack traffic indicating use of Nikto coming from 127.0.0.1&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_sqliuseridipparameterruleiduseragent">malicious_sqli:[userid|IP,parameter,ruleid,useragent]</h3>
+<p><strong>Description</strong>
+When request input matches a SQL injection (SQLi) signature or heuristic, log the suspected attempt. Configure blocking under a tested policy and <a href="https://github.com/coreruleset/coreruleset/blob/main/crs-setup.conf.example">tune false positives for the application</a>; a detection match is not proof of exploitation. Use <a href="SQL_Injection_Prevention_Cheat_Sheet.html#primary-defenses">parameterized queries and the other primary SQL injection defenses</a> regardless of detection rules.</p>
+<p><em>NOTE: Logging the payload is dangerous and may result in log injection. Prefer recording a detection rule ID / category and the parameter name over logging the full payload.</em></p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_sqli:127.0.0.1,search,SQLI-UNION,Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20100101 Firefox/10.0&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;Request from 127.0.0.1 contained a SQL injection pattern (rule SQLI-UNION) in parameter 'search'.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_corsuseridipuseragentreferer">malicious_cors:[userid|IP,useragent,referer]</h3>
+<p><strong>Description</strong>
+When attempts are made from unauthorized origins they should of course be blocked, but also logged whenever possible. Even if we block an illegal cross-origin request the fact that the request is being made could be an indication of attack.</p>
+<p><em>NOTE: Did you know that the word "referer" is misspelled in the original HTTP specification? The correct spelling should be "referrer" but the original typo persists to this day and is used here intentionally.</em></p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_cors:127.0.0.1,Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20100101 Firefox/10.0,attack.evil.com&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;An illegal cross-origin request from 127.0.0.1 was referred from attack.evil.com&quot;
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_direct_referenceuseridip-useragent">malicious_direct_reference:[userid|IP, useragent]</h3>
+<p><strong>Description</strong>
+A common attack against authentication and authorization is to directly access an object without credentials or appropriate access authority. Failing to prevent this flaw used to be one of the OWASP Top Ten called <strong>Insecure Direct Object Reference</strong>. Assuming you've correctly prevented this attack, logging the attempt is valuable to identify malicious users.</p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_direct_reference:joebob1, Mozilla/5.0 (X11; Linux x86_64; rv:10.0) Gecko/20100101 Firefox/10.0&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 attempted to access an object to which they are not authorized&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_csrfuseridip">malicious_csrf:[userid|IP]</h3>
+<p><strong>Description</strong>
+When a state-changing request arrives without a valid anti-CSRF token (or with a mismatched token, Origin, or Referer) it may indicate a cross-site request forgery attempt. Block the request and log the attempt. See the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP Cross-Site Request Forgery Prevention Cheat Sheet</a> for token and Origin/Referer validation guidance.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_csrf:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;A state-changing request from joebob1 was missing a valid anti-CSRF token&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="malicious_csp_violationuseridipeffective_directiveblocked_uriuseragent">malicious_csp_violation:[userid|IP,effective_directive,blocked_uri,useragent]</h3>
+<p><strong>Description</strong>
+When a browser reports a Content-Security-Policy violation to your report endpoint, log the violation. In Report-Only mode this is high-noise — browser extensions and injected third-party scripts trigger benign violations — so WARN is appropriate; promote to CRITICAL only if you treat enforced-mode blocks as attack signal.</p>
+<p><em>NOTE: CSP report fields such as <code>document-uri</code>, <code>referrer</code>, and <code>blocked-uri</code> are URL-valued (see the <a href="https://www.w3.org/TR/CSP3/#violation-events">W3C Content Security Policy Level 3</a> violation report definition) and routinely contain full URLs whose query strings carry session or reset tokens. Strip the query string/fragment before logging, and prefer the effective-directive + blocked-uri (origin+path) over the full report body to avoid a secondary sensitive-data or log-injection risk.</em></p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;malicious_csp_violation:203.0.113.7,script-src,https://foobar.com/dashboard,Mozilla/5.0&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;A CSP violation for directive script-src was reported by a browser at 203.0.113.7&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="mcp-servers-mcp">MCP Servers [MCP]</h2>
+<p>This section focuses on concerns related to the use of MCP servers either within productivity applications, or at the enterprise level.</p>
+<hr />
+<h3 id="mcp_prompt_injectionuserid">mcp_prompt_injection[:userid]</h3>
+<p><strong>Description</strong>
+When an MCP client or server detects indicators of prompt injection (for example, instructions to ignore system/developer messages, attempts to override tool policies, requests to reveal secrets, or attempts to coerce tool calls outside of the intended task), block or constrain the action and log the event for investigation.</p>
+<p><em>NOTE: Avoid logging the full prompt/tool I/O. Prefer logging a detection category or rule ID, the target tool/server, and request identifiers to support triage without creating a secondary sensitive-data or log-injection risk.</em></p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.cooldevapp_mcp_toolname&quot;,
+    &quot;event&quot;: &quot;mcp_prompt_injection:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;A possible prompt injection has occurred&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="mcp_resource_exhaustionuserid">mcp_resource_exhaustion[:userid]</h3>
+<p><strong>Description</strong>
+When an MCP client or server detects a request pattern intended to exhaust resources (for example, unusually large prompts, repeated retries, tool-call loops, or other behavior that drives excessive token usage and cost), terminate or throttle the activity and log the attempt.</p>
+<p><em>NOTE: Avoid logging full prompts or tool inputs/outputs. Prefer logging measured usage (tokens in/out), policy thresholds, request identifiers, and the tool/model involved.</em></p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.cooldevapp_mcp_toolname&quot;,
+    &quot;event&quot;: &quot;mcp_resource_exhaustion:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;Request blocked due to token budget overrun (tokens_in=18240, tokens_out=0, budget=8000)&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="mcp_tool_poisoninguserid">mcp_tool_poisoning[:userid]</h3>
+<p><strong>Description</strong>
+When an MCP client or server detects that a tool may be malicious or tampered with (for example, unexpected tool changes, signature/hash verification failures, suspicious tool metadata, or a tool sourced from an agent/tool marketplace with minimal validation), block or quarantine the tool and log the attempt.</p>
+<p><em>NOTE: Tool ecosystems and agent marketplaces can enable rapid proliferation of third-party tools with relatively low validation. An internal marketplace or hashed allowlist for approved tools is highly recommended.</em></p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.cooldevapp_mcp_toolname&quot;,
+    &quot;event&quot;: &quot;mcp_tool_poisoning:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;Tool execution blocked (tool=\&quot;calendar_sync\&quot;, source=\&quot;https://marketplace.example/tools/calendar_sync\&quot;, version=\&quot;2.4.1\&quot;, signature=\&quot;missing\&quot;, policy=\&quot;allowlist_required\&quot;)&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="privilege-changes-privilege">Privilege Changes [PRIVILEGE]</h2>
+<p>This section focuses on object privilege changes such as read/write/execute permissions or objects in a database having authorization meta-information changed.</p>
+<p>Changes to user/account are covered in the User Management section.</p>
+<hr />
+<h3 id="privilege_permissions_changeduseridfileobjectfromleveltolevel">privilege_permissions_changed:[userid,file|object,fromlevel,tolevel]</h3>
+<p><strong>Description</strong>
+Tracking changes to objects to which there are access control restrictions can uncover attempt to escalate privilege on those files by unauthorized users.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;permissions_changed:joebob1, /users/admin/some/important/path,0511,0777&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 changed permissions on /users/admin/some/important/path&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="sensitive-data-changes-data">Sensitive Data Changes [DATA]</h2>
+<p>It's not necessary to log or alert on changes to all files, but in the case of highly sensitive files or data it is important that we monitor and alert on changes.</p>
+<hr />
+<h3 id="sensitive_createuseridfileobject">sensitive_create:[userid,file|object]</h3>
+<p><strong>Description</strong>
+When a new piece of data is created and marked as sensitive or placed into a directory/table/repository where sensitive data is stored, that creation should be logged and reviewed periodically.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sensitive_create:joebob1, /users/admin/some/important/path&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 created a new file in /users/admin/some/important/path&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sensitive_readuseridfileobject">sensitive_read:[userid,file|object]</h3>
+<p><strong>Description</strong>
+All data marked as sensitive or placed into a directory/table/repository where sensitive data is stored should be have access logged and reviewed periodically.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sensitive_read:joebob1, /users/admin/some/important/path&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 read file /users/admin/some/important/path&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sensitive_updateuseridfileobject">sensitive_update:[userid,file|object]</h3>
+<p><strong>Description</strong>
+All data marked as sensitive or placed into a directory/table/repository where sensitive data is stored should be have updates to the data logged and reviewed periodically.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sensitive_update:joebob1, /users/admin/some/important/path&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 modified file /users/admin/some/important/path&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sensitive_deleteuseridfileobject">sensitive_delete:[userid,file|object]</h3>
+<p><strong>Description</strong>
+Log and periodically review deletion events for sensitive files and data. Record the action and object identifier without copying the sensitive contents into the log. Retain the underlying data according to the applicable <a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53r5.pdf#page=378">information-retention requirements (NIST SI-12)</a>, then <a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53r5.pdf#page=379">securely dispose of it and retained copies when no longer needed (SI-12(3))</a>. Keep the deletion audit record according to the <a href="Logging_Cheat_Sheet.html#disposal-of-logs">log retention and disposal requirements</a>; recording a deletion event does not itself require archiving the deleted file.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sensitive_delete:joebob1, /users/admin/some/important/path&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 deleted file /users/admin/some/important/path&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="sequence-errors-sequence">Sequence Errors [SEQUENCE]</h2>
+<p>Also called a <strong><em>business logic attack</em></strong>, if a specific path is expected through a system and an attempt is made to skip or change the order of that path it could indicate malicious intent.</p>
+<hr />
+<h3 id="sequence_failuserid">sequence_fail:[userid]</h3>
+<p><strong>Description</strong>
+When a user reaches a part of the application out of sequence it may indicate intentional abuse of the business logic and should be tracked.</p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sequence_fail:joebob1&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 has reached a part of the application out of the normal application flow.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="session-management-session">Session Management [SESSION]</h2>
+<h3 id="session_createduserid">session_created:[userid]</h3>
+<p><strong>Description</strong>
+When a new authenticated session is created that session may be logged and activity monitored.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>    {
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;session_created:joebob1&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 has started a new session&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="session_reneweduserid">session_renewed:[userid]</h3>
+<p><strong>Description</strong>
+When a user is warned of session to be expired/revoked and chooses to extend their session that activity should be logged. Also, if the system in question contains highly confidential data then extending a session may require additional verification.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;session_renewed:joebob1&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 was warned of expiring session and extended.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="session_expireduseridreason">session_expired:[userid,reason]</h3>
+<p><strong>Description</strong>
+When a session expires, especially in the case of an authenticated session or with sensitive data, then that session expiry may be logged and clarifying data included. The reason code may be any such as: logout, timeout, revoked, etc. Sessions should never be deleted but rather expired in the case of revocation requirement.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;session_expired:joebob1,revoked&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 session expired due to administrator revocation.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="session_logoutuserid">session_logout:[userid]</h3>
+<p><strong>Description</strong>
+When a user explicitly logs out (as opposed to a timeout or administrative revocation) the event may be logged. This is a more explicit alternative to <code>session_expired:[userid,logout]</code> for systems that distinguish a user-initiated logout. Do not include the raw session ID or bearer token. If session correlation is needed, follow the <a href="Session_Management_Cheat_Sheet.html#logging-sessions-life-cycle-monitoring-creation-usage-and-destruction-of-session-ids">Session Management logging guidance</a>.</p>
+<p><strong>Level:</strong>
+INFO</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;session_logout:joebob1&quot;,
+    &quot;level&quot;: &quot;INFO&quot;,
+    &quot;description&quot;: &quot;User joebob1 logged out&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="session_use_after_expireuserid">session_use_after_expire:[userid]</h3>
+<p><strong>Description</strong>
+In the case a user attempts to access systems with an expire session it may be helpful to log, especially if combined with subsequent login failure. This could identify a case where a malicious user is attempting a session hijack or directly accessing another person's machine/browser.</p>
+<p><strong>Level:</strong>
+CRITICAL</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;session_use_after_expire:joebob1&quot;,
+    &quot;level&quot;: &quot;CRITICAL&quot;,
+    &quot;description&quot;: &quot;User joebob1 attempted access after session expired.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="system-events-sys">System Events [SYS]</h2>
+<h3 id="sys_startupuserid">sys_startup:[userid]</h3>
+<p><strong>Description</strong>
+When a system is first started it can be valuable to log the startup, even if the system is serverless or a container, especially if possible to log the user that initiated the system.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sys_startup:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 spawned a new instance&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sys_shutdownuserid">sys_shutdown:[userid]</h3>
+<p><strong>Description</strong>
+When a system is shut down it can be valuable to log the event, even if the system is serverless or a container, especially if possible to log the user that initiated the system.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sys_shutdown:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 stopped this instance&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sys_restartuserid">sys_restart:[userid]</h3>
+<p><strong>Description</strong>
+When a system is restarted it can be valuable to log the event, even if the system is serverless or a container, especially if possible to log the user that initiated the system.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sys_restart:joebob1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 initiated a restart&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sys_crashreason">sys_crash[:reason]</h3>
+<p><strong>Description</strong>
+If possible to catch an unstable condition resulting in the crash of a system, logging that event could be helpful, especially if the event is triggered by an attack.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sys_crash:outofmemory,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;The system crashed due to Out of Memory error.&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sys_monitor_disableduseridmonitor">sys_monitor_disabled:[userid,monitor]</h3>
+<p><strong>Description</strong>
+If your systems contain agents responsible for file integrity, resources, logging, virus, etc. it is especially valuable to know if they are halted and by whom.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sys_monitor_disabled:joebob1,crowdstrike&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 has disabled CrowdStrike&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="sys_monitor_enableduseridmonitor">sys_monitor_enabled:[userid,monitor]</h3>
+<p><strong>Description</strong>
+If your systems contain agents responsible for file integrity, resources, logging, virus, etc. it is especially valuable to know if they are started again after being stopped, and by whom.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;sys_monitor_enabled:joebob1,crowdstrike&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 has enabled CrowdStrike&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="user-management-user">User Management [USER]</h2>
+<h3 id="user_createduseridnewuseridattributesonetwothree">user_created:[userid,newuserid,attributes[one,two,three]]</h3>
+<p><strong>Description</strong>
+When creating new users, logging the specifics of the user creation event is helpful, especially if new users can be created with administration privileges.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;user_created:joebob1,user1,admin:create,update,delete&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 created user1 with admin:create,update,delete privilege attributes&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="user_updateduseridonuseridattributesonetwothree">user_updated:[userid,onuserid,attributes[one,two,three]]</h3>
+<p><strong>Description</strong>
+When updating users, logging the specifics of the user update event is helpful, especially if users can be updated with administration privileges.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;user_updated:joebob1,user1,admin:create,update,delete&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 updated user1 with attributes admin:create,update,delete privilege attributes&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="user_archiveduseridonuserid">user_archived:[userid,onuserid]</h3>
+<p><strong>Description</strong>
+It is always best to archive users rather than deleting, except where required. When archiving users, logging the specifics of the user archive event is helpful. A malicious user could use this feature to deny service to legitimate users.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;user_archived:joebob1,user1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 archived user1&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h3 id="user_deleteduseridonuserid">user_deleted:[userid,onuserid]</h3>
+<p><strong>Description</strong>
+It is always best to archive users rather than deleting, except where required. When deleting users, logging the specifics of the user delete event is helpful. A malicious user could use this feature to deny service to legitimate users.</p>
+<p><strong>Level:</strong>
+WARN</p>
+<p><strong>Example:</strong></p>
+<pre><code>{
+    &quot;datetime&quot;: &quot;2019-01-01 00:00:00,000&quot;,
+    &quot;appid&quot;: &quot;foobar.netportal_auth&quot;,
+    &quot;event&quot;: &quot;user_deleted:joebob1,user1&quot;,
+    &quot;level&quot;: &quot;WARN&quot;,
+    &quot;description&quot;: &quot;User joebob1 has deleted user1&quot;,
+    ...
+}
+</code></pre>
+<hr />
+<h2 id="exclusions">Exclusions</h2>
+<p>As important as what you DO log is what you DON'T log. Private or secret information, source code, keys, certs, etc. should never be logged.</p>
+<p>For comprehensive overview of items that should be excluded from logging, please see the <a href="../cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude">OWASP Logging Cheat Sheet</a>.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc5424.html">RFC 5424: The Syslog Protocol</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/92/final">NIST SP 800-92: Guide to Computer Security Log Management</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,89 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="http-response-splitting">HTTP Response Splitting</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-19</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>HTTP Response Splitting is a vulnerability that occurs when an application incorporates unsanitized user input into HTTP response headers, allowing an attacker to inject Carriage Return (CR) and Line Feed (LF) characters. As a result, a single HTTP response can be interpreted as multiple distinct responses by clients or intermediary systems.</p>
+<p>Successful exploitation of HTTP Response Splitting can lead to various impacts, including web cache poisoning, cross-site scripting (XSS), content spoofing, session fixation, or other client-side attacks, depending on how the injected response is processed.</p>
+<p>This section focuses exclusively on identifying and testing HTTP Response Splitting vulnerabilities at the application layer. HTTP Request Smuggling, which relies on parsing inconsistencies between multiple HTTP agents, is covered in a separate chapter.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify user-controlled input that is reflected into HTTP response headers.</li>
+<li>Assess whether CR (<code>\r</code>) and LF (<code>\n</code>) characters can be injected into response headers.</li>
+<li>Determine the potential impact of successful HTTP Response Splitting attacks, such as cache poisoning or client-side exploitation.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="black-box-testing">Black-Box Testing</h3>
+<p>Some web applications use user-supplied input to generate the values of certain HTTP response headers. A common example is redirection logic, where the destination URL is derived from a request parameter.</p>
+<p>For instance, assume a user is asked to choose between a standard or advanced interface. The selected option is passed as a parameter and reflected in a redirection response header.</p>
+<p>If the parameter <code>interface</code> has the value <code>advanced</code>, the application may respond with:</p>
+<pre><code class="language-http">HTTP/1.1 302 Found
+Date: Wed, 16 Dec 2026 07:42:14 GMT
+Location: https://www.example.com/main?interface=advanced
+</code></pre>
+<p>When the browser receives this response, it follows the URL specified in the <code>Location</code> header. However, if the application does not properly validate or sanitize user input, an attacker may inject the sequence <code>%0d%0a</code>, representing CRLF characters used to separate HTTP header lines.</p>
+<p>By injecting CRLF sequences, a tester may cause the response to be interpreted as two separate HTTP responses by downstream clients or intermediary systems, such as web caches. This behavior can be exploited to poison caches or deliver malicious content to users.</p>
+<p>For example, the tester supplies the following value for the <code>interface</code> parameter:</p>
+<p><code>advanced%0d%0aContent-Length:%200%0d%0a%0d%0aHTTP/1.1%20200%20OK%0d%0aContent-Type:%20text/html%0d%0aContent-Length:%2031%0d%0a%0d%0a&lt;html&gt;Sorry,%20System%20Down&lt;/html&gt;</code></p>
+<p>The resulting response from the vulnerable application may be:</p>
+<pre><code class="language-http">HTTP/1.1 302 Found
+Date: Wed, 16 Dec 2026 07:42:14 GMT
+Location: https://www.example.com/main?interface=advanced
+Content-Length: 0
+
+HTTP/1.1 200 OK
+Content-Type: text/html
+Content-Length: 31
+
+&lt;html&gt;Sorry, System Down&lt;/html&gt;
+</code></pre>
+<p>A web cache processing this response may interpret it as two distinct responses. If the attacker immediately issues a subsequent request for <code>/index.html</code>, the cache may associate that request with the second response and store it. As a result, all subsequent users accessing <code>www.example.com/index.html</code> through that cache may receive the attacker-controlled content.</p>
+<p>Alternatively, the attacker may inject a JavaScript payload to perform a cross-site scripting attack against users served by the poisoned cache. Although the vulnerability resides in the application, the primary targets are its users.</p>
+<p>To identify this issue, testers should locate all user-controlled input that influences HTTP response headers and verify whether CRLF sequences can be injected.</p>
+<p>Most current frameworks refuse header values that contain CR or LF. For example, PHP's <code>header()</code> does not send such a header, and Node.js <code>setHeader()</code> throws an <code>ERR_INVALID_CHAR</code> error. The issue is therefore most likely where responses are written by hand, such as in custom servers, proxies, and middleware, or where an encoded line break is decoded after the value has been validated.</p>
+<p>The response headers most commonly associated with HTTP Response Splitting include:</p>
+<ul>
+<li><code>Location</code></li>
+<li><code>Set-Cookie</code></li>
+</ul>
+<p>Successful exploitation in real-world scenarios may require careful consideration of additional factors:</p>
+<ul>
+<li>The tester may need to craft response headers suitable for caching (e.g., <code>Last-Modified</code> set to a future date) and potentially invalidate existing cache entries using headers such as <code>Pragma: no-cache</code>.</li>
+<li>Applications may filter CRLF characters but allow alternative encodings or character representations, which can sometimes be leveraged to bypass input validation.</li>
+<li>Some platforms URL-encode portions of response headers (such as the path in the <code>Location</code> header) while leaving the query string unencoded, allowing injection through specific components of the URL.</li>
+</ul>
+<p>For a deeper discussion of this attack class and additional exploitation scenarios, refer to the whitepapers listed in the References section.</p>
+<h3 id="gray-box-testing">Gray-Box Testing</h3>
+<p>In a gray-box testing scenario, knowledge of application architecture and server behavior improves exploitation reliability.</p>
+<p>Different servers or intermediaries may determine message boundaries differently (e.g., using fixed-size buffers), requiring precise offsets or padding. When vulnerable parameters are transmitted via GET, URL length limits may truncate payloads. Testers should identify alternative injection points or request methods, such as POST, to gain better control over payload length and positioning.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Ensure that user-supplied input is never placed into HTTP headers without strict validation and sanitization.</p>
+<ul>
+<li>Input Validation: reject or strip input containing Carriage Return (<code>\r</code>, <code>%0d</code>) or Line Feed (<code>\n</code>, <code>%0a</code>) characters before it is used in HTTP headers.</li>
+<li>URL Encoding: if the input is part of a URL (e.g., in a <code>Location</code> header), ensure it is properly URL-encoded to prevent control characters from being interpreted as delimiters.</li>
+<li>Use Secure Frameworks: utilize built-in framework functions for setting headers (e.g., <code>setHeader()</code>, <code>addHeader()</code>) rather than manually constructing raw HTTP response strings. Modern environments typically block header injection by default.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li><a href="https://github.com/dwisiswant0/crlfuzz">CRLFuzz</a> - A tool designed specifically to scan for CRLF vulnerabilities.</li>
+<li><a href="https://github.com/projectdiscovery/nuclei">Nuclei</a> - Can be used with specific templates to detect CRLF injection patterns.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://packetstormsecurity.com/files/32815/Divide-and-Conquer-HTTP-Response-Splitting-Whitepaper.html">Amit Klein, "Divide and Conquer: HTTP Response Splitting, Web Cache Poisoning Attacks, and Related Topics"</a></li>
+<li><a href="https://www.slideserve.com/alicia/http-message-splitting-smuggling-and-other-animals-powerpoint-ppt-presentation">Amit Klein: "HTTP Message Splitting, Smuggling and Other Animals"</a></li>
+<li><a href="https://web.archive.org/web/20210614052317/https://www.securityfocus.com/archive/1/411418">Amit Klein: "HTTP Request Smuggling - ERRATA (the IIS 48K buffer phenomenon)"</a></li>
+<li><a href="https://web.archive.org/web/20210126213458/https://www.securityfocus.com/archive/1/425593">Amit Klein: "HTTP Response Smuggling"</a></li>
+<li><a href="https://web.archive.org/web/20210816212852/https://www.cgisecurity.com/lib/http-request-smuggling.pdf">Chaim Linhart, Amit Klein, Ronen Heled, Steve Orrin: "HTTP Request Smuggling"</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

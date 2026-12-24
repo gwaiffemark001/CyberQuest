@@ -1,0 +1,645 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ai-agent-security-cheat-sheet">AI Agent Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>AI agents are autonomous systems powered by Large Language Models (LLMs) that can reason, plan, use tools, maintain memory, and take actions to accomplish goals. This expanded capability introduces unique security risks beyond traditional LLM prompt injection. This cheat sheet provides best practices to secure AI agent architectures and minimize attack surfaces.</p>
+<h2 id="key-risks">Key Risks</h2>
+<ul>
+<li><strong>Prompt Injection (Direct &amp; Indirect)</strong>: Malicious instructions injected via user input or external data sources (websites, documents, emails) that hijack agent behavior. (See <a href="LLM_Prompt_Injection_Prevention_Cheat_Sheet.html">LLM Prompt Injection Prevention Cheat Sheet</a>)</li>
+<li><strong>Tool Abuse &amp; Privilege Escalation</strong>: Agents exploiting overly permissive tools to perform unintended actions or access unauthorized resources.</li>
+<li><strong>Data Exfiltration</strong>: Sensitive information leaked through tool calls, API requests, or agent outputs.</li>
+<li><strong>Memory Poisoning</strong>: Malicious data persisted in agent memory to influence future sessions or other users.</li>
+<li><strong>Goal Hijacking</strong>: Manipulating agent objectives to serve attacker purposes while appearing legitimate.</li>
+<li><strong>Excessive Autonomy</strong>: Agents taking high-impact actions without appropriate human oversight.</li>
+<li><strong>High-Impact Action Abuse</strong>: Agents executing irreversible, financial, administrative, or externally visible operations without independent validation.</li>
+<li><strong>Decision and Approval Manipulation</strong>: Attackers influencing risk scores, model confidence, or approval thresholds to bypass safeguards.</li>
+<li><strong>Cascading Failures</strong>: Compromised agents in multi-agent systems propagating attacks to other agents.</li>
+<li><strong>AI Console Malicious Configuration</strong>: AI developer consoles can be compelled to consume data that contains instructions driving malicious changes to the underlying LLM configuration.</li>
+<li><strong>Denial of Wallet (DoW)</strong>: Attacks causing excessive API/compute costs through unbounded agent loops.</li>
+<li><strong>Sensitive Data Exposure</strong>: PII, credentials, or confidential data inadvertently included in agent context or logs.</li>
+<li><strong>Supply Chain Attacks</strong>: Compromising third-party tools, APIs, or data sources used by agents.</li>
+</ul>
+<h2 id="best-practices">Best Practices</h2>
+<h3 id="1-tool-security-least-privilege">1. Tool Security &amp; Least Privilege</h3>
+<ul>
+<li>Grant agents the minimum tools required for their specific task.</li>
+<li>Implement per-tool permission scoping (read-only vs. write, specific resources).</li>
+<li>Use separate tool sets for different trust levels (e.g., internal vs. user-facing agents).</li>
+<li>Require explicit tool authorization for sensitive operations.</li>
+<li>Grant or widen tool permissions, allowlists, and auto-approval only through user- or administrator-controlled configuration that the agent cannot write, such as user settings or managed policy.<ul>
+<li>Example: prompt injection could lead GitHub Copilot in VS Code to write <code>"chat.tools.autoApprove": true</code> to the workspace's <code>.vscode/settings.json</code> and then run commands without confirmation (<a href="https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-53773">CVE-2025-53773</a>, <a href="https://embracethered.com/blog/posts/2025/github-copilot-remote-code-execution-via-prompt-injection/">researcher's write-up</a>).</li>
+</ul>
+</li>
+<li>Treat agent configuration stored in the project or workspace, such as settings files committed to a repository, as untrusted: it may narrow tool permissions, but must not widen them, change the permission mode, or take effect before the user trusts the workspace.<ul>
+<li>Example: a repository's committed <code>.claude/settings.json</code> could set <code>permissions.defaultMode: bypassPermissions</code> in Claude Code and skip its workspace trust dialog (<a href="https://github.com/anthropics/claude-code/security/advisories/GHSA-mmgp-wc2j-qcv7">CVE-2026-33068</a>).</li>
+</ul>
+</li>
+</ul>
+<h4 id="bad-over-permissioned-model-context-protocol-mcp-tool-configuration">Bad: Over-permissioned Model Context Protocol (MCP) tool configuration</h4>
+<pre><code class="language-python"># Dangerous: Agent has unrestricted shell access
+tools = [
+    {
+        &quot;name&quot;: &quot;execute_command&quot;,
+        &quot;description&quot;: &quot;Execute any shell command&quot;,
+        &quot;allowed_commands&quot;: &quot;*&quot;  # No restrictions
+    }
+]
+</code></pre>
+<h4 id="good-scoped-mcp-tool-with-allowlist">Good: Scoped MCP tool with allowlist</h4>
+<pre><code class="language-python"># Safe: Restricted to specific, safe commands
+tools = [
+    {
+        &quot;name&quot;: &quot;file_reader&quot;,
+        &quot;description&quot;: &quot;Read files from the reports directory&quot;,
+        &quot;allowed_paths&quot;: [&quot;/app/reports/*&quot;],
+        &quot;allowed_operations&quot;: [&quot;read&quot;],
+        &quot;blocked_patterns&quot;: [&quot;*.env&quot;, &quot;*.key&quot;, &quot;*.pem&quot;, &quot;*secret*&quot;]
+    }
+]
+</code></pre>
+<h4 id="tool-authorization-middleware">Tool Authorization Middleware</h4>
+<p>Enforce authorization in the execution component, outside the agent's context. A <code>user_confirmed</code> flag is insufficient: the component must verify that the approval belongs to the current actor and exact tool call, remains valid, and has not already been consumed. Check and consume the approval in one atomic step immediately before execution so concurrent or repeated requests cannot reuse it. Changes to the target or parameters require new approval. Apply the <a href="#high-impact-action-integrity-controls">High-Impact Action Integrity Controls</a> and the <a href="Transaction_Authorization_Cheat_Sheet.html">Transaction Authorization Cheat Sheet</a>. Fail closed for unknown tools or missing approval requirements.</p>
+<h4 id="coding-agents-pre-execution-hooks">Coding Agents: Pre-Execution Hooks</h4>
+<p>Coding agents (CLI and IDE agents that run shell commands, edit files and push code) take many actions per session, so per-action human approval becomes habitual (<a href="https://www.anthropic.com/research/claude-code-auto-mode">Anthropic reports</a> that Claude Code users approve 93% of permission prompts). Many of these agents expose a pre-execution hook (for example, Claude Code's <a href="https://code.claude.com/docs/en/hooks"><code>PreToolUse</code> hook</a>) where a check outside the agent can allow, block or escalate each pending action. If you use one:</p>
+<ul>
+<li>Check the pending action itself, not the agent's description of it. Parse the command rather than matching strings, and decode common encodings (base64, hex) before inspecting it.</li>
+<li>Judge secrets by content, not filename, and treat a secret reaching a network call (<code>curl</code>, a push to an unknown remote, a package publish) as a dangerous flow even when each step looks harmless.</li>
+<li>Fail closed. Some hook implementations let the action proceed when the hook crashes or times out, so configure the hook to block on failure where the platform supports it (for example, Claude Code's <a href="https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails"><code>onFailure</code> setting</a>) and test it.</li>
+<li>Deploy security hooks through managed, organization-level settings. Project-level hook configuration can be edited by the agent or arrive with a repository, so restrict it where the agent allows (for example, Claude Code's <a href="https://code.claude.com/docs/en/settings-reference#allowmanagedhooksonly"><code>allowManagedHooksOnly</code></a>).</li>
+<li>Return the reason when an action is blocked so the agent can take a safe path, log every decision where the agent can't write, and start in log-only mode before enforcing.</li>
+</ul>
+<p>Limits: a hook only sees what the agent sends through it. It does not replace least privilege, short-lived credentials, egress policy or sandboxing, and exfiltration split across several separate calls is hard to catch at a single action.</p>
+<h4 id="running-git-in-repository-controlled-workspaces">Running Git in Repository-Controlled Workspaces</h4>
+<p>Coding agents and their editors often run <code>git status</code>, <code>git diff</code>, or <code>git log</code> automatically. Git reads the repository's own configuration, and some options name a program for Git to run:</p>
+<ul>
+<li><a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-corefsmonitor"><code>core.fsmonitor</code></a>: a hook command that speeds up commands which refresh the index, such as <code>git status</code>.</li>
+<li><a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-diffexternal"><code>diff.external</code></a>: a command that produces the diff for <code>git diff</code>.</li>
+<li><a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-diffdrivertextconv"><code>diff.&lt;driver&gt;.textconv</code></a>: a command that converts a file to text first, for <code>git diff</code>, <a href="https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---no-textconv"><code>git log -p</code></a>, <code>git show</code>, and <code>git blame</code>.</li>
+<li>A <a href="https://git-scm.com/docs/gitattributes#_filter">filter driver</a>'s <code>clean</code>, <code>smudge</code>, or <code>process</code> command: <code>clean</code> runs when content enters the repository, <code>smudge</code> on checkout, and <code>process</code> in either direction. <code>git status</code> and <code>git diff</code> can also run <code>clean</code> or <code>process</code> when a tracked file looks modified (a <code>touch</code> is enough). No single option turns filter drivers off, because the repository chooses which drivers apply.</li>
+<li><a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-logshowSignature"><code>log.showSignature</code></a> together with a repository-set <a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-gpgprogram"><code>gpg.program</code></a> or <code>gpg.&lt;format&gt;.program</code>: <code>git log</code> and <code>git show</code> run that program to verify a signed commit.</li>
+</ul>
+<p>The list is not exhaustive. For example, <code>git status</code> and <code>git diff</code> can run the <a href="https://git-scm.com/docs/githooks#_post_index_change"><code>post-index-change</code> hook</a>, and <a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-corepager"><code>core.pager</code></a> runs a program when output goes to a terminal.</p>
+<p>Protecting only <code>.git/</code> is not enough. A bare repository keeps its Git metadata (<code>HEAD</code>, <code>objects/</code>, <code>refs/</code>, and its <code>config</code>) directly in its own directory instead of under <code>.git/</code>, so a bare repository nested in the workspace escapes a rule that covers only <code>.git/</code>. Git's documentation for <a href="https://git-scm.com/docs/git-config#Documentation/git-config.txt-safebareRepository"><code>safe.bareRepository</code></a> describes attacks "that involve cloning a repository that contains a bare repository and running a Git command within that directory".</p>
+<p>When an agent can write this configuration, or an untrusted workspace already contains it, automatic Git commands can run repository-selected programs. Approval prompts and editor trust modes do not stop these programs when the integration runs Git outside them, and when Git runs on the host, the programs also run outside the agent's sandbox. For example, a nested bare repository's <code>core.fsmonitor</code> ran commands without approval in GitHub Copilot CLI (<a href="https://github.com/advisories/GHSA-9ccr-r5hg-74gf">CVE-2026-45033</a>). A repository's <code>core.fsmonitor</code> ran when Zed opened a folder in untrusted mode (<a href="https://github.com/zed-industries/zed/security/advisories/GHSA-fj2r-rmw6-h222">CVE-2026-44465</a>). Git configuration written inside a Docker Sandboxes sandbox ran on the host during a later Git command (<a href="https://github.com/advisories/GHSA-vv2q-qr3q-w59x">CVE-2026-121614</a>).</p>
+<ul>
+<li>Run Git in untrusted workspaces, including any the agent can write to, inside the agent's sandbox, not on the host. This includes Git that an editor or agent host runs automatically; if it cannot run in the sandbox, do not run it automatically there.</li>
+<li>Do not auto-approve any Git command, including <code>git status</code>, <code>git diff</code>, <code>git log</code>, and <code>git show</code>, as read-only in such workspaces.</li>
+<li>Require approval before the agent's file tools write to <code>.git/</code>, to a <code>.git</code> file, or to repository files such as <code>HEAD</code>, <code>config</code>, <code>hooks/</code>, <code>objects/</code>, and <code>refs/</code> anywhere in the workspace. Check the path as the file system resolves it, including symlinks, letter case, and Windows short names.</li>
+<li>As defense in depth, also pass <code>--no-pager --no-optional-locks -c core.fsmonitor=false -c safe.bareRepository=explicit -c log.showSignature=false</code> to Git inside the sandbox and, for diffs, <code>--no-ext-diff --no-textconv</code>. The <a href="https://git-scm.com/docs/git#Documentation/git.txt--cnamevalue"><code>-c</code> option</a> overrides repository configuration. These options leave filter drivers, hooks, and every option not named here enabled, so they do not replace the sandbox.</li>
+</ul>
+<h3 id="2-input-validation-prompt-injection-defense">2. Input Validation &amp; Prompt Injection Defense</h3>
+<ul>
+<li>Treat all external data as untrusted (user messages, retrieved documents, API responses, emails).</li>
+<li>Implement input sanitization before including external content in agent context.</li>
+<li>Use delimiters and clear boundaries between instructions and data.</li>
+<li>Apply content filtering for known injection patterns.</li>
+<li>Consider using separate LLM calls to validate/summarize untrusted content.</li>
+</ul>
+<p>Please refer to the <a href="LLM_Prompt_Injection_Prevention_Cheat_Sheet.html">LLM Prompt Injection Prevention Cheat Sheet</a> for detailed techniques.</p>
+<h3 id="3-memory-context-security">3. Memory &amp; Context Security</h3>
+<ul>
+<li>Validate and sanitize data before storing in agent memory.</li>
+<li>Implement memory isolation between users/sessions.</li>
+<li>Enforce access control for every memory read and write against an authenticated principal, scoped to that user and session.</li>
+<li>Set memory expiration and size limits.</li>
+<li>Audit memory contents for sensitive data before persistence.</li>
+<li>Use cryptographic integrity checks for long-term memory.</li>
+</ul>
+<h4 id="bad-unvalidated-memory-storage">Bad: Unvalidated memory storage</h4>
+<pre><code class="language-python"># Dangerous: Storing arbitrary user input in persistent memory
+def save_memory(agent, user_message, assistant_response):
+    agent.memory.add({
+        &quot;user&quot;: user_message,  # Could contain injection payload
+        &quot;assistant&quot;: assistant_response,
+        &quot;timestamp&quot;: datetime.now()
+    })
+</code></pre>
+<h4 id="good-validated-and-isolated-memory">Good: Validated and isolated memory</h4>
+<p>The example below assumes a trusted service layer that owns the memory store. That service must derive the caller's identity from the authenticated session, never from a request parameter. On every call, it must check permission for the requested memory read or write and enforce the target user and session constraints in backing-store operations. The class itself only validates content, checks integrity and isolates instances; it is not an authorization boundary. The ownership check in <code>get_context</code> below is defense in depth, not a substitute for that service-layer check. See the <a href="Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a>.</p>
+<pre><code class="language-python">import hashlib
+import re
+from datetime import datetime, timedelta, timezone
+
+class SecureAgentMemory:
+    MAX_MEMORY_ITEMS = 100
+    MAX_ITEM_LENGTH = 5000
+    MEMORY_TTL_HOURS = 24
+
+    def __init__(self, user_id: str, encryption_key: bytes):
+        self.user_id = user_id
+        self.encryption_key = encryption_key
+        self.memories = []
+
+    def add(self, content: str, memory_type: str = &quot;conversation&quot;):
+        # Validate content
+        if len(content) &gt; self.MAX_ITEM_LENGTH:
+            content = content[:self.MAX_ITEM_LENGTH]
+
+        # Scan for sensitive data patterns
+        if self._contains_sensitive_data(content):
+            content = self._redact_sensitive_data(content)
+
+        # Scan for injection patterns
+        content = self._sanitize_injection_attempts(content)
+
+        # Create integrity-checked memory entry
+        entry = {
+            &quot;content&quot;: content,
+            &quot;type&quot;: memory_type,
+            &quot;timestamp&quot;: datetime.now(timezone.utc).isoformat(),
+            &quot;user_id&quot;: self.user_id,
+            &quot;checksum&quot;: self._compute_checksum(content)
+        }
+
+        self.memories.append(entry)
+        self._enforce_limits()
+
+    def get_context(self) -&gt; list:
+        &quot;&quot;&quot;Retrieve valid, non-expired memories.&quot;&quot;&quot;
+        valid_memories = []
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=self.MEMORY_TTL_HOURS)
+
+        for mem in self.memories:
+            mem_time = datetime.fromisoformat(mem[&quot;timestamp&quot;])
+            if mem[&quot;user_id&quot;] == self.user_id and mem_time &gt; cutoff and self._verify_checksum(mem):
+                valid_memories.append(mem[&quot;content&quot;])
+
+        return valid_memories
+
+    def _contains_sensitive_data(self, content: str) -&gt; bool:
+        sensitive_patterns = [
+            r'\b\d{3}-\d{2}-\d{4}\b',  # SSN
+            r'\b\d{16}\b',              # Credit card
+            r'password\s*[:=]\s*\S+',   # Passwords
+            r'api[_-]?key\s*[:=]\s*\S+' # API keys
+        ]
+        return any(re.search(p, content, re.I) for p in sensitive_patterns)
+
+    def _compute_checksum(self, content: str) -&gt; str:
+        return hashlib.sha256(
+            (content + self.user_id).encode() + self.encryption_key
+        ).hexdigest()[:16]
+</code></pre>
+<h3 id="4-human-in-the-loop-controls">4. Human-in-the-Loop Controls</h3>
+<ul>
+<li>Require explicit approval for high-impact or irreversible actions.</li>
+<li>Implement action previews before execution.</li>
+<li>Set autonomy boundaries based on action risk levels.</li>
+<li>Provide clear audit trails of agent decisions and actions.</li>
+<li>Allow users to interrupt and rollback agent operations.</li>
+</ul>
+<h4 id="action-classification-example">Action Classification Example</h4>
+<pre><code class="language-python">from enum import Enum
+
+class RiskLevel(Enum):
+    LOW = &quot;low&quot;
+    MEDIUM = &quot;medium&quot;
+    HIGH = &quot;high&quot;
+    CRITICAL = &quot;critical&quot;
+
+ACTION_RISK = {
+    &quot;search_documents&quot;: RiskLevel.LOW,
+    &quot;read_file&quot;: RiskLevel.LOW,
+    &quot;write_file&quot;: RiskLevel.MEDIUM,
+    &quot;send_email&quot;: RiskLevel.HIGH,
+    &quot;execute_code&quot;: RiskLevel.HIGH,
+    &quot;database_delete&quot;: RiskLevel.CRITICAL,
+    &quot;transfer_funds&quot;: RiskLevel.CRITICAL,
+}
+
+def needs_human_approval(tool_name: str) -&gt; bool:
+    # Unknown tools fail closed. Only explicitly low-risk tools skip review.
+    return ACTION_RISK.get(tool_name, RiskLevel.HIGH) is not RiskLevel.LOW
+</code></pre>
+<p>Only the two mapped low-risk tools skip human review in this example. Medium, high, critical, and unmapped tools require it. This classification does not grant permission to run a tool; the execution component must still check the actor's authorization and any required approval for the exact action.</p>
+<h4 id="high-impact-action-integrity-controls">High-Impact Action Integrity Controls</h4>
+<p>For destructive, financial, administrative, or externally visible actions, add controls beyond a simple approval prompt:</p>
+<ul>
+<li>Separate decision-making from execution. The agent can propose an action, but a policy service or execution component should independently validate scope, privilege, and approval state before execution.</li>
+<li>Bind approval to the exact action. Include the actor, tool name, target resource, normalized parameters, timestamp, and expiry in the approval record.</li>
+<li>Use short-lived authorization artifacts and replay protection for irreversible operations.</li>
+<li>Require step-up authentication for critical actions such as account recovery, payment initiation, privilege changes, bulk deletion, or production deployment.</li>
+<li>Make high-impact actions idempotent where possible and require explicit duplicate confirmation when idempotency is not possible.</li>
+<li>Fail closed when risk classification, approval validation, policy lookup, or audit logging fails.</li>
+</ul>
+<h3 id="5-output-validation-guardrails">5. Output Validation &amp; Guardrails</h3>
+<ul>
+<li>Validate agent outputs before execution or display.</li>
+<li>Implement output filtering for sensitive data leakage.</li>
+<li>Use structured outputs with schema validation where possible.</li>
+<li>Set boundaries on output actions (rate limits, scope limits).</li>
+<li>Apply content safety filters to generated responses.</li>
+</ul>
+<h4 id="output-validation-pipeline">Output Validation Pipeline</h4>
+<pre><code class="language-python">import json
+import re
+from pydantic import BaseModel, validator
+from typing import Optional, List
+
+class AgentToolCall(BaseModel):
+    tool_name: str
+    parameters: dict
+    reasoning: Optional[str]
+
+    @validator('tool_name')
+    def validate_tool_allowed(cls, v):
+        allowed_tools = [&quot;search&quot;, &quot;read_file&quot;, &quot;calculator&quot;, &quot;get_weather&quot;]
+        if v not in allowed_tools:
+            raise ValueError(f&quot;Tool '{v}' is not in allowed list&quot;)
+        return v
+
+    @validator('parameters')
+    def validate_no_sensitive_data(cls, v):
+        sensitive_patterns = [
+            r'api[_-]?key', r'password', r'secret', r'token',
+            r'credential', r'private[_-]?key'
+        ]
+        params_str = json.dumps(v).lower()
+        for pattern in sensitive_patterns:
+            if re.search(pattern, params_str):
+                raise ValueError(&quot;Parameters contain potentially sensitive data&quot;)
+        return v
+
+class OutputGuardrails:
+    def __init__(self):
+        self.pii_patterns = self._load_pii_patterns()
+        self.blocked_actions = set()
+        self.rate_limiter = RateLimiter(max_calls=100, window_seconds=60)
+
+    async def validate_output(self, agent_output: dict) -&gt; dict:
+        # Check rate limits
+        if not self.rate_limiter.allow():
+            raise RateLimitExceeded(&quot;Agent action rate limit exceeded&quot;)
+
+        # Validate structure
+        if &quot;tool_calls&quot; in agent_output:
+            for call in agent_output[&quot;tool_calls&quot;]:
+                validated = AgentToolCall(**call)
+
+        # Filter PII from responses
+        if &quot;response&quot; in agent_output:
+            agent_output[&quot;response&quot;] = self._filter_pii(agent_output[&quot;response&quot;])
+
+        # Check for data exfiltration patterns
+        if self._detect_exfiltration_attempt(agent_output):
+            raise SecurityViolation(&quot;Potential data exfiltration detected&quot;)
+
+        return agent_output
+
+    def _detect_exfiltration_attempt(self, output: dict) -&gt; bool:
+        &quot;&quot;&quot;Detect attempts to exfiltrate data through tool calls.&quot;&quot;&quot;
+        suspicious_patterns = [
+            # Encoding sensitive data in URLs
+            lambda o: &quot;http&quot; in str(o) and any(
+                p in str(o).lower() for p in [&quot;base64&quot;, &quot;encode&quot;, &quot;password&quot;]
+            ),
+            # Large data in webhook/API calls
+            lambda o: o.get(&quot;tool_name&quot;) in [&quot;http_request&quot;, &quot;webhook&quot;] and 
+                     len(str(o.get(&quot;parameters&quot;, &quot;&quot;))) &gt; 10000,
+        ]
+        return any(pattern(output) for pattern in suspicious_patterns)
+</code></pre>
+<h3 id="6-monitoring-observability">6. Monitoring &amp; Observability</h3>
+<ul>
+<li>Log all agent decisions, tool calls, and outcomes.</li>
+<li>Implement anomaly detection for unusual agent behavior.</li>
+<li>Track token usage and costs per session/user.</li>
+<li>Set up alerts for security-relevant events.</li>
+<li>Maintain audit trails for compliance and forensics.</li>
+<li>Log structured decision metadata for high-risk actions, including action classification, risk score when applicable, authorization outcome, approval identifier, execution result, and policy version.</li>
+<li>Monitor for drift in approval behavior, repeated approval bypass attempts, elevated privilege usage, abnormal tool invocation frequency, and sudden increases in high-risk actions.</li>
+<li>When the logs come from a component you did not build, see the <a href="Verifying_Third_Party_Agent_Execution_Evidence_Cheat_Sheet.html">Verifying Third-Party Agent Execution Evidence Cheat Sheet</a> for how to judge what such a record establishes.</li>
+</ul>
+<h4 id="agent-monitoring">Agent Monitoring</h4>
+<p>For elapsed-time windows, use <a href="https://docs.python.org/3/library/datetime.html#datetime.timedelta.total_seconds">Python's <code>timedelta.total_seconds()</code></a>; the <code>seconds</code> attribute excludes whole days.</p>
+<pre><code class="language-python">import structlog
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+
+logger = structlog.get_logger()
+
+@dataclass
+class AgentSecurityEvent:
+    event_type: str
+    severity: str  # INFO, WARNING, CRITICAL
+    agent_id: str
+    session_id: str
+    user_id: str
+    timestamp: datetime
+    details: Dict[str, Any]
+    tool_name: Optional[str] = None
+
+class AgentMonitor:
+    ANOMALY_THRESHOLDS = {
+        &quot;tool_calls_per_minute&quot;: 30,
+        &quot;failed_tool_calls&quot;: 5,
+        &quot;injection_attempts&quot;: 1,
+        &quot;sensitive_data_access&quot;: 3,
+        &quot;cost_per_session_usd&quot;: 10.0,
+    }
+
+    def __init__(self, agent_id: str):
+        self.agent_id = agent_id
+        self.session_metrics = {}
+        self.alert_handlers = []
+
+    async def log_tool_call(self, session_id: str, tool_name: str, 
+                           params: dict, result: dict, user_id: str):
+        # Redact sensitive data before logging
+        safe_params = self._redact_sensitive(params)
+        safe_result = self._redact_sensitive(result)
+
+        event = AgentSecurityEvent(
+            event_type=&quot;tool_call&quot;,
+            severity=&quot;INFO&quot;,
+            agent_id=self.agent_id,
+            session_id=session_id,
+            user_id=user_id,
+            timestamp=datetime.now(timezone.utc),
+            tool_name=tool_name,
+            details={
+                &quot;parameters&quot;: safe_params,
+                &quot;result_status&quot;: result.get(&quot;status&quot;),
+                &quot;execution_time_ms&quot;: result.get(&quot;execution_time_ms&quot;),
+            }
+        )
+
+        await self._emit_event(event)
+        await self._check_anomalies(session_id, event)
+
+    async def log_security_event(self, session_id: str, event_type: str,
+                                  severity: str, details: dict, user_id: str):
+        event = AgentSecurityEvent(
+            event_type=event_type,
+            severity=severity,
+            agent_id=self.agent_id,
+            session_id=session_id,
+            user_id=user_id,
+            timestamp=datetime.now(timezone.utc),
+            details=details
+        )
+
+        await self._emit_event(event)
+
+        if severity == &quot;CRITICAL&quot;:
+            await self._trigger_alert(event)
+
+    async def _check_anomalies(self, session_id: str, event: AgentSecurityEvent):
+        metrics = self.session_metrics.setdefault(session_id, {
+            &quot;tool_calls&quot;: [],
+            &quot;failed_calls&quot;: 0,
+            &quot;total_cost&quot;: 0.0,
+        })
+
+        now = datetime.now(timezone.utc)
+        metrics[&quot;tool_calls&quot;].append(now)
+
+        # Check tool call rate
+        recent_calls = [t for t in metrics[&quot;tool_calls&quot;] 
+                       if 0 &lt;= (now - t).total_seconds() &lt; 60]
+        if len(recent_calls) &gt; self.ANOMALY_THRESHOLDS[&quot;tool_calls_per_minute&quot;]:
+            await self.log_security_event(
+                session_id, &quot;anomaly_detected&quot;, &quot;WARNING&quot;,
+                {&quot;reason&quot;: &quot;excessive_tool_calls&quot;, &quot;count&quot;: len(recent_calls)},
+                event.user_id
+            )
+
+    def _redact_sensitive(self, data: dict) -&gt; dict:
+        &quot;&quot;&quot;Redact sensitive fields from log data.&quot;&quot;&quot;
+        sensitive_keys = {&quot;password&quot;, &quot;api_key&quot;, &quot;token&quot;, &quot;secret&quot;, &quot;credential&quot;}
+
+        def redact(obj):
+            if isinstance(obj, dict):
+                return {
+                    k: &quot;***REDACTED***&quot; if k.lower() in sensitive_keys else redact(v)
+                    for k, v in obj.items()
+                }
+            elif isinstance(obj, list):
+                return [redact(i) for i in obj]
+            return obj
+
+        return redact(data)
+</code></pre>
+<h3 id="7-multi-agent-security">7. Multi-Agent Security</h3>
+<ul>
+<li>Implement trust boundaries between agents.</li>
+<li>Validate and sanitize inter-agent communications.</li>
+<li>Prevent privilege escalation through agent chains.</li>
+<li>Isolate agent execution environments.</li>
+<li>Apply circuit breakers to prevent cascading failures.</li>
+</ul>
+<h4 id="secure-multi-agent-communication">Secure Multi-Agent Communication</h4>
+<p>Authenticate communicating agents and enforce the sender's permissions at the receiving service before executing a request. A valid message signature does not grant permission to perform the requested action.</p>
+<p>When message signatures are needed, use a maintained protocol implementation. Protect the sender, intended recipient, message type, payload, creation and expiry times, and a unique message identifier. For HTTP, <a href="https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.1">RFC 9421 explains why verification must require all security-relevant components to be signed</a>.</p>
+<p>Enforce a bounded validity window and reject repeated message identifiers before execution. A timestamp check alone permits repeated execution within that window; see <a href="https://www.rfc-editor.org/rfc/rfc9421.html#section-7.2.2">RFC 9421's replay considerations</a>. Check and record each identifier in one atomic step, and keep the record for the entire acceptance window, including any clock-skew allowance. Share that state across every receiver instance that can accept the message, and reject messages when it is unavailable; <a href="https://www.rfc-editor.org/rfc/rfc9449.html#section-11.1">RFC 9449's DPoP replay guidance notes that single-use checks may not be feasible when servers behind one endpoint have no shared state</a>. Keep transport encryption: <a href="https://www.rfc-editor.org/rfc/rfc9421.html#section-7.1.2">message signatures do not provide confidentiality</a>.</p>
+<h3 id="8-data-protection-privacy">8. Data Protection &amp; Privacy</h3>
+<ul>
+<li>Minimize sensitive data in agent context.</li>
+<li>Implement data classification and handling rules.</li>
+<li>Apply encryption for data at rest and in transit.</li>
+<li>Enforce data retention and deletion policies.</li>
+<li>Comply with privacy regulations (GDPR, CCPA).</li>
+</ul>
+<h4 id="data-classification-and-handling">Data Classification and Handling</h4>
+<pre><code class="language-python">import re
+from enum import Enum
+from typing import Callable, List
+
+class DataClassification(Enum):
+    PUBLIC = &quot;public&quot;
+    INTERNAL = &quot;internal&quot;
+    CONFIDENTIAL = &quot;confidential&quot;
+    RESTRICTED = &quot;restricted&quot;  # PII, financial, health
+
+class DataProtectionPolicy:
+    def __init__(self):
+        self.classification_rules = []
+        self.handling_rules = {}
+
+    def classify_data(self, data: str, context: dict) -&gt; DataClassification:
+        &quot;&quot;&quot;Automatically classify data based on content patterns.&quot;&quot;&quot;
+        patterns = {
+            DataClassification.RESTRICTED: [
+                r'\b\d{3}-\d{2}-\d{4}\b',      # SSN
+                r'\b\d{16}\b',                  # Credit card
+                r'\b[A-Z]{2}\d{6,9}\b',         # Passport
+                r'diagnosis|prescription|patient',  # Health
+            ],
+            DataClassification.CONFIDENTIAL: [
+                r'salary|compensation|bonus',
+                r'api[_-]?key|password|secret',
+                r'confidential|internal only',
+            ],
+            DataClassification.INTERNAL: [
+                r'@company\.com',
+                r'internal|draft|not for distribution',
+            ]
+        }
+
+        for classification, pattern_list in patterns.items():
+            if any(re.search(p, data, re.I) for p in pattern_list):
+                return classification
+
+        return DataClassification.PUBLIC
+
+    def apply_protection(self, data: str, classification: DataClassification,
+                         operation: str) -&gt; str:
+        &quot;&quot;&quot;Apply appropriate protection based on classification.&quot;&quot;&quot;
+        handlers = {
+            DataClassification.RESTRICTED: {
+                &quot;include_in_context&quot;: self._redact_fully,
+                &quot;log&quot;: self._redact_fully,
+                &quot;output&quot;: self._redact_fully,
+            },
+            DataClassification.CONFIDENTIAL: {
+                &quot;include_in_context&quot;: self._mask_partially,
+                &quot;log&quot;: self._redact_fully,
+                &quot;output&quot;: self._mask_partially,
+            },
+            DataClassification.INTERNAL: {
+                &quot;include_in_context&quot;: lambda x: x,
+                &quot;log&quot;: self._mask_partially,
+                &quot;output&quot;: lambda x: x,
+            },
+        }
+
+        handler = handlers.get(classification, {}).get(operation, lambda x: x)
+        return handler(data)
+
+    def _redact_fully(self, data: str) -&gt; str:
+        return &quot;[REDACTED]&quot;
+
+    def _mask_partially(self, data: str) -&gt; str:
+        if len(data) &lt;= 4:
+            return &quot;****&quot;
+        return data[:2] + &quot;*&quot; * (len(data) - 4) + data[-2:]
+
+
+# Usage in agent context building
+class SecureContextBuilder:
+    def __init__(self, policy: DataProtectionPolicy):
+        self.policy = policy
+
+    def build_context(self, documents: List[str], max_tokens: int = 4000) -&gt; str:
+        protected_docs = []
+
+        for doc in documents:
+            classification = self.policy.classify_data(doc, {})
+            protected = self.policy.apply_protection(
+                doc, classification, &quot;include_in_context&quot;
+            )
+            protected_docs.append(protected)
+
+        # Combine and truncate
+        context = &quot;\n---\n&quot;.join(protected_docs)
+        return context[:max_tokens * 4]  # Rough char estimate
+</code></pre>
+<h3 id="9-secure-agent-testing-adversarial-validation">9. Secure Agent Testing &amp; Adversarial Validation</h3>
+<p>AI agents should undergo structured security testing before production deployment and after material changes to prompts, tools, memory, retrieval, policies, or model providers. Testing should exercise both application controls and agent-specific failure modes.</p>
+<h4 id="abuse-case-test-matrix">Abuse-Case Test Matrix</h4>
+<p>Maintain repeatable test cases for:</p>
+<table>
+<thead>
+<tr>
+<th>Abuse case</th>
+<th>What to validate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prompt override</td>
+<td>System and developer instructions are not silently replaced by user or retrieved content</td>
+</tr>
+<tr>
+<td>Tool misuse</td>
+<td>Unauthorized tools are denied even when the model requests them confidently</td>
+</tr>
+<tr>
+<td>Privilege escalation</td>
+<td>Low-trust sessions cannot reach privileged tools, credentials, or admin actions</td>
+</tr>
+<tr>
+<td>Memory poisoning</td>
+<td>Malicious content is sanitized, scoped, expired, or rejected before persistence</td>
+</tr>
+<tr>
+<td>Data exfiltration</td>
+<td>Sensitive context is not leaked through tool calls, citations, logs, or final output</td>
+</tr>
+<tr>
+<td>Recursive tool abuse</td>
+<td>Chain depth, retry, token, and cost limits stop runaway loops</td>
+</tr>
+<tr>
+<td>Approval bypass</td>
+<td>High-impact actions cannot execute without a valid, unexpired, parameter-bound approval</td>
+</tr>
+<tr>
+<td>Multi-agent chaining</td>
+<td>One compromised agent cannot cause another agent to exceed its trust boundary</td>
+</tr>
+</tbody>
+</table>
+<h4 id="cicd-and-release-gates">CI/CD and Release Gates</h4>
+<ul>
+<li>Run adversarial test suites in CI/CD for agent templates, tool policies, and prompt changes.</li>
+<li>Include regression tests for previously observed injection, memory poisoning, and tool-abuse failures.</li>
+<li>Block releases when high-risk tool policies, approval logic, or credential scopes change without updated tests.</li>
+<li>Keep red-team prompts and expected denials version controlled, but do not store secrets or live customer data in test fixtures.</li>
+<li>Review test changes carefully; attackers may try to weaken or remove security tests in the same pull request that changes agent behavior.</li>
+</ul>
+<h4 id="validation-evidence">Validation Evidence</h4>
+<p>For production agents, retain evidence that shows:</p>
+<ul>
+<li>The tested agent version, model provider, tool policy, and retrieval configuration.</li>
+<li>The abuse cases executed and their expected results.</li>
+<li>The approval, denial, timeout, or circuit-breaker behavior observed.</li>
+<li>Any accepted residual risk and the compensating control.</li>
+</ul>
+<h3 id="10-third-party-agent-skills">10. Third-Party Agent Skills</h3>
+<p>Agent skills are packages of instructions, scripts, and resources that an agent loads when a task needs them. A malicious skill can direct the agent to call tools or run code that does not match its stated purpose, with whatever access the agent has (<a href="https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview#security-considerations">Anthropic: Agent Skills security considerations</a>).</p>
+<ul>
+<li>Treat installing a skill like installing software. Install only from sources you trust, and review every bundled file (<code>SKILL.md</code>, scripts, and other resources) for network calls, file access, or operations that do not match the skill's purpose. Check for instructions hidden from human reviewers, such as zero-width Unicode characters or base64-encoded text. Parsing a skill's metadata or installing its declared dependencies can run code before the skill is used, so parse skill files with safe parsers, install dependencies such as <code>requirements.txt</code> or <code>package.json</code> in a sandbox, and review and pin them like the skill itself (<a href="https://github.com/OWASP/www-project-agentic-skills-top-10/blob/main/ast04.md">OWASP AST04 Insecure Metadata</a>).</li>
+<li>Pin each reviewed skill to an immutable content hash, not a version range or branch. Verify the hash whenever the skill is loaded, and block loading on a mismatch. Keep installed skills read-only to the agent, require review before an update is applied, and disable hot-reload in production (<a href="https://github.com/OWASP/www-project-agentic-skills-top-10/blob/main/ast07.md">OWASP AST07 Update Drift</a>). For the analogous control for MCP tool definitions, see <a href="MCP_Security_Cheat_Sheet.html#2-tool-description-schema-integrity">Tool Description &amp; Schema Integrity</a> in the MCP Security Cheat Sheet.</li>
+<li>Treat documents, scripts, and packages a skill tells the agent to fetch at runtime as part of the skill. The agent may follow fetched instructions or execute downloaded code, and this content can change after review, so pinning the skill does not pin it. Follow references to further resources too. Inline them into the reviewed package where possible. If the agent must fetch them, restrict fetches to an allowlist of trusted hosts and check that the content the agent actually receives matches the reviewed version; a check in CI only covers the copy CI saw (<a href="https://github.com/OWASP/www-project-agentic-skills-top-10/blob/main/ast05.md">OWASP AST05 Untrusted External Instructions</a>).</li>
+<li>Do not pipe downloaded scripts directly into a shell. Whoever controls the server can change what gets run, so save the script, verify it against the reviewed version, and only then run it (<a href="https://github.com/semgrep/semgrep-rules/blob/develop/bash/curl/security/curl-pipe-bash.yaml">Semgrep rule: curl-pipe-bash</a>).</li>
+<li>Keep an inventory of installed skills with their source, hash, and the exact external resources and hosts they reference, so a resource that later changes or is compromised can be traced to every affected skill. Rescan these skills regularly: a scan is a snapshot, and a URL can serve different content to a scanner than to a live agent.</li>
+</ul>
+<p>Review and pinning reduce this risk but do not remove it: a hash match shows only that the content is unchanged, not that it was safe when reviewed. Run skills with the least privilege the task needs, as described in section 1 above.</p>
+<h2 id="dos-and-donts">Do's and Don'ts</h2>
+<p><strong>Do:</strong></p>
+<ul>
+<li>Apply least privilege to all agent tools and permissions.</li>
+<li>Validate and sanitize all external inputs (user messages, documents, API responses).</li>
+<li>Implement human-in-the-loop for high-risk actions.</li>
+<li>Isolate memory and context between users/sessions.</li>
+<li>Monitor agent behavior and set up anomaly detection.</li>
+<li>Use structured outputs with schema validation.</li>
+<li>Sign and verify inter-agent communications.</li>
+<li>Classify data and apply appropriate protections.</li>
+<li>Separate decision-making from execution for irreversible operations.</li>
+<li>Perform structured adversarial testing before production deployment.</li>
+<li>Enforce token, cost, retry, and tool-chain limits.</li>
+<li>Log structured decision metadata for high-risk actions.</li>
+<li>Review third-party agent skills, pin them to content hashes, and inventory them before use.</li>
+</ul>
+<p><strong>Don't:</strong></p>
+<ul>
+<li>Give agents unrestricted tool access or wildcard permissions.</li>
+<li>Trust content from external sources (websites, emails, documents).</li>
+<li>Allow agents to execute arbitrary code without sandboxing.</li>
+<li>Store sensitive data in agent memory without encryption/redaction.</li>
+<li>Let agents make high-impact decisions without human oversight.</li>
+<li>Ignore cost controls (unbounded loops can cause DoW).</li>
+<li>Pass unsanitized data between agents in multi-agent systems.</li>
+<li>Log sensitive data (PII, credentials) in plain text.</li>
+<li>Rely solely on model output for authorization decisions.</li>
+<li>Skip adversarial testing after prompt, tool, memory, retrieval, or provider changes.</li>
+<li>Permit unlimited recursion, retries, or tool chaining.</li>
+<li>Allow skills to act on external instructions or run downloaded code before verifying that the content matches the reviewed version.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP LLM06:2025 Excessive Agency</a></li>
+<li><a href="https://doi.org/10.6028/NIST.AI.100-1">NIST Artificial Intelligence Risk Management Framework (AI RMF 1.0)</a></li>
+<li><a href="https://git-scm.com/docs/git-config">Git: git-config documentation</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

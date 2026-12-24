@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "CyberQuest sample module",
+  "modules": [
+    {
+      "id": "sample-safe-data-review",
+      "title": "A first safe data review",
+      "level": "BEGINNER",
+      "time": "20 min",
+      "overview": "Practise separating a direct observation from an assumption using fictional training data.",
+      "prerequisites": ["path-computer-systems"],
+      "coverage": ["observation", "evidence", "uncertainty", "reporting"],
+      "lessons": [
+        {
+          "title": "Observation is not attribution",
+          "body": "A log record can show that an event was recorded. It does not automatically prove who caused it or why it happened.",
+          "layers": {
+            "simple": "A log line tells you what a system recorded. It may not tell you the full story.",
+            "technical": "Interpret log fields in context: event time, source, identity, action, result, parser and collection point.",
+            "professional": "Separate confirmed facts, working hypotheses and unknowns in your notes. Seek independent corroboration before attributing activity.",
+            "advanced": "Account for ingestion delay, time skew, NAT, shared infrastructure, missing telemetry, parser normalization and retention gaps. State confidence and alternative explanations."
+          },
+          "example": "Observation: a fictional authentication log contains three failed attempts for one account. Hypothesis: the account may be under password guessing. Unknown: whether the attempts came from one operator or a shared service.",
+          "exercise": "Write one fact, one hypothesis and one unknown from a supplied fictional log record.",
+          "takeaway": "Use evidence to support conclusions, not to replace reasoning."
+        }
+      ],
+      "practice": "Review one fictional event and produce a three-column fact/hypothesis/unknown note.",
+      "question": "A log records three failed authentication attempts. Which statement is an observation?",
+      "options": ["Three failures were recorded", "A criminal definitely tried to break in"],
+      "answer": 0,
+      "explanation": "The first statement describes the available evidence. The second assigns intent and identity without enough supporting information."
+    }
+  ]
+}

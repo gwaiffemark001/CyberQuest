@@ -1,0 +1,46 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="self-dom-based-cross-site-scripting">Self DOM Based Cross Site Scripting</h1>
+<h2 id="summary">Summary</h2>
+<p>Self DOM-Based Cross-Site Scripting is a specific attack and needs prior knowledge of DOM-Based cross site scripting and successful social engineering. The term 'self' is a reference here to the fact, that the user needs to inject the payload into the input field, and thus execute the vulnerability themselves. The vulnerability is further specific, as the website's Content Security Policy (CSP) can block the execution of scripts.</p>
+<p>This scenario will use the term "sink" in the following manner: In computing, a sink, event sink or data sink is a class or function designed to receive input or events from another object or function. Thus, to find possible vulnerabilities, first identify the sinks of the application under test.</p>
+<h2 id="how-to-test">How to Test</h2>
+<p>The process of testing for Self DOM-Based cross site scripting follows:</p>
+<ol>
+<li>Look for vulnerable sinks, which allow user input.</li>
+<li>Once a possible sink is identified, a payload can be inserted.</li>
+<li>Check the error log in the browser's developer tools to see the outcome, and draw your conclusions.</li>
+<li>Check if an attacker could convince a user to insert the payload with no extensive technical knowledge required.</li>
+</ol>
+<h3 id="example">Example</h3>
+<p>This specific example is from this <a href="https://hackerone.com/reports/406587">HackerOne ticket</a>.</p>
+<p>In the example the following JavaScript function is executed on the website <code>https://example.com</code>.</p>
+<pre><code class="language-js">//Marketo Form Code
+function strip(html) {
+    var tmp = document.createElement(&quot;DIV&quot;);
+    tmp.innerHTML = html;
+    return tmp.textContent || tmp.innerText || &quot;&quot;;
+}
+
+$('form').submit(function() {
+    $('textarea').val(function() {
+        return strip($(this).val());
+    });
+});
+</code></pre>
+<p>Abuse of this functionality can be described as follows:</p>
+<ol>
+<li>The <code>submit</code> event handler passes the current value of any <code>textarea</code> elements to the <code>strip</code> function.</li>
+<li>This function creates a new <code>div</code> element and sets the <code>innerHTML</code> property to the provided value.</li>
+<li>In the last step it then returns the <code>textContent</code> property of the resulting <code>div</code>.</li>
+</ol>
+<p>This type of code is typically used to remove HTML tags from a string, as the <code>textContent</code> property contains the string which was rendered by the browser when the HTML was parsed. This particular method is inherently insecure because it uses <code>innerHTML</code>. When user input is provided to the <code>innerHTML</code> property, it is parsed by the web browser and can therefore lead to the execution of malicious JavaScript.</p>
+<p>The following payload can be used to test the vulnerability.<code>&lt;img src=x onerror=alert(1) /&gt;</code></p>
+<p>The developer console would display two errors: One which indicates that <code>https://www.example.com/x</code> was requested and returned a 404 (due to the src attribute of the img tag). Another which reported a violation of the website's CSP.</p>
+<p>This second error occurred because the browser attempts to execute the JavaScript code in the <code>onerror</code> attribute, but the website's CSP prevented the execution. Performing the same actions in a browser with CSP disabled allowed the JavaScript in the <code>onerror</code> attribute to execute.</p>
+<p>An attacker could exploit this vulnerability by convincing a user to paste a malicious payload into the 'message' field of the contact form and then click the "send message" button. This attack could be enhanced by convincing the user to use a browser version which does not support CSP.</p>
+<h2 id="remediation">Remediation</h2>
+<p>In order to properly protect services from DOM based XSS, refer to the <a href="https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html">DOM based XSS prevention cheat sheet</a>.</p>
+<h3 id="references">References</h3>
+<ul>
+<li><a href="https://owasp.org/www-community/attacks/DOM_Based_XSS">OWASP - DOM-Based Cross Site Scripting</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html">CSP Cheat Sheet</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

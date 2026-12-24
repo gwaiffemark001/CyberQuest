@@ -1,0 +1,147 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="file-permissions">File Permissions</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CONF-07</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>When a resource is given a permissions setting that provides access to a wider range of actors than required, it could lead to the exposure of sensitive information, or the modification of that resource by unintended parties. This is especially dangerous when the resource is related to program configuration, execution, or sensitive user data.</p>
+<p>A clear example would be an executable file that can be run by unauthorized users. For another example, consider account information or a token value used to access an API. These are increasingly seen in modern web services and microservices, and may be stored in a configuration file that has world-readable permissions by default upon installation. Such sensitive data could be exposed either by malicious internal actors within the host system or by remote attackers. The latter may have compromised the service through other vulnerabilities, while gaining only normal user privileges.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Review and identify any rogue file permissions on the host filesystem, in container images/filesystems, and on cloud storage objects.</li>
+<li>Assess whether Kubernetes volume mounts and <code>securityContext</code> settings enforce least-privilege access to files and secrets.</li>
+<li>Identify secrets stored with overly broad permissions, wherever they are held (filesystem, container image, orchestration secret store, cloud secrets manager export, CI artifacts).</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="traditional-osfilesystem-permissions">Traditional OS/Filesystem Permissions</h3>
+<p>In Linux, use <code>ls</code> command to check the file permissions. Alternatively, <code>namei</code> can also be used to recursively list file permissions.</p>
+<p><code>$ namei -l /PathToCheck/</code></p>
+<p>The files and directories that require file permission testing can include, but are not limited to, the following:</p>
+<ul>
+<li>Web files/directory</li>
+<li>Configuration files/directory</li>
+<li>Sensitive files(encrypted data, password, key)/directory</li>
+<li>Log files(security logs, operation logs, admin logs)/directory</li>
+<li>Executables(scripts, EXE, JAR, class, PHP, ASP)/directory</li>
+<li>Database files/directory</li>
+<li>Temp files/directory</li>
+<li>Upload files/directory</li>
+</ul>
+<h3 id="container-filesystem-permissions">Container Filesystem Permissions</h3>
+<p>Container images frequently bake in overly broad permissions on files that end up owned by root or world-writable/readable inside the running container:</p>
+<ul>
+<li>Inspect the image build for permission-widening instructions: <code>docker history --no-trunc &lt;image&gt;</code> and review the <code>Dockerfile</code> for <code>COPY</code>/<code>ADD</code> without a following <code>chmod</code>/<code>chown</code>, or <code>RUN chmod -R 777 ...</code> used to work around permission errors.</li>
+<li>From a running container (or <code>docker exec</code>), check for world-writable files outside of expected temp paths: <code>find / -perm -0002 -type f 2&gt;/dev/null</code>. Omit <code>-xdev</code> here, unlike on a host scan, since sensitive files are often on a mounted volume/PVC rather than the container's own root filesystem. A mounted volume's permissions are set by the host or orchestrator at mount time and can differ from, and override, whatever the image's own layers specify for that path, so the two need to be checked separately: image-layer permissions via <code>docker history</code>/layer inspection (see above), and mounted-volume permissions via this <code>find</code> run against the live container.</li>
+<li>Check whether the container runs as root by default (<code>docker inspect --format '{{.Config.User}}' &lt;image&gt;</code> empty or <code>0</code> means root) - a root process combined with a writable bind-mounted host path is a common escalation route.</li>
+<li>Check secrets or config baked into image layers with permissive modes: <code>docker history</code> plus extracting layers (e.g. via <code>dive</code> or <code>docker save</code> + <code>tar</code>) to confirm files like <code>/app/.env</code> or key material are not <code>644</code>/<code>666</code> when they should be <code>600</code> and root-only.</li>
+</ul>
+<h3 id="kubernetes-volume-mounts-and-securitycontext">Kubernetes Volume Mounts and securityContext</h3>
+<ul>
+<li>Review Pod/Deployment specs for <code>securityContext.fsGroup</code>, <code>runAsUser</code>, <code>runAsNonRoot</code>, and <code>readOnlyRootFilesystem</code> - absence of these often means volumes and the root filesystem are writable by more processes/users than necessary.</li>
+<li>Check mounted <code>Secret</code> and <code>ConfigMap</code> volumes for an explicit <code>defaultMode</code> (octal file mode); the Kubernetes default (<code>0644</code>) makes secret files group/world-readable inside the pod. Confirm sensitive mounts set a tighter mode (e.g. <code>0400</code> or <code>0440</code>) via <code>defaultMode</code> or per-item <code>mode</code>.</li>
+<li>For <code>hostPath</code> volumes, confirm the mounted host directory's own permissions and that the container's UID/GID (from <code>securityContext</code>) does not grant broader access than intended on the host.</li>
+<li>Review <code>automountServiceAccountToken</code> and whether the projected service-account token volume is more widely readable/mountable than needed by the workload.</li>
+<li><code>kubectl auth can-i --list --as=system:serviceaccount:&lt;ns&gt;:&lt;sa&gt;</code> helps confirm the effective access tied to a pod's identity is not broader than the file/volume permissions imply.</li>
+</ul>
+<h4 id="securitycontext-and-container-hardening-checklist">SecurityContext and Container-Hardening Checklist</h4>
+<p>The fields above are the permission-specific subset of a broader <code>securityContext</code>/container-hardening review. The following checklist covers the fields most often left at their insecure default, for use as a compact reference across container and Kubernetes testing in this section and in <a href="02-Application_Platform_Configuration.html#container-images">Application Platform Configuration</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Field/setting</th>
+<th>Insecure default</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>runAsNonRoot</code> / container <code>USER</code></td>
+<td>Unset; container runs as root (UID 0)</td>
+<td>Pod spec <code>securityContext.runAsNonRoot: true</code> and <code>runAsUser</code> set to a non-zero UID, or <code>docker inspect --format '{{.Config.User}}' &lt;image&gt;</code> non-empty and non-zero.</td>
+</tr>
+<tr>
+<td><code>readOnlyRootFilesystem</code></td>
+<td>Unset; root filesystem writable</td>
+<td>Pod spec sets <code>readOnlyRootFilesystem: true</code>, with any paths the process genuinely needs to write mounted as separate volumes.</td>
+</tr>
+<tr>
+<td><code>allowPrivilegeEscalation</code></td>
+<td>Unset; defaults to allowing escalation</td>
+<td>Pod spec sets <code>allowPrivilegeEscalation: false</code>.</td>
+</tr>
+<tr>
+<td><code>privileged</code></td>
+<td>Unset; container is not privileged by default, but check explicit opt-in</td>
+<td>Confirm <code>privileged: true</code> is not set except where genuinely required (rare for application workloads).</td>
+</tr>
+<tr>
+<td>Linux capabilities</td>
+<td>Container keeps the full default capability set</td>
+<td>Pod spec <code>capabilities.drop: ["ALL"]</code>, with only the specific capabilities the workload needs re-added via <code>capabilities.add</code>.</td>
+</tr>
+<tr>
+<td><code>seccompProfile</code></td>
+<td>Unset on older clusters; unconfined</td>
+<td>Pod or container <code>securityContext.seccompProfile.type: RuntimeDefault</code> (or a stricter custom profile).</td>
+</tr>
+<tr>
+<td>Host namespaces (<code>hostNetwork</code>, <code>hostPID</code>, <code>hostIPC</code>)</td>
+<td>Unset; namespaces are isolated by default, but check explicit opt-in</td>
+<td>Confirm none of these are set to <code>true</code> unless the workload genuinely needs host-level access.</td>
+</tr>
+<tr>
+<td>Volume <code>defaultMode</code> / image layer permissions</td>
+<td>Covered above under filesystem and volume permissions</td>
+<td>See <a href="#container-filesystem-permissions">Container Filesystem Permissions</a> and <a href="#kubernetes-volume-mounts-and-securitycontext">Kubernetes Volume Mounts and securityContext</a> above.</td>
+</tr>
+</tbody>
+</table>
+<p>As with the other checks in this document, treat a missing/insecure setting as a candidate finding to confirm against the workload's actual behavior (for example, an unnecessary capability that the running process doesn't actually use is still worth flagging, but demonstrating it is exploitable, such as via a container breakout using a retained capability, is a stronger finding than the configuration observation alone).</p>
+<h3 id="cloud-object-acls-and-iam">Cloud Object ACLs and IAM</h3>
+<p>Cloud storage misconfigurations are a direct analogue of file permissions and should be tested the same way:</p>
+<ul>
+<li>AWS S3: check bucket and object ACLs and bucket policies for public or overly broad grants: <code>aws s3api get-bucket-acl --bucket &lt;name&gt;</code>, <code>aws s3api get-bucket-policy --bucket &lt;name&gt;</code>, and confirm S3 Block Public Access settings are enabled unless explicitly required otherwise.</li>
+<li>Azure Blob Storage: check container public access level (<code>Private</code>/<code>Blob</code>/<code>Container</code>) and any SAS tokens with excessive scope or long expiry: <code>az storage container show-permission</code>.</li>
+<li>GCP Cloud Storage: check bucket/object IAM bindings and legacy ACLs for <code>allUsers</code>/<code>allAuthenticatedUsers</code>: <code>gsutil iam get gs://&lt;bucket&gt;</code>.</li>
+<li>In all cases, distinguish "publicly readable by design" (e.g. static site assets) from unintended exposure of configuration, backups, or credentials - the same distinction as file-permission review on a filesystem.</li>
+</ul>
+<h3 id="secrets-stored-with-overly-broad-permissions">Secrets Stored With Overly Broad Permissions</h3>
+<p>Regardless of where secrets live (filesystem, container image, Kubernetes <code>Secret</code>, cloud secrets manager export, CI artifact), verify:</p>
+<ul>
+<li>File-based secrets (<code>.env</code>, private keys, service-account JSON, kubeconfig) are not group/world-readable (<code>600</code>/<code>400</code> and owned by the intended user/service account only).</li>
+<li>Secrets are not committed into container image layers or accessible via <code>docker history</code>/layer inspection even if removed in a later layer.</li>
+<li>Secrets pulled into CI build artifacts or logs do not end up in world-readable build caches or artifact storage with default (often permissive) ACLs.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Set the permissions of files and directories properly so that unauthorized users cannot access critical resources, applying least privilege on the host, in container images, and at the orchestration layer.</li>
+<li>In containers, avoid running as root and avoid <code>chmod -R 777</code>/similar broad-permission workarounds; fix the underlying ownership/UID mismatch instead.</li>
+<li>In Kubernetes, set <code>securityContext</code> (<code>runAsNonRoot</code>, <code>readOnlyRootFilesystem</code>, <code>fsGroup</code>) and a restrictive <code>defaultMode</code> on <code>Secret</code>/<code>ConfigMap</code> volumes.</li>
+<li>In cloud storage, enable public-access blocking by default and grant access via scoped IAM roles/policies rather than broad ACLs or long-lived, wide-scope SAS tokens.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/sysinternals/downloads/accessenum">Windows AccessEnum</a></li>
+<li><a href="https://learn.microsoft.com/en-us/sysinternals/downloads/accesschk">Windows AccessChk</a></li>
+<li><a href="https://linux.die.net/man/1/namei">Linux namei</a></li>
+<li><a href="https://github.com/wagoodman/dive">dive - Docker image layer/permission explorer</a></li>
+<li><a href="https://github.com/aquasecurity/kube-bench">kube-bench - CIS Kubernetes Benchmark scanner</a></li>
+<li><a href="https://github.com/nccgroup/ScoutSuite">ScoutSuite - Multi-cloud security auditing (AWS/Azure/GCP)</a></li>
+<li><a href="https://github.com/prowler-cloud/prowler">Prowler - AWS/Azure/GCP security assessment</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cwe.mitre.org/data/definitions/732.html">CWE-732: Incorrect Permission Assignment for Critical Resource</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">Kubernetes: Configure a Security Context for a Pod or Container</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/secret/#secret-files-permissions">Kubernetes: Secrets - defaultMode</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html">AWS: Blocking public access to your S3 storage</a></li>
+<li><a href="https://www.cisecurity.org/benchmark/docker">CIS Docker Benchmark</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,36 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const listeners = {};
+const storage = new Map([["cq-command-lab", JSON.stringify({ solved: [] })]]);
+const document = {
+  addEventListener: (event, handler) => { listeners[event] = handler; },
+  getElementById: () => null,
+  querySelector: () => null,
+  createElement: () => ({ className: "", textContent: "", appendChild() {}, set scrollTop(value) {} }),
+};
+const window = {};
+const context = vm.createContext({
+  window, document, console,
+  localStorage: { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
+});
+for (const file of ["command-challenges.js", "command-lab.js"]) {
+  vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
+}
+assert.equal(window.CYBERQUEST_COMMAND_COUNT, 122);
+const html = window.renderCommandLab();
+assert.equal((html.match(/data-cl-select=/g) || []).length, 122);
+assert.match(html, /REAL BASH AND VIRTUAL PRACTICE/);
+assert.match(html, /Real Bash workflows: examples and what to verify/);
+assert.match(html, /Understand the concept behind this task/);
+assert.match(html, /Show the full solution and reasoning/);
+assert.match(html, /Beginner virtual simulator — explicitly not a job shell/);
+assert.match(html, /Mode 2 · Real isolated Linux Bash/);
+assert.match(html, /isolated-terminal-host/);
+assert.match(html, /Real Bash workflows: examples and what to verify/);
+assert.match(html, /grep -nE/);
+assert.match(html, /sha256sum/);
+assert.ok(listeners.click && listeners.keydown, "Expected the command UI to register interaction handlers");
+console.log("Command laboratory render checks passed: 122 tasks and instruction/solution controls are present.");

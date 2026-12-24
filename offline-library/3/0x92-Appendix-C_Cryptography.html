@@ -1,0 +1,940 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="appendix-c-cryptography-standards">Appendix C: Cryptography Standards</h1>
+<p>The "Cryptography" chapter goes beyond simply defining best practices. It aims to enhance understanding of cryptography principles and encourage the adoption of more resilient, modern security methods. This appendix provides detailed technical information regarding each requirement, complementing the overarching standards outlined in the "Cryptography" chapter.</p>
+<p>This appendix defines the level of approval for different cryptographic mechanisms:</p>
+<ul>
+<li>Approved (A) mechanisms can be used in applications.</li>
+<li>Legacy mechanisms (L) should not be used in applications but might still be used for compatibility with existing legacy applications or code only. While the usage of such these mechanisms is currently not considered to be a vulnerability in itself, they should be replaced by more secure and future-proof mechanisms as soon as possible.</li>
+<li>Disallowed mechanisms (D) must not be used because they are currently considered broken or do not provide sufficient security.</li>
+</ul>
+<p>This list may be overridden in the context of a given application for various reasons including:</p>
+<ul>
+<li>new evolutions in the field of cryptography;</li>
+<li>compliance with regulation.</li>
+</ul>
+<h2 id="cryptographic-inventory-and-documentation">Cryptographic Inventory and Documentation</h2>
+<p>This section provides additional information
+for V11.1 Cryptographic Inventory and Documentation.</p>
+<p>It is important to ensure that all cryptographic assets, such as algorithms, keys, and certificates, are regularly discovered, inventoried, and assessed. For Level 3, this should include the use of static and dynamic scanning to discover the use of cryptography in an application. Tools such as SAST and DAST may help with this but it is possible that dedicated tools would be needed to get more comprehensive coverage. Freeware examples of tools include:</p>
+<ul>
+<li><a href="https://github.com/Santandersecurityresearch/CryptoMon">CryptoMon - Network Cryptography Monitor - using eBPF, written in python</a></li>
+<li><a href="https://github.com/Santandersecurityresearch/cryptobom-forge">Cryptobom Forge Tool: Generating Comprehensive CBOMs from CodeQL Outputs</a></li>
+</ul>
+<h2 id="equivalent-strengths-of-cryptographic-parameters">Equivalent Strengths of Cryptographic Parameters</h2>
+<p>The relative security strengths for various cryptographic systems are in this table (from <a href="https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final">NIST SP 800-57 Part 1</a>, p.71):</p>
+<table>
+<thead>
+<tr>
+<th>Security Strength</th>
+<th>Symmetric Key Algorithms</th>
+<th>Finite Field</th>
+<th>Integer Factorization</th>
+<th>Elliptic Curve</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&lt;= 80</td>
+<td>2TDEA</td>
+<td>L = 1024 <br> N = 160</td>
+<td>k = 1024</td>
+<td>f = 160-223</td>
+</tr>
+<tr>
+<td>112</td>
+<td>3TDEA</td>
+<td>L = 2048 <br> N = 224</td>
+<td>k = 2048</td>
+<td>f = 224-255</td>
+</tr>
+<tr>
+<td>128</td>
+<td>AES-128</td>
+<td>L = 3072 <br> N = 256</td>
+<td>k = 3072</td>
+<td>f = 256-383</td>
+</tr>
+<tr>
+<td>192</td>
+<td>AES-192</td>
+<td>L = 7680 <br> N = 384</td>
+<td>k = 7680</td>
+<td>f = 384-511</td>
+</tr>
+<tr>
+<td>256</td>
+<td>AES-256</td>
+<td>L = 15360 <br> N = 512</td>
+<td>k = 15360</td>
+<td>f = 512+</td>
+</tr>
+</tbody>
+</table>
+<p>Example of applications:</p>
+<ul>
+<li>Finite Field Cryptography: DSA, FFDH, MQV</li>
+<li>Integer Factorization Cryptography: RSA</li>
+<li>Elliptic Curve Cryptography: ECDSA, EdDSA, ECDH, MQV</li>
+</ul>
+<p>Note: that this section assumes that no quantum computer exists; if such a computer would exist, the estimates for the last 3 columns would be no longer valid.</p>
+<h2 id="random-values">Random Values</h2>
+<p>This section provides additional information
+for V11.5 Random Values.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Name</th>
+<th style="text-align: left;">Version/Reference</th>
+<th style="text-align: left;">Notes</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>/dev/random</code></td>
+<td style="text-align: left;">Linux 4.8+ <a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=818e607b57c94ade9824dad63a96c2ea6b21baf3">(Oct 2016)</a>, also found in iOS, Android, and other Linux-based POSIX operating systems. Based on <a href="https://datatracker.ietf.org/doc/html/rfc8439">RFC8439</a></td>
+<td style="text-align: left;">Utilizing ChaCha20 stream. Found in iOS <a href="https://developer.apple.com/documentation/security/secrandomcopybytes(_:_:_:)?language=objc"><code>SecRandomCopyBytes</code></a> and Android <a href="https://developer.android.com/reference/java/security/SecureRandom"><code>Secure Random</code></a> with the correct settings provided to each.</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/dev/urandom</code></td>
+<td style="text-align: left;">Linux kernel's special file for providing random data</td>
+<td style="text-align: left;">Provides high-quality, entropy sources from hardware randomness</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>AES-CTR-DRBG</code></td>
+<td style="text-align: left;"><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf">NIST SP800-90A</a></td>
+<td style="text-align: left;">As used in common implementations, such as <a href="https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom">Windows CNG API <code>BCryptGenRandom</code></a> set by <a href="https://learn.microsoft.com/en-us/windows/win32/seccng/cng-algorithm-identifiers"><code>BCRYPT_RNG_ALGORITHM</code></a>.</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>HMAC-DRBG</code></td>
+<td style="text-align: left;"><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf">NIST SP800-90A</a></td>
+<td style="text-align: left;"></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>Hash-DRBG</code></td>
+<td style="text-align: left;"><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf">NIST SP800-90A</a></td>
+<td style="text-align: left;"></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>getentropy()</code></td>
+<td style="text-align: left;"><a href="https://man.openbsd.org/getentropy.2">OpenBSD</a>, available in <a href="https://man7.org/linux/man-pages/man3/getentropy.3.html">Linux glibc 2.25+</a> and <a href="https://support.apple.com/en-gb/guide/security/seca0c73a75b/web">macOS 10.12+</a></td>
+<td style="text-align: left;">Provides secure random bytes directly from the kernel's entropy source with a straightforward and minimal API. It’s more modern and avoids pitfalls associated with older APIs.</td>
+<td style="text-align: center;">A</td>
+</tr>
+</tbody>
+</table>
+<p>The underlying hash function used with HMAC-DRBG or Hash-DRBG must be approved for this usage.</p>
+<h2 id="cipher-algorithms">Cipher Algorithms</h2>
+<p>This section provides additional information
+for V11.3 Encryption Algorithms.</p>
+<p>Approved cipher algorithms are listed in order of preference.</p>
+<table>
+<thead>
+<tr>
+<th>Symmetric Key Algorithms</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AES-256</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/197/final">FIPS 197</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Salsa20</td>
+<td><a href="https://cr.yp.to/snuffle/spec.pdf">Salsa 20 specification</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>XChaCha20</td>
+<td><a href="https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03">XChaCha20 Draft</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>XSalsa20</td>
+<td><a href="https://cr.yp.to/snuffle/xsalsa-20110204.pdf">Extending the Salsa20 nonce</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ChaCha20</td>
+<td><a href="https://www.rfc-editor.org/info/rfc8439">RFC 8439</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AES-192</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/197/final">FIPS 197</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AES-128</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/197/final">FIPS 197</a></td>
+<td style="text-align: center;">L</td>
+</tr>
+<tr>
+<td>2TDEA</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>TDEA (3DES/3DEA)</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>IDEA</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>RC4</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>Blowfish</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>ARC4</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>DES</td>
+<td></td>
+<td style="text-align: center;">D</td>
+</tr>
+</tbody>
+</table>
+<h3 id="aes-cipher-modes">AES Cipher Modes</h3>
+<p>Block ciphers, such as AES, can be used with different modes of operations. Many modes of operations, such as Electronic codebook (ECB), are insecure and must not be used. The Galois/Counter Mode (GCM) and Counter with cipher block chaining message authentication code (CCM) modes of operations provide authenticated encryption and should be used in modern applications.</p>
+<p>Approved modes are listed in order of preference.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Authenticated</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+<th>Restriction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GCM</td>
+<td>Yes</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/d/final">NIST SP 800-38D</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>CCM</td>
+<td>Yes</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final">NIST SP 800-38C</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>CBC</td>
+<td>No</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/a/final">NIST SP 800-38A</a></td>
+<td style="text-align: center;">L</td>
+<td></td>
+</tr>
+<tr>
+<td>CCM-8</td>
+<td>Yes</td>
+<td></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+<tr>
+<td>ECB</td>
+<td>No</td>
+<td></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+<tr>
+<td>CFB</td>
+<td>No</td>
+<td></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+<tr>
+<td>OFB</td>
+<td>No</td>
+<td></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+<tr>
+<td>CTR</td>
+<td>No</td>
+<td></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Notes:</p>
+<ul>
+<li>All encrypted messages must be authenticated. For ANY use of CBC mode there MUST be an associated hashing MAC algorithm to validate the message. In general, this MUST be applied in the Encrypt-Then-Hash method (but TLS 1.2 uses Hash-Then-Encrypt instead). If this cannot be guaranteed, then CBC MUST NOT be used. The only application where encryption without a MAC algorithm is allowed is disk encryption.</li>
+<li>If CBC is used, it shall be guaranteed that the verification of the padding is performed in constant time.</li>
+<li>When using CCM-8, the MAC tag only has 64 bits of security. This does not conform to requirement 11.2.3 which requires at least 128 bits of security.</li>
+<li>Disk encryption is considered out of scope for the ASVS. Therefore this appendix does not list any approved method for disk encryption. For this usage, encryption without authentication is usually accepted and the XTS, XEX and LRW modes are typically used.</li>
+</ul>
+<h3 id="key-wrapping">Key Wrapping</h3>
+<p>Cryptographic key wrap (and corresponding key unwrap) is a method of protecting an existing key by encapsulating (i.e., wrapping) it by employing an additional encryption mechanism so that the original key is not obviously exposed, e.g., during a transfer. This additional key used to protect the original key is referred to as the wrapping key (KEK).</p>
+<p>This operation may be performed when it is desirable to protect keys in places deemed untrustworthy, or to send sensitive keys over untrusted networks or within applications.
+However, serious consideration should be given to understanding the nature (e.g., the identity and the purpose) of the original key prior to committing to a wrap/unwrap procedure as this may have repercussions for both source and target systems/applications in terms of security and especially compliance which may include audit trails of a key's function (e.g., signing) as well as appropriate key storage.</p>
+<p>Specifically, AES-256 MUST be used for key wrapping, following <a href="https://csrc.nist.gov/pubs/sp/800/38/f/final">NIST SP 800-38F</a> and considering forward-looking provisions against the quantum threat. Cipher modes using AES are the following, in order of preference:</p>
+<table>
+<thead>
+<tr>
+<th>Key Wrapping</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>KW</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/f/final">NIST SP 800-38F</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>KWP</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/f/final">NIST SP 800-38F</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+</tbody>
+</table>
+<p>AES-192 and AES-128 MAY be used if the use case demands it, but its motivation MUST be documented in the entity's cryptography inventory.</p>
+<p>The wrapping key MUST provide at least the same security strength as the key it protects (see "Equivalent Strengths of Cryptographic Parameters" above), so for example an AES-256 key MUST NOT be wrapped with an AES-128 key. This also applies to private keys that are wrapped with a symmetric key.</p>
+<h3 id="authenticated-encryption">Authenticated Encryption</h3>
+<p>With the exception of disk encryption, encrypted data must be protected against unauthorized modification using some form of authenticated encryption (AE) scheme, usually using an authenticated encryption with associated data (AEAD) scheme.</p>
+<p>The application should preferably use an approved AEAD scheme. It might alternatively combine an approved cipher scheme and an approved MAC algorithm with a Encrypt-then-MAC construct.</p>
+<p>MAC-then-encrypt is still allowed for compatibility with legacy applications. It is used in TLS v1.2 with old ciphers suites.</p>
+<table>
+<thead>
+<tr>
+<th>AEAD mechanism</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AES-GCM</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/d/final">SP 800-38D</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AES-CCM</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/38/c/upd1/final">SP 800-38C</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ChaCha-Poly1305</td>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc8439">RFC 8439</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AEGIS-256</td>
+<td><a href="https://competitions.cr.yp.to/round3/aegisv11.pdf">AEGIS: A Fast Authenticated Encryption Algorithm (v1.1)</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AEGIS-128</td>
+<td><a href="https://competitions.cr.yp.to/round3/aegisv11.pdf">AEGIS: A Fast Authenticated Encryption Algorithm (v1.1)</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AEGIS-128L</td>
+<td><a href="https://competitions.cr.yp.to/round3/aegisv11.pdf">AEGIS: A Fast Authenticated Encryption Algorithm (v1.1)</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Encrypt-then-MAC</td>
+<td></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>MAC-then-encrypt</td>
+<td></td>
+<td style="text-align: center;">L</td>
+</tr>
+</tbody>
+</table>
+<h2 id="hash-functions">Hash Functions</h2>
+<p>This section provides additional information
+for V11.4 Hashing and Hash-based Functions.</p>
+<h3 id="hash-functions-for-general-use-cases">Hash Functions for General Use Cases</h3>
+<p>The following table lists hash functions approved in general cryptographic use cases such as digital signatures:</p>
+<ul>
+<li>Approved hash functions provide strong collision resistance and are suitable for high-security applications.</li>
+<li>Some of these algorithms offer strong resistance to attacks when used with proper cryptographic key management, and so are additionally approved for HMAC, KDF, and RBG functions.</li>
+<li>Hash function with less than 254 bit of output have insufficient collision resistance and must not be used for digital signature or other applications requiring collision resistance. For other usages, they might be used for compatibility and verification ONLY with legacy systems but must not be used in new designs.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Hash function</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+<th>Restrictions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA3-512</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/202/final">FIPS 202</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA-512</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA3-384</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/202/final">FIPS 202</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA-384</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA3-256</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/202/final">FIPS 202</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA-512/256</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHAKE256</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/202/final">FIPS 202</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>BLAKE2s</td>
+<td><a href="https://eprint.iacr.org/2013/322">BLAKE2: simpler, smaller, fast as MD5</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>BLAKE2b</td>
+<td><a href="https://eprint.iacr.org/2013/322">BLAKE2: simpler, smaller, fast as MD5</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>BLAKE3</td>
+<td><a href="https://github.com/BLAKE3-team/BLAKE3-specs/raw/master/blake3.pdf">BLAKE3 one function, fast everywhere</a></td>
+<td style="text-align: center;">A</td>
+<td></td>
+</tr>
+<tr>
+<td>SHA-224</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td style="text-align: center;">L</td>
+<td>Not suitable for HMAC, KDF, RBG, digital signatures</td>
+</tr>
+<tr>
+<td>SHA-512/224</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td style="text-align: center;">L</td>
+<td>Not suitable for HMAC, KDF, RBG, digital signatures</td>
+</tr>
+<tr>
+<td>SHA3-224</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/202/final">FIPS 202</a></td>
+<td style="text-align: center;">L</td>
+<td>Not suitable for HMAC, KDF, RBG, digital signatures</td>
+</tr>
+<tr>
+<td>SHA-1</td>
+<td><a href="https://www.rfc-editor.org/info/rfc3174">RFC 3174</a> &amp; <a href="https://www.rfc-editor.org/info/rfc6194">RFC 6194</a></td>
+<td style="text-align: center;">L</td>
+<td>Not suitable for HMAC, KDF, RBG, digital signatures</td>
+</tr>
+<tr>
+<td>CRC (any length)</td>
+<td></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+<tr>
+<td>MD4</td>
+<td><a href="https://www.rfc-editor.org/info/rfc1320">RFC 1320</a></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+<tr>
+<td>MD5</td>
+<td><a href="https://www.rfc-editor.org/info/rfc1321">RFC 1321</a></td>
+<td style="text-align: center;">D</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="hash-functions-for-password-storage">Hash Functions for Password Storage</h3>
+<p>For secure password hashing, dedicated hash functions must be used. These slow-hashing algorithms mitigate brute-force and dictionary attacks by increasing the computational difficulty of password cracking.</p>
+<table>
+<thead>
+<tr>
+<th>KDF</th>
+<th>Reference</th>
+<th>Required Parameters</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>argon2id</td>
+<td><a href="https://www.rfc-editor.org/info/rfc9106">RFC 9106</a></td>
+<td>t = 1: m ≥ 47104 (46 MiB), p = 1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>t = 2: m ≥ 19456 (19 MiB), p = 1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>t ≥ 3: m ≥ 12288 (12 MiB), p = 1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>scrypt</td>
+<td><a href="https://www.rfc-editor.org/info/rfc7914">RFC 7914</a></td>
+<td>p = 1: N ≥ 2^17 (128 MiB), r = 8</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>p = 2: N ≥ 2^16 (64 MiB), r = 8</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>p ≥ 3: N ≥ 2^15 (32 MiB), r = 8</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>bcrypt</td>
+<td><a href="https://www.researchgate.net/publication/2519476_A_Future-Adaptable_Password_Scheme">A Future-Adaptable Password Scheme</a></td>
+<td>cost ≥ 10</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>PBKDF2-HMAC-SHA-512</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/132/final">NIST SP 800-132</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td>iterations ≥ 210,000</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>PBKDF2-HMAC-SHA-256</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/132/final">NIST SP 800-132</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td>iterations ≥ 600,000</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>PBKDF2-HMAC-SHA-1</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/132/final">NIST SP 800-132</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td>iterations ≥ 1,300,000</td>
+<td style="text-align: center;">L</td>
+</tr>
+</tbody>
+</table>
+<p>Approved password-based key derivations functions can be used for password storage.</p>
+<h2 id="key-derivation-functions-kdfs">Key Derivation Functions (KDFs)</h2>
+<h3 id="general-key-derivation-functions">General Key Derivation Functions</h3>
+<table>
+<thead>
+<tr>
+<th>KDF</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HKDF</td>
+<td><a href="https://www.rfc-editor.org/info/rfc5869">RFC 5869</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>TLS 1.2 PRF</td>
+<td><a href="https://www.rfc-editor.org/info/rfc5246">RFC 5246</a></td>
+<td style="text-align: center;">L</td>
+</tr>
+<tr>
+<td>MD5-based KDFs</td>
+<td><a href="https://www.rfc-editor.org/info/rfc1321">RFC 1321</a></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>SHA-1-based KDFs</td>
+<td><a href="https://www.rfc-editor.org/info/rfc3174">RFC 3174</a> &amp; <a href="https://www.rfc-editor.org/info/rfc6194">RFC 6194</a></td>
+<td style="text-align: center;">D</td>
+</tr>
+</tbody>
+</table>
+<h3 id="password-based-key-derivation-functions">Password-based Key Derivation Functions</h3>
+<table>
+<thead>
+<tr>
+<th>KDF</th>
+<th>Reference</th>
+<th>Required Parameters</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>argon2id</td>
+<td><a href="https://www.rfc-editor.org/info/rfc9106">RFC 9106</a></td>
+<td>t = 1: m ≥ 47104 (46 MiB), p = 1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>t = 2: m ≥ 19456 (19 MiB), p = 1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>scrypt</td>
+<td><a href="https://www.rfc-editor.org/info/rfc7914">RFC 7914</a></td>
+<td>p = 1: N ≥ 2^17 (128 MiB), r = 8</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>p = 2: N ≥ 2^16 (64 MiB), r = 8</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td>p ≥ 3: N ≥ 2^15 (32 MiB), r = 8</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>PBKDF2-HMAC-SHA-512</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/132/final">NIST SP 800-132</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td>iterations ≥ 210,000</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>PBKDF2-HMAC-SHA-256</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/132/final">NIST SP 800-132</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td>iterations ≥ 600,000</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>PBKDF2-HMAC-SHA-1</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/132/final">NIST SP 800-132</a>, <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a></td>
+<td>iterations ≥ 1,300,000</td>
+<td style="text-align: center;">L</td>
+</tr>
+</tbody>
+</table>
+<h2 id="key-exchange-mechanisms">Key Exchange Mechanisms</h2>
+<p>This section provides additional information
+for V11.6 Public Key Cryptography.</p>
+<h3 id="kex-schemes">KEX Schemes</h3>
+<p>A security strength of 112 bits or above MUST be ensured for all Key Exchange schemes, and their implementation MUST follow the parameter choices in the following table.</p>
+<table>
+<thead>
+<tr>
+<th>Scheme</th>
+<th>Domain Parameters</th>
+<th>Forward Secrecy</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Finite Field Diffie-Hellman (FFDH)</td>
+<td>L &gt;= 3072 &amp; N &gt;= 256</td>
+<td>Yes</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Elliptic Curve Diffie-Hellman (ECDH)</td>
+<td>f &gt;= 256-383</td>
+<td>Yes</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Encrypted key transport with RSA-PKCS#1 v1.5</td>
+<td></td>
+<td>No</td>
+<td style="text-align: center;">D</td>
+</tr>
+</tbody>
+</table>
+<p>Where the following parameters are:</p>
+<ul>
+<li>k is the key size for RSA keys.</li>
+<li>L is the size of the public key and N is the size of the private key for finite field cryptography.</li>
+<li>f is the range of key sizes for ECC.</li>
+</ul>
+<p>Any new implementation MUST NOT use any scheme that is NOT compliant with <a href="https://csrc.nist.gov/pubs/sp/800/56/a/r3/final">NIST SP 800-56A</a> &amp; <a href="https://csrc.nist.gov/pubs/sp/800/56/b/r2/final">B</a> and <a href="https://csrc.nist.gov/pubs/sp/800/77/r1/final">NIST SP 800-77</a>. Specifically, IKEv1 MUST NOT be used in production.</p>
+<h3 id="diffie-hellman-groups">Diffie-Hellman groups</h3>
+<p>The following groups are approved for implementations of Diffie-Hellman key exchange. Security strengths are documented in <a href="https://csrc.nist.gov/pubs/sp/800/56/a/r3/final">NIST SP 800-56A</a>, Appendix D, and <a href="https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final">NIST SP 800-57 Part 1 Rev.5</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P-224, secp224r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>P-256, secp256r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>P-384, secp384r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>P-521, secp521r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>K-233, sect233k1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>K-283, sect283k1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>K-409, sect409k1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>K-571, sect571k1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>B-233, sect233r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>B-283, sect283r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>B-409, sect409r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>B-571, sect571r1</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Curve448</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Curve25519</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>MODP-2048</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>MODP-3072</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>MODP-4096</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>MODP-6144</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>MODP-8192</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ffdhe2048</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ffdhe3072</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ffdhe4096</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ffdhe6144</td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ffdhe8192</td>
+<td style="text-align: center;">A</td>
+</tr>
+</tbody>
+</table>
+<h2 id="message-authentication-codes-mac">Message Authentication Codes (MAC)</h2>
+<p>Message Authentication Codes (MACs) are cryptographic constructs used to verify the integrity and authenticity of a message. A MAC takes a message and a secret key as inputs and produces a fixed-size tag (the MAC value). MACs are widely used in secure communication protocols (e.g., TLS/SSL) to ensure that messages exchanged between parties are authentic and intact.</p>
+<table>
+<thead>
+<tr>
+<th>MAC Algorithm</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HMAC-SHA-256</td>
+<td><a href="https://www.rfc-editor.org/info/rfc2104">RFC 2104</a> &amp; <a href="https://csrc.nist.gov/pubs/fips/198-1/final">FIPS 198-1</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>HMAC-SHA-384</td>
+<td><a href="https://www.rfc-editor.org/info/rfc2104">RFC 2104</a> &amp; <a href="https://csrc.nist.gov/pubs/fips/198-1/final">FIPS 198-1</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>HMAC-SHA-512</td>
+<td><a href="https://www.rfc-editor.org/info/rfc2104">RFC 2104</a> &amp; <a href="https://csrc.nist.gov/pubs/fips/198-1/final">FIPS 198-1</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>KMAC128</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/185/final">NIST SP 800-185</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>KMAC256</td>
+<td><a href="https://csrc.nist.gov/pubs/sp/800/185/final">NIST SP 800-185</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>BLAKE3 (keyed_hash mode)</td>
+<td><a href="https://github.com/BLAKE3-team/BLAKE3-specs/raw/master/blake3.pdf">BLAKE3 one function, fast everywhere</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AES-CMAC</td>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc4493">RFC 4493</a> &amp; <a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38b.pdf">NIST SP 800-38B</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>AES-GMAC</td>
+<td><a href="https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf">NIST SP 800-38D</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>Poly1305-AES</td>
+<td><a href="https://cr.yp.to/mac/poly1305-20050329.pdf">The Poly1305-AES message-authentication code</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>HMAC-SHA-1</td>
+<td><a href="https://www.rfc-editor.org/info/rfc2104">RFC 2104</a> &amp; <a href="https://csrc.nist.gov/pubs/fips/198-1/final">FIPS 198-1</a></td>
+<td style="text-align: center;">L</td>
+</tr>
+<tr>
+<td>HMAC-MD5</td>
+<td><a href="https://www.rfc-editor.org/info/rfc1321">RFC 1321</a></td>
+<td style="text-align: center;">D</td>
+</tr>
+</tbody>
+</table>
+<h2 id="digital-signatures">Digital Signatures</h2>
+<p>Signature schemes MUST use approved key sizes and parameters per <a href="https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final">NIST SP 800-57 Part 1</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Signature Algorithm</th>
+<th>Reference</th>
+<th style="text-align: center;">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EdDSA (Ed25519, Ed448)</td>
+<td><a href="https://www.rfc-editor.org/info/rfc8032">RFC 8032</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>XEdDSA (Curve25519, Curve448)</td>
+<td><a href="https://signal.org/docs/specifications/xeddsa/">XEdDSA</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>ECDSA (P-256, P-384, P-521)</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/186-5/final">FIPS 186-5</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>RSASSA-PSS</td>
+<td><a href="https://www.rfc-editor.org/info/rfc8017">RFC 8017</a></td>
+<td style="text-align: center;">A</td>
+</tr>
+<tr>
+<td>RSA-SSA-PKCS#1 v1.5</td>
+<td><a href="https://www.rfc-editor.org/info/rfc8017">RFC 8017</a></td>
+<td style="text-align: center;">D</td>
+</tr>
+<tr>
+<td>DSA (any key size)</td>
+<td><a href="https://csrc.nist.gov/pubs/fips/186-4/final">FIPS 186-4</a></td>
+<td style="text-align: center;">D</td>
+</tr>
+</tbody>
+</table>
+<h2 id="post-quantum-encryption-standards">Post-Quantum Encryption Standards</h2>
+<p>Post-quantum cryptography (PQC) implementations should follow <a href="https://csrc.nist.gov/pubs/fips/203/final">FIPS-203</a>, <a href="https://csrc.nist.gov/pubs/fips/204/final">FIPS-204</a>, and <a href="https://csrc.nist.gov/pubs/fips/205/final">FIPS-205</a>. At this time, there are not many hardened code examples or reference implementations available for these standards. For further details, see the <a href="https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards">NIST announcement of the first three finalized post-quantum encryption standards (August 2024)</a>.</p>
+<p>The proposed <a href="https://datatracker.ietf.org/doc/draft-kwiatkowski-tls-ecdhe-mlkem/03/">mlkem768x25519</a> post-quantum hybrid TLS key agreement method is supported by major browsers such as <a href="https://www.mozilla.org/en-US/firefox/132.0/releasenotes/">Firefox release 132</a> and <a href="https://security.googleblog.com/2024/09/a-new-path-for-kyber-on-web.html">Chrome release 131</a>. It may be used in cryptographic testing environments or when available within industry- or government-approved libraries.</p><hr><small>From github.com/OWASP/ASVS, CC BY-SA 4.0. Converted to HTML; images removed.</small>

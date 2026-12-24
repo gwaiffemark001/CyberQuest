@@ -1,0 +1,38 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="account-provisioning-process">Account Provisioning Process</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-IDNT-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>The provisioning of accounts presents an opportunity for an attacker to create a valid account without application of the proper identification and authorization process.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Verify which accounts may provision other accounts and of what type.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Determine which roles are able to provision users and what sort of accounts they can provision.</p>
+<ul>
+<li>Is there any verification, vetting, and authorization of provisioning requests?</li>
+<li>Is there any verification, vetting, and authorization of de-provisioning requests?</li>
+<li>Can an administrator provision other administrators or just users?</li>
+<li>Can an administrator or other user provision accounts with privileges greater than their own?</li>
+<li>Can an administrator or user de-provision themselves?</li>
+<li>How are the files or resources owned by the de-provisioned user managed? Are they deleted? Is access transferred?</li>
+</ul>
+<h3 id="example">Example</h3>
+<p>In WordPress, only a username and an email address are required to provision a user, as shown below:</p>
+<p>\
+<em>Figure 7.3-1: WordPress User Add</em></p>
+<p>De-provisioning of users requires the administrator to select the users to be de-provisioned, select <strong>Delete</strong> from the <strong>Bulk actions</strong> menu, and then apply this action. WordPress then asks what to do with the content owned by each user: delete it, or attribute it to another user.</p>
+<p>\
+<em>Figure 7.3-2: WordPress Delete Users</em></p>
+<h2 id="tools">Tools</h2>
+<p>While the most thorough and accurate approach to completing this test is to conduct it manually, HTTP proxy tools can also be useful.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

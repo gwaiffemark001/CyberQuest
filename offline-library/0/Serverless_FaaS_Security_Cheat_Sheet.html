@@ -1,0 +1,202 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="serverless-faas-security-cheat-sheet">Serverless / FaaS Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Serverless computing (Functions as a Service — FaaS) platforms such as AWS Lambda, Azure Functions, and Google Cloud Functions simplify application development and scaling.
+However, the execution model (short-lived, event-driven functions running in managed environments) introduces unique security risks compared to traditional architectures.</p>
+<p>This cheat sheet provides best practices to secure serverless applications and minimize attack surfaces.</p>
+<h2 id="key-risks">Key Risks</h2>
+<ul>
+<li>Over-permissioned functions (broad IAM roles, <code>*</code> policies).</li>
+<li>Unvalidated event inputs (API Gateway, S3, Pub/Sub, IoT).</li>
+<li>Cold start data leakage (persistent state, side-channel timing).</li>
+<li>Function chaining abuse (compromised function invoking others).</li>
+<li>Shared environment risks (multi-tenant leakage, <code>/tmp</code> reuse).</li>
+<li>Hardcoded secrets in code or platform config.</li>
+<li>Excessive network access.</li>
+</ul>
+<h2 id="best-practices">Best Practices</h2>
+<h3 id="1-principle-of-least-privilege">1. Principle of Least Privilege</h3>
+<ul>
+<li>Assign minimal IAM permissions to each function.</li>
+<li>Use role-per-function (avoid shared high-privilege roles).</li>
+<li>Scope database/API keys to the smallest set of actions needed.</li>
+</ul>
+<p><strong>Bad IAM Policy (too broad):</strong></p>
+<pre><code class="language-json">{
+  &quot;Effect&quot;: &quot;Allow&quot;,
+  &quot;Action&quot;: &quot;*&quot;,
+  &quot;Resource&quot;: &quot;*&quot;
+}
+</code></pre>
+<p><strong>Good IAM Policy (scoped):</strong></p>
+<pre><code class="language-json">{
+  &quot;Effect&quot;: &quot;Allow&quot;,
+  &quot;Action&quot;: [&quot;dynamodb:GetItem&quot;, &quot;dynamodb:PutItem&quot;],
+  &quot;Resource&quot;: &quot;arn:aws:dynamodb:us-east-1:123456789012:table/Orders&quot;
+}
+</code></pre>
+<h3 id="2-environment-isolation">2. Environment Isolation</h3>
+<ul>
+<li>Disable default network access unless required (e.g. outbound internet access).</li>
+<li>Place functions in private subnets with controlled egress.</li>
+<li>Isolate sensitive functions (e.g. payment, auth) from general-purpose ones.</li>
+<li>Separate production vs. staging environments with strict boundaries.</li>
+</ul>
+<p><strong>AWS Lambda VPC Config (restrictive):</strong></p>
+<pre><code class="language-yaml">VpcConfig:
+  SubnetIds:
+    - subnet-123456
+  SecurityGroupIds:
+    - sg-restrict-outbound
+</code></pre>
+<h3 id="3-secure-function-invocation">3. Secure Function Invocation</h3>
+<ul>
+<li>Enforce authentication and authorization on all triggers (API Gateway, Pub/Sub, S3, IoT).</li>
+<li>Validate function-to-function calls with signed tokens or workload identities.</li>
+<li>Apply rate limiting and throttling to mitigate DoS and abuse.</li>
+</ul>
+<p><strong>API Gateway Authorizer Example (JWT validation):</strong></p>
+<pre><code class="language-json">{
+  &quot;Type&quot;: &quot;JWT&quot;,
+  &quot;IdentitySource&quot;: &quot;$request.header.Authorization&quot;,
+  &quot;Issuer&quot;: &quot;https://secure-idp.example.com/&quot;,
+  &quot;Audience&quot;: &quot;my-api-client&quot;
+}
+</code></pre>
+<h3 id="4-event-data-validation">4. Event Data Validation</h3>
+<ul>
+<li>Treat all event payloads as untrusted input.</li>
+<li>Apply strong input validation &amp; sanitization (length, type, format).</li>
+<li>Protect against common injection attacks (SQLi, XSS, JSON injection, deserialization).</li>
+<li>Strip unnecessary fields and metadata before processing.</li>
+</ul>
+<p>Example: Python input validation for Lambda</p>
+<pre><code class="language-python">import json
+import re
+
+def lambda_handler(event, context):
+    body = json.loads(event[&quot;body&quot;])
+    email = body.get(&quot;email&quot;, &quot;&quot;)
+
+    if not re.match(r&quot;[^@]+@[^@]+\.[^@]+&quot;, email):
+        return {&quot;statusCode&quot;: 400, &quot;body&quot;: &quot;Invalid email&quot;}
+
+    # process safely
+    return {&quot;statusCode&quot;: 200, &quot;body&quot;: &quot;OK&quot;}
+</code></pre>
+<h3 id="5-cold-start-execution-context-security">5. Cold Start &amp; Execution Context Security</h3>
+<ul>
+<li>Do not assume function runtime context is clean between invocations.</li>
+<li>Avoid storing secrets or temporary sensitive data in global/static variables.</li>
+<li>Protect against side-channel leaks (timing differences, leftover files in /tmp).</li>
+<li>For sensitive workloads, enforce single-use execution environments if the platform supports it.</li>
+</ul>
+<p><strong>Bad:</strong></p>
+<pre><code class="language-python"># Secret stays in global variable across invocations
+SECRET_KEY = &quot;hardcoded-secret&quot;
+</code></pre>
+<p><strong>Good:</strong></p>
+<pre><code class="language-python">import os
+from my_secrets_lib import get_secret
+
+def lambda_handler(event, context):
+    secret = get_secret(&quot;db-password&quot;)  # fetch fresh each time
+    ...
+</code></pre>
+<h3 id="6-secrets-management">6. Secrets Management</h3>
+<p>See the <a href="Secrets_Management_Cheat_Sheet.html">Secrets Management Cheat Sheet</a> for secret lifecycle controls.</p>
+<ul>
+<li>Fetch secrets at runtime from a vault or caching extension — not from platform-level function configuration (e.g. Lambda Environment Variables).</li>
+<li>Use ephemeral credentials (STS, workload identity federation).</li>
+<li>Rotate secrets automatically.</li>
+</ul>
+<p><strong>AWS Lambda Secret Fetch (Python via Parameters and Secrets Extension):</strong></p>
+<p><strong>Note:</strong> Ensure that the AWS Lambda Parameters and Secrets Extension is added and enabled for your function (for example, as a Lambda layer). Otherwise, <code>http://localhost:2773</code> will not be available and requests to it will fail.</p>
+<pre><code class="language-python">import os
+import json
+import urllib.request
+import urllib.parse
+
+def get_secret(secret_name):
+    &quot;&quot;&quot;
+    Retrieves a secret using the AWS Lambda Extension local endpoint.
+    This method is faster and more cost-effective due to local caching.
+    &quot;&quot;&quot;
+    # The extension provides a local HTTP endpoint on port 2773
+    encoded_name = urllib.parse.quote_plus(secret_name)
+
+    secrets_extension_endpoint = (
+        f&quot;http://localhost:2773/secretsmanager/get?secretId={encoded_name}&quot;
+    )
+
+    # Authenticate using the identity token provided by the Lambda environment.
+    # Fail fast if the token is missing to avoid confusing 4xx errors.
+    session_token = os.environ.get(&quot;AWS_SESSION_TOKEN&quot;)
+    if not session_token:
+        raise RuntimeError(
+            &quot;Missing AWS_SESSION_TOKEN required for &quot;
+            &quot;Parameters and Secrets Extension authentication.&quot;
+        )
+
+    headers = {
+        &quot;X-Aws-Parameters-Secrets-Token&quot;: session_token
+    }
+
+    request = urllib.request.Request(
+        secrets_extension_endpoint,
+        headers=headers,
+        method=&quot;GET&quot;
+    )
+
+    with urllib.request.urlopen(request, timeout=3) as response:
+        if response.status != 200:
+            raise Exception(
+                f&quot;Error retrieving secret: {response.read().decode('utf-8')}&quot;
+            )
+
+        response_json = json.loads(response.read())
+        secret_string = response_json[&quot;SecretString&quot;]
+
+        return json.loads(secret_string)
+</code></pre>
+<h3 id="7-monitoring-logging">7. Monitoring &amp; Logging</h3>
+<ul>
+<li>Use centralized logging (CloudWatch, Azure Monitor, GCP Logging).</li>
+<li>Mask secrets and PII.</li>
+</ul>
+<p>Example: Redacting fields</p>
+<pre><code class="language-python">import logging
+
+def log_event(event):
+    safe_event = {k: (&quot;***&quot; if &quot;password&quot; in k else v) for k,v in event.items()}
+    logging.info(safe_event)
+</code></pre>
+<h3 id="8-supply-chain-security">8. Supply Chain Security</h3>
+<ul>
+<li>Scan dependencies (<code>npm audit</code>, <code>pip-audit</code>, <code>safety</code>).</li>
+<li>Use minimal deployment packages.</li>
+<li>Follow the <a href="Software_Supply_Chain_Security_Cheat_Sheet.html#enforce-code-signing">code signing guidance</a> to sign deployment packages and verify signatures against an approved publisher before deployment. A checksum alone does not authenticate the publisher.</li>
+</ul>
+<p>For AWS Lambda, use <a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-codesigning.html">code signing configurations</a> with allowed signing profiles and <code>UntrustedArtifactOnDeployment</code> set to <code>Enforce</code>; the default <code>Warn</code> setting allows deployments that fail expiry, publisher, or revocation checks. Layers added to functions with code signing enabled must also be signed by an allowed profile.</p>
+<h2 id="dos-and-donts">Do’s and Don’ts</h2>
+<p><strong>Do</strong>:</p>
+<ul>
+<li>Enforce least privilege per function.</li>
+<li>Validate all event inputs.</li>
+<li>Fetch secrets from vaults, not platform config.</li>
+<li>Restrict network egress.</li>
+<li>Monitor invocations and logs.</li>
+</ul>
+<p><strong>Don’t</strong>:</p>
+<ul>
+<li>Hardcode secrets in code or configs.</li>
+<li>Assume clean runtime between invocations.</li>
+<li>Give <code>*</code> IAM permissions.</li>
+<li>Leave sensitive data in <code>/tmp</code> or globals.</li>
+<li>Trust event sources blindly.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/best-practices.html">AWS Lambda: Best practices</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-functions/security-concepts">Azure Functions: Security concepts</a></li>
+<li><a href="https://docs.cloud.google.com/run/docs/securing/security">Google Cloud Run: Security</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

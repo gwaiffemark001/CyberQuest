@@ -1,0 +1,37 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="cp">cp</h1>
+<blockquote>
+<p>Copy files and directories.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Copy a file to another location:</li>
+</ul>
+<p><code>cp {{path/to/source_file}} {{path/to/target_file}}</code></p>
+<ul>
+<li>Copy a file into another directory, keeping the filename:</li>
+</ul>
+<p><code>cp {{path/to/source_file}} {{path/to/target_parent_directory}}</code></p>
+<ul>
+<li>Recursively copy a directory's contents to another location (if the destination exists, the directory is copied inside it):</li>
+</ul>
+<p><code>cp {{[-r|--recursive]}} {{path/to/source_directory}} {{path/to/target_directory}}</code></p>
+<ul>
+<li>Copy a directory recursively, in verbose mode (shows files as they are copied) and preserve permission, timestamps, and symlinks:</li>
+</ul>
+<p><code>cp {{[-vra|--verbose --recursive --archive]}} {{path/to/source_directory}} {{path/to/target_directory}}</code></p>
+<ul>
+<li>Copy multiple files at once to a directory:</li>
+</ul>
+<p><code>cp {{[-t|--target-directory]}} {{path/to/destination_directory}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Copy all files with a specific extension to another location, in interactive mode (prompts user before overwriting):</li>
+</ul>
+<p><code>cp {{[-i|--interactive]}} {{*.ext}} {{path/to/target_directory}}</code></p>
+<ul>
+<li>Follow symbolic links before copying:</li>
+</ul>
+<p><code>cp {{[-L|--dereference]}} {{link}} {{path/to/target_directory}}</code></p>
+<ul>
+<li>Use the path to the source files given from the command line, creating any missing intermediate directories when copying:</li>
+</ul>
+<p><code>cp --parents {{source/path/to/file}} {{path/to/target_directory}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,38 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="tar">tar</h1>
+<blockquote>
+<p>Archiving utility.
+Often combined with a compression method, such as <code>gzip</code> or <code>bzip2</code>.
+More information: <a href="https://www.gnu.org/software/tar/manual/tar.html">https://www.gnu.org/software/tar/manual/tar.html</a>.</p>
+</blockquote>
+<ul>
+<li>[c]reate an archive and write it to a [f]ile:</li>
+</ul>
+<p><code>tar cf {{path/to/target.tar}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>[c]reate a g[z]ipped archive and write it to a [f]ile:</li>
+</ul>
+<p><code>tar czf {{path/to/target.tar.gz}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>[c]reate a g[z]ipped (compressed) archive from a directory using relative paths:</li>
+</ul>
+<p><code>tar czf {{path/to/target.tar.gz}} {{[-C|--directory]}} {{path/to/directory}} .</code></p>
+<ul>
+<li>E[x]tract a (compressed) archive [f]ile into the current directory [v]erbosely:</li>
+</ul>
+<p><code>tar xvf {{path/to/source.tar.ext}}</code></p>
+<ul>
+<li>E[x]tract a (compressed) archive [f]ile into the target directory:</li>
+</ul>
+<p><code>tar xf {{path/to/source.tar.ext}} {{[-C|--directory]}} {{path/to/directory}}</code></p>
+<ul>
+<li>[c]reate a compressed archive and write it to a [f]ile, using the file extension to [a]utomatically determine the compression program:</li>
+</ul>
+<p><code>tar caf {{path/to/target.tar.xz}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Lis[t] the contents of a tar [f]ile [v]erbosely:</li>
+</ul>
+<p><code>tar tvf {{path/to/source.tar}}</code></p>
+<ul>
+<li>E[x]tract files matching a pattern from an archive [f]ile:</li>
+</ul>
+<p><code>tar xf {{path/to/source.tar}} --wildcards "{{*.html}}"</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

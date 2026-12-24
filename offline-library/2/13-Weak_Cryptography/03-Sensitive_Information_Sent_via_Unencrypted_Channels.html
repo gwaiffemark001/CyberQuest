@@ -1,0 +1,132 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="sensitive-information-sent-via-unencrypted-channels">Sensitive Information Sent via Unencrypted Channels</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CRYP-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Sensitive data must be protected when it is transmitted through the network. If data is transmitted over HTTPS or encrypted in another way, the protection mechanism must not have limitations or vulnerabilities, as explained in the broader article <a href="01-Weak_Transport_Layer_Security.html">Weak Transport Layer Security</a> and in other OWASP documentation:</p>
+<ul>
+<li><a href="https://owasp.org/Top10/2025/A04_2025-Cryptographic_Failures/">A04:2025 Cryptographic Failures</a>.</li>
+<li><a href="https://github.com/OWASP/ASVS/blob/master/4.0/en/0x17-V9-Communications.md">OWASP ASVS - Verification V9</a>.</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Protection_Cheat_Sheet.html">Transport Layer Protection Cheat Sheet</a>.</li>
+</ul>
+<p>As a rule of thumb, if data must be protected when it is stored, this data must also be protected during transmission. Some examples for sensitive data are:</p>
+<ul>
+<li>Information used in authentication, such as credentials, PINs, session identifiers, tokens, and cookies</li>
+<li>Information protected by laws, regulations, or specific organizational policy, such as credit cards, medical records, and personal data</li>
+</ul>
+<p>If the application transmits sensitive information via unencrypted channels such as HTTP, it is considered a security risk. Attackers can take over accounts by <a href="https://owasp.org/www-community/attacks/Manipulator-in-the-middle_attack">sniffing network traffic</a>. Some examples are Basic authentication which sends authentication credentials in plain-text over HTTP, form based authentication credentials sent via HTTP, or plain-text transmission of any other information considered sensitive due to regulations, laws, organizational policy or application business logic.</p>
+<p>Examples for Personal Identifying Information (PII) are:</p>
+<ul>
+<li>Social security numbers</li>
+<li>Bank account numbers</li>
+<li>Passport information</li>
+<li>Healthcare related information</li>
+<li>Medical insurance information</li>
+<li>Student information</li>
+<li>Credit and debit card numbers</li>
+<li>Driver's license and state ID information</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify sensitive information transmitted through the various channels.</li>
+<li>Assess the privacy and security of the channels used.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Various types of information that must be protected could be transmitted by the application in clear text. To check if this information is transmitted over HTTP instead of HTTPS, capture traffic between a client and web application server that needs credentials. For any message containing sensitive data, verify the exchange occurred using HTTPS. See more information about insecure transmission of credentials <a href="https://owasp.org/Top10/2025/A04_2025-Cryptographic_Failures/">A04:2025 Cryptographic Failures</a> or <a href="https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Protection_Cheat_Sheet.html">Transport Layer Protection Cheat Sheet</a>.</p>
+<h3 id="basic-authentication-over-http">Basic Authentication over HTTP</h3>
+<p>A typical example is the usage of Basic Authentication over HTTP. When using Basic Authentication, user credentials are encoded rather than encrypted, and are sent as HTTP headers. The example below uses <a href="https://curl.se/">curl</a> to test for this issue. Note how the application asks for Basic authentication over HTTP rather than HTTPS, so the <code>Authorization</code> header the browser sends next carries the Base64-encoded username and password in clear text.</p>
+<pre><code class="language-bash">$ curl -is http://example.com/restricted/
+HTTP/1.1 401 Unauthorized
+Server: nginx
+Date: Tue, 15 Dec 2026 10:00:00 GMT
+Content-Type: text/html
+Content-Length: 172
+Connection: keep-alive
+WWW-Authenticate: Basic realm=&quot;Restricted Area&quot;
+
+&lt;html&gt;
+&lt;head&gt;&lt;title&gt;401 Authorization Required&lt;/title&gt;&lt;/head&gt;
+&lt;body&gt;
+&lt;center&gt;&lt;h1&gt;401 Authorization Required&lt;/h1&gt;&lt;/center&gt;
+&lt;hr&gt;&lt;center&gt;nginx&lt;/center&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+<h3 id="form-based-authentication-performed-over-http">Form-Based Authentication Performed over HTTP</h3>
+<p>Another typical example is authentication forms which transmit user authentication credentials over HTTP. In the example below, the <code>action</code> attribute of the form uses HTTP. It is also possible to see this issue by examining the HTTP traffic with an intercepting proxy.</p>
+<pre><code class="language-html">&lt;form action=&quot;http://example.com/login&quot;&gt;
+    &lt;label for=&quot;username&quot;&gt;User:&lt;/label&gt; &lt;input type=&quot;text&quot; id=&quot;username&quot; name=&quot;username&quot; value=&quot;&quot;/&gt;&lt;br /&gt;
+    &lt;label for=&quot;password&quot;&gt;Password:&lt;/label&gt; &lt;input type=&quot;password&quot; id=&quot;password&quot; name=&quot;password&quot; value=&quot;&quot;/&gt;
+    &lt;input type=&quot;submit&quot; value=&quot;Login&quot;/&gt;
+&lt;/form&gt;
+</code></pre>
+<p>If forced browsing to an HTTP endpoint is not possible in a browser (for example due to HSTS or cache behavior), request the same endpoint with <a href="https://curl.se/">curl</a> and inspect the response directly. A properly protected endpoint should immediately return a 3XX response that redirects to an HTTPS URL.</p>
+<pre><code class="language-bash">$ curl -kis -o /dev/null -D - http://example.com/login
+HTTP/1.1 301 Moved Permanently
+Location: https://example.com/login
+</code></pre>
+<p>If the server responds with 200, serves content over HTTP, or redirects to another HTTP endpoint, then sensitive information may still be exposed over unencrypted transport.</p>
+<h3 id="cookie-containing-session-id-sent-over-http">Cookie Containing Session ID Sent over HTTP</h3>
+<p>The Session ID Cookie must be transmitted over protected channels. If the cookie does not have the <a href="../10-Session_Management/02-Cookies_Attributes.html">Secure flag</a> set, it is permitted for the application to transmit it unencrypted. Note below the setting of the cookie is done without the Secure flag, and the entire login process is performed in HTTP and not HTTPS.</p>
+<pre><code class="language-http">https://secure.example.com/login
+
+POST /login HTTP/1.1
+Host: secure.example.com
+[...]
+Referer: https://secure.example.com/
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 188
+
+HTTP/1.1 302 Found
+Location: https://secure.example.com/home
+Set-Cookie: JSESSIONID=BD99F321233AF69593EDF52B123B5BDA; Path=/; Domain=example.com; HttpOnly; SameSite=Lax
+[...]
+</code></pre>
+<pre><code class="language-http">http://example.com/private
+
+GET /private HTTP/1.1
+Host: example.com
+[...]
+Referer: https://secure.example.com/login
+Cookie: JSESSIONID=BD99F321233AF69593EDF52B123B5BDA;
+
+HTTP/1.1 200 OK
+[...]
+</code></pre>
+<h3 id="password-reset-change-password-or-other-account-manipulation-over-http">Password Reset, Change Password, or Other Account Manipulation over HTTP</h3>
+<p>If the web application has features that allow a user to change an account or call a different service with credentials, verify all of those interactions use HTTPS. The interactions to test include forms that:</p>
+<ul>
+<li>Allow users to handle a forgotten password or other credentials.</li>
+<li>Allow users to edit credentials.</li>
+<li>Require the user to authenticate with another provider (for example, payment processing).</li>
+</ul>
+<h3 id="testing-password-sensitive-information-in-source-code-or-logs">Testing Password Sensitive Information in Source Code or Logs</h3>
+<p>Use one of the following techniques to search for sensitive information.</p>
+<p>Check if a password or encryption key is hardcoded in the source code or configuration files.</p>
+<p><code>grep -r -E "Pass | password | pwd |user | guest| admin | encry | key | decrypt | sharekey " ./PathToSearch/</code></p>
+<p>Check if logs or source code contain phone number, email address, ID or any other PII. Change the regular expression based on the format of the PII.</p>
+<p><code>grep -r " {2\}[0-9]\{6\} "  ./PathToSearch/</code></p>
+<h2 id="remediation">Remediation</h2>
+<p>Use HTTPS for the whole web site and redirect any HTTP requests to HTTPS.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://curl.se/">curl</a></li>
+<li><a href="https://man7.org/linux/man-pages/man1/egrep.1.html">grep</a></li>
+<li><a href="https://www.wireshark.org/">Wireshark</a></li>
+<li><a href="https://www.tcpdump.org/">tcpdump</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/www-community/vulnerabilities/Insecure_Transport">OWASP Insecure Transport</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.html">OWASP HTTP Strict Transport Security Cheat Sheet</a></li>
+<li><a href="https://letsencrypt.org">Let's Encrypt</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

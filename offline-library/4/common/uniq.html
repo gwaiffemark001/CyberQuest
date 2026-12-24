@@ -1,0 +1,39 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="uniq">uniq</h1>
+<blockquote>
+<p>Output the unique lines from an input or file.
+Since it does not detect repeated lines unless they are adjacent, we need to sort them first.
+See also: <code>sort</code>.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/uniq-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/uniq-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Display each line once:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq</code></p>
+<ul>
+<li>Display only unique lines:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-u|--unique]}}</code></p>
+<ul>
+<li>Display only duplicate lines:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-d|--repeated]}}</code></p>
+<ul>
+<li>Display each line once without case sensitivity:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-i|--ignore-case]}}</code></p>
+<ul>
+<li>Display number of occurrences of each line along with that line:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-c|--count]}}</code></p>
+<ul>
+<li>Display number of occurrences of each line, sorted by the most frequent:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-c|--count]}} | sort {{[-nr|--numeric-sort --reverse]}}</code></p>
+<ul>
+<li>Compare only the first 10 characters on each line for uniqueness:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-w|--check-chars]}} 10</code></p>
+<ul>
+<li>Compare text after the first 5 characters on each line for uniqueness:</li>
+</ul>
+<p><code>sort {{path/to/file}} | uniq {{[-s|--skip-chars]}} 5</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

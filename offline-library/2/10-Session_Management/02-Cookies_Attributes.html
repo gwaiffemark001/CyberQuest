@@ -1,0 +1,151 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="cookies-attributes">Cookies Attributes</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-SESS-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Web Cookies (herein referred to as cookies) are often a key attack vector for malicious users (typically targeting other users) and the application should always take due diligence to protect cookies.</p>
+<p>HTTP is a stateless protocol, meaning that it doesn't hold any reference to requests being sent by the same user. In order to fix this issue, sessions were created and appended to HTTP requests. Browsers, as discussed in <a href="../15-Client-side/11-Browser_Storage.html">testing browser storage</a>, contain a multitude of storage mechanisms. In that section of the guide, each is discussed thoroughly.</p>
+<p>The most used session storage mechanism in browsers is cookie storage. Cookies can be set by the server, by including a <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"><code>Set-Cookie</code></a> header in the HTTP response or via JavaScript. Cookies can be used for a multitude of reasons, such as:</p>
+<ul>
+<li>session management</li>
+<li>personalization</li>
+<li>tracking</li>
+</ul>
+<p>In order to secure cookie data, the industry has developed means to help lock down these cookies and limit their attack surface. Over time cookies have become a preferred storage mechanism for web applications, as they allow great flexibility in use and protection.</p>
+<p>The means to protect the cookies are:</p>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Creating_cookies">Cookie Attributes</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Cookie_prefixes">Cookie Prefixes</a></li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Ensure that the proper security configuration is set for cookies.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Below, a description of every attribute and prefix will be discussed. The tester should validate that they are being used properly by the application. Cookies can be reviewed by using an <a href="#intercepting-proxy">intercepting proxy</a>, or by reviewing the browser's cookie jar.</p>
+<h3 id="cookie-attributes">Cookie Attributes</h3>
+<h4 id="secure-attribute">Secure Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#Secure"><code>Secure</code></a> attribute tells the browser to only send the cookie if the request is being sent over a secure channel such as <code>HTTPS</code>. This will help protect the cookie from being passed in unencrypted requests. If the application can be accessed over both <code>HTTP</code> and <code>HTTPS</code>, an attacker could be able to redirect the user to send their cookie as part of non-protected requests.</p>
+<h4 id="httponly-attribute">HttpOnly Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#HttpOnly"><code>HttpOnly</code></a> attribute is used to help prevent attacks such as session leakage, since it does not allow the cookie to be accessed via a client-side script such as JavaScript.</p>
+<blockquote>
+<p>This doesn't limit the whole attack surface of XSS attacks, as an attacker could still send request in place of the user, but limits immensely the reach of XSS attack vectors.</p>
+</blockquote>
+<h4 id="domain-attribute">Domain Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Scope_of_cookies"><code>Domain</code></a> attribute is used to compare the cookie's domain against the domain of the server for which the HTTP request is being made. If the domain matches or if it is a subdomain, then the <a href="#path-attribute"><code>path</code></a> attribute will be checked next.</p>
+<p>Only hosts that belong to the specified domain can set a cookie for that domain. Additionally, the <code>domain</code> attribute cannot be a top level domain (such as <code>.gov</code> or <code>.com</code>) to prevent servers from setting arbitrary cookies for another domain (such as setting a cookie for <code>owasp.org</code>). If the domain attribute is not set, then the hostname of the server that generated the cookie is used as the default value of the <code>domain</code>.</p>
+<p>For example, if a cookie is set by an application at <code>app.mydomain.com</code> with no domain attribute set, then the cookie would be resubmitted for all subsequent requests for <code>app.mydomain.com</code>, but not its subdomains (such as <code>hacker.app.mydomain.com</code>), or to <code>otherapp.mydomain.com</code>. (However, older versions of Edge/IE behave differently, and do send these cookies to subdomains.) If a developer wanted to loosen this restriction, then they could set the <code>domain</code> attribute to <code>mydomain.com</code>. In this case the cookie would be sent to all requests for <code>app.mydomain.com</code> and <code>mydomain.com</code> subdomains, such as <code>hacker.app.mydomain.com</code>, and even <code>bank.mydomain.com</code>. If there was a vulnerable server on a subdomain (for example, <code>otherapp.mydomain.com</code>) and the <code>domain</code> attribute has been set too loosely (for example, <code>mydomain.com</code>), then the vulnerable server could be used to harvest cookies (such as session tokens) across the full scope of <code>mydomain.com</code>.</p>
+<h4 id="path-attribute">Path Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Scope_of_cookies"><code>Path</code></a> attribute plays a major role in setting the scope of the cookies in conjunction with the <a href="#domain-attribute"><code>domain</code></a>. In addition to the domain, the URL path that the cookie is valid for can be specified. If the domain and path match, then the cookie will be sent in the request. Just as with the domain attribute, if the path attribute is set too loosely, then it could leave the application vulnerable to attacks by other applications on the same server. For example, if the path attribute was set to the web server root <code>/</code>, then the application cookies will be sent to every application within the same domain (if multiple application reside under the same server). A couple of examples for multiple applications under the same server:</p>
+<ul>
+<li><code>path=/bank</code></li>
+<li><code>path=/private</code></li>
+<li><code>path=/docs</code></li>
+<li><code>path=/docs/admin</code></li>
+</ul>
+<p>A narrow <code>Path</code> does not isolate an application from others on the same host, though. <code>Path</code> only decides which requests carry the cookie, and <a href="https://www.rfc-editor.org/rfc/rfc6265#section-4.1.2.4">RFC 6265</a> warns that it "cannot be relied upon for security". A page on any other path of the same origin can still read a cookie that is not <code>HttpOnly</code>, for example by loading a page under the cookie's path in an iframe and reading its <code>document.cookie</code>. Applications that must not share cookies should be served from separate hosts instead.</p>
+<h4 id="expires-attribute">Expires Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Permanent_cookies"><code>Expires</code></a> attribute is used to:</p>
+<ul>
+<li>set persistent cookies</li>
+<li>limit lifespan if a session lives for too long</li>
+<li>remove a cookie forcefully by setting it to a past date</li>
+</ul>
+<p>Unlike <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Session_cookies">session cookies</a>, persistent cookies will be used by the browser until the cookie expires. Once the expiration date has exceeded the time set, the browser will delete the cookie.</p>
+<h4 id="samesite-attribute">SameSite Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#SameSite_cookies"><code>SameSite</code></a> attribute can be used to assert whether a cookie should be sent along with cross-site requests. This feature allows the server to mitigate the risk of cross-site information leakage. In some cases, it is used too as a risk reduction (or defense in depth mechanism) strategy to prevent <a href="05-Cross_Site_Request_Forgery.html">cross-site request forgery</a> attacks. This attribute can be configured in three different modes:</p>
+<ul>
+<li><code>Strict</code></li>
+<li><code>Lax</code></li>
+<li><code>None</code></li>
+</ul>
+<p><code>SameSite</code> compares <a href="https://developer.mozilla.org/en-US/docs/Glossary/Site">sites</a>, not origins. A site is the scheme and registrable domain, such as <code>https://mydomain.com</code>, so <code>https://app.mydomain.com</code> and <code>https://otherapp.mydomain.com</code> are the same site even though they are different origins. <code>SameSite</code> does not restrict requests between them. If an attacker controls any subdomain of the same site, for example through XSS or a <a href="../06-Configuration_and_Deployment_Management/08-Subdomain_Takeover.html">subdomain takeover</a>, they can send requests to the application that include its cookies, even <code>Strict</code> ones. When you assess how much protection <code>SameSite</code> provides, consider every subdomain of the site.</p>
+<h5 id="strict-value">Strict Value</h5>
+<p>The <code>Strict</code> value is the most restrictive usage of <code>SameSite</code>. The browser sends the cookie only on requests that come from the same site that set it, and never on cross-site requests, including top-level navigations such as following a link from another site. This value is especially recommended for actions performed within the same site. However, it can affect the navigation experience with some session management systems. When a signed-in user follows a link to the application from another site, such as a webmail client, the browser does not send the cookie on that first request, so the user appears to be signed out. The cookie is sent again on the next same-site request, such as when the user follows a link within the application.</p>
+<h5 id="lax-value">Lax Value</h5>
+<p>The <code>Lax</code> value is less restrictive than <code>Strict</code>. It allows the cookie to be sent on cross-site top-level navigations that use a "safe" HTTP method (in practice, <code>GET</code>) - for example, when a user follows a link from another site. It does not send the cookie on cross-site subresource requests, such as those triggered by <code>&lt;img&gt;</code>, <code>&lt;script&gt;</code>, or <code>&lt;iframe&gt;</code> tags, <code>fetch()</code>, or <code>XMLHttpRequest</code>, and it does not send the cookie on cross-site navigations that use <code>POST</code> or other unsafe methods.</p>
+<p>Starting in 2020, Chromium-based browsers (Chrome, Edge, Opera) treat any cookie set without an explicit <code>SameSite</code> attribute as <code>SameSite=Lax</code> by default. Firefox and Safari do not apply that default. In those browsers a cookie that omits <code>SameSite</code> remains eligible to be sent on cross-site requests, subject instead to their own tracking-prevention and third-party-cookie controls (Firefox's Enhanced Tracking Protection / Total Cookie Protection, Safari's Intelligent Tracking Prevention). Note that omitting the attribute is not the same as setting <a href="#none-value"><code>SameSite=None</code></a>, which is an explicit value that additionally requires the <a href="#secure-attribute"><code>Secure</code></a> attribute in order to be accepted. Those tracking-prevention controls are privacy mechanisms rather than a substitute for setting <code>SameSite</code>, and they behave differently from an explicit <code>SameSite=Lax</code> restriction. Testers should not assume a cookie is protected against CSRF just because a cross-site request appears to be blocked in Firefox or Safari - verify the actual <code>Set-Cookie</code> header rather than inferring protection from observed browser behavior.</p>
+<p>When a Chromium-based browser applies <code>Lax</code> by default, it uses a <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#samesitesamesite-value">more permissive version of <code>Lax</code></a>: a cookie without a <code>SameSite</code> attribute is still sent on cross-site top-level <code>POST</code> requests for two minutes after it is set. Cookies that explicitly set <code>SameSite=Lax</code> do not get this exception. This means a cross-site <code>POST</code> sent shortly after the user signs in can still carry a session cookie that has no <code>SameSite</code> attribute.</p>
+<h5 id="none-value">None Value</h5>
+<p>The <code>None</code> value specifies that the browser will send the cookie in all contexts, including cross-site requests (the normal behavior before the implementation of <code>SameSite</code>). A cookie that sets <code>SameSite=None</code> must also set the <a href="#secure-attribute"><code>Secure</code></a> attribute, for example <code>SameSite=None; Secure</code>. Chromium-based browsers and Firefox reject a <code>SameSite=None</code> cookie without <code>Secure</code>, so the cookie is not stored at all. Safari does not enforce this requirement (see the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#browser_compatibility">browser compatibility table on MDN</a>).</p>
+<h4 id="partitioned-attribute">Partitioned Attribute</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#partitioned"><code>Partitioned</code></a> attribute opts a cookie into <a href="https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies/Partitioned_cookies">Cookies Having Independent Partitioned State (CHIPS)</a>. The browser stores the cookie separately for each top-level <a href="https://developer.mozilla.org/en-US/docs/Glossary/Site">site</a>, which is the site shown in the address bar. It sends the cookie only under the top-level site where it was created. For example, <code>widget.example</code> sets a partitioned cookie while embedded in <code>shop.example</code>. The browser does not send that cookie when another site embeds <code>widget.example</code>, or when the user visits <code>widget.example</code> directly.</p>
+<p>A partitioned cookie must also set the <a href="#secure-attribute"><code>Secure</code></a> attribute. To work in an embedded context across browsers, it also needs <code>SameSite=None</code>, because browsers do not send <code>Lax</code> or <code>Strict</code> cookies on cross-site subresource requests. Use the <a href="#host-prefix"><code>__Host-</code></a> prefix unless the cookie must be shared between subdomains. For example: <code>Set-Cookie: __Host-SID=&lt;session token&gt;; Path=/; Secure; HttpOnly; SameSite=None; Partitioned</code>.</p>
+<p>This attribute is mainly useful for applications that other sites embed, such as chat, map, or payment frames. To test it:</p>
+<ol>
+<li>Find the cookies that the application sets with <code>SameSite=None</code>.</li>
+<li>Check whether each cookie sets <code>Partitioned</code>. Review the <code>Set-Cookie</code> header, or the Partition key site column under Application &gt; Storage &gt; Cookies in Chrome DevTools.</li>
+<li>Load the application in an <code>iframe</code> under one top-level site, and use the feature that sets the cookie.</li>
+<li>Load the application in an <code>iframe</code> under a different top-level site, and inspect the <code>Cookie</code> header of the request to the application. The browser must not send a partitioned cookie that it stored under the first site.</li>
+</ol>
+<p>Use a normal Chrome window for steps three and four. Chrome allows unpartitioned third-party cookies by default, so only the <code>Partitioned</code> attribute decides the result. Firefox, Safari, and Chrome's Incognito mode <a href="#third-party-cookie-restrictions">restrict third-party cookies</a> by default, so a cookie without <code>Partitioned</code> may also be missing under the second site.</p>
+<p>A missing <code>Partitioned</code> attribute is not always a finding. Where the browser allows third-party cookies, it sends a <code>SameSite=None</code> cookie without <code>Partitioned</code> to the embedded application on every site that embeds it, including an attacker's site. Adding the attribute is useful hardening when the cookie only holds state for one embedding site, such as a chat session. Do not recommend it for a cookie that must be shared across top-level sites, such as a single sign-on session checked from an <code>iframe</code>. The browser would not send a partitioned cookie under the other sites, so the feature would stop working.</p>
+<p><code>Partitioned</code> does not replace <code>SameSite</code> as a defense against cross-site request forgery. It stops the browser from sending the cookie when an attacker's site embeds the application, but a top-level navigation lands on the application's own site. A cross-site form <code>POST</code> still includes a <code>SameSite=None; Partitioned</code> cookie that the application set while it was the top-level site.</p>
+<h4 id="third-party-cookie-restrictions">Third-Party Cookie Restrictions</h4>
+<p>Browsers handle <a href="https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies">third-party cookies</a> differently by default:</p>
+<ul>
+<li>Chrome allows third-party cookies, except in Incognito mode.</li>
+<li>Firefox gives third-party cookies a separate cookie jar for each top-level site, which it calls Total Cookie Protection.</li>
+<li>Safari blocks third-party cookies. Starting with <a href="https://webkit.org/blog/17640/webkit-features-for-safari-26-2/">Safari 26.2</a>, it allows them if they set <code>Partitioned</code>.</li>
+<li>Other Chromium-based browsers, such as Edge and Brave, add their own tracking protection, so their defaults differ from Chrome's.</li>
+</ul>
+<p>Browsers that do not support <code>Partitioned</code> ignore the attribute and treat the cookie as an unpartitioned cookie (see the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#browser_compatibility">browser compatibility table on MDN</a>). These defaults also affect whether a proof of concept works. See <a href="05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery</a> and <a href="../15-Client-side/12-Cross_Site_Script_Inclusion.html">Cross Site Script Inclusion</a>.</p>
+<h3 id="cookie-prefixes">Cookie Prefixes</h3>
+<p>By design cookies do not have the capabilities to guarantee the integrity and confidentiality of the information stored in them. Those limitations make it impossible for a server to have confidence about how a given cookie's attributes were set at creation. In order to give the servers such features in a backwards-compatible way, the industry has introduced the concept of <a href="https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis#section-4.1.3"><code>Cookie Name Prefixes</code></a> to facilitate passing such details embedded as part of the cookie name.</p>
+<h4 id="host-prefix">Host Prefix</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Cookie_prefixes"><code>__Host-</code></a> prefix expects cookies to fulfill the following conditions:</p>
+<ol>
+<li>The cookie must be set with the <a href="#secure-attribute"><code>Secure</code> attribute</a>.</li>
+<li>The cookie must be set from a URI considered secure by the user agent.</li>
+<li>Sent only to the host who set the cookie and MUST NOT include any <a href="#domain-attribute"><code>Domain</code> attribute</a>.</li>
+<li>The cookie must be set with the <a href="#path-attribute"><code>Path</code> attribute</a> with a value of <code>/</code> so it would be sent with every request to the host.</li>
+</ol>
+<p>For this reason, the cookie <code>Set-Cookie: __Host-SID=12345; Secure; Path=/</code> would be accepted while any of the following ones would always be rejected:
+<code>Set-Cookie: __Host-SID=12345</code>
+<code>Set-Cookie: __Host-SID=12345; Secure</code>
+<code>Set-Cookie: __Host-SID=12345; Domain=site.example</code>
+<code>Set-Cookie: __Host-SID=12345; Domain=site.example; Path=/</code>
+<code>Set-Cookie: __Host-SID=12345; Secure; Domain=site.example; Path=/</code></p>
+<h4 id="secure-prefix">Secure Prefix</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies#Cookie_prefixes"><code>__Secure-</code></a> prefix is less restrictive and can be introduced by adding the case-sensitive string <code>__Secure-</code> to the cookie name. Any cookie that matches the prefix <code>__Secure-</code> would be expected to fulfill the following conditions:</p>
+<ol>
+<li>The cookie must be set with the <code>Secure</code> attribute.</li>
+<li>The cookie must be set from a URI considered secure by the user agent.</li>
+</ol>
+<h4 id="prefix-case">Prefix Case</h4>
+<p>Servers should set prefixes with the exact case shown above, but browsers <a href="https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis#section-5.4">match both prefixes case-insensitively</a>, so <code>__SECURE-SID</code> and <code>__host-SID</code> must meet the same conditions. A browser that still matches the prefixes case-sensitively accepts such cookies without those conditions. If the application reads cookie names case-insensitively, a network attacker can use plain HTTP to set <code>__SeCuRe-SID=evil</code> in such a browser next to the real <code>__Secure-SID</code>, and the application cannot tell the two apart. The tester should check that the application looks up prefixed cookies by their exact name, for example by sending both <code>__Secure-SID</code> and <code>__SeCuRe-SID</code> with different values and confirming which one it uses.</p>
+<h3 id="strong-practices">Strong Practices</h3>
+<p>Based on the application needs, and how the cookie should function, the attributes and prefixes must be applied. The more the cookie is locked down, the better.</p>
+<p>Putting all this together, the most secure cookie attribute configuration is: <code>Set-Cookie: __Host-SID=&lt;session token&gt;; path=/; Secure; HttpOnly; SameSite=Strict</code>.</p>
+<h2 id="tools">Tools</h2>
+<h3 id="intercepting-proxy">Intercepting Proxy</h3>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a></li>
+<li><a href="https://portswigger.net">Web Proxy Burp Suite</a></li>
+</ul>
+<h3 id="browser-plug-in">Browser Plug-in</h3>
+<ul>
+<li>Browser developer tools (Application or Storage panel)</li>
+<li><a href="https://chromewebstore.google.com/detail/cookie-editor/hlkenndednhfkekhgcdicdfddnkalmdm">"Cookie-Editor" for Chrome</a></li>
+<li><a href="https://addons.mozilla.org/en-US/firefox/addon/cookiebro/">"Cookiebro - Cookie Manager" for FireFox</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6265.html">RFC 6265 - HTTP State Management Mechanism</a></li>
+<li><a href="https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/">Cookies: HTTP State Management Mechanism - draft-ietf-httpbis-rfc6265bis</a></li>
+<li><a href="https://seckb.yehg.net/2012/02/important-expires-attribute-of-set.html">The important "expires" attribute of Set-Cookie</a></li>
+<li><a href="https://seckb.yehg.net/2012/06/httponly-session-id-in-url-and-page.html">HttpOnly Session ID in URL and Page Body</a></li>
+<li><a href="https://learn.microsoft.com/en-gb/archive/blogs/ieinternals/internet-explorer-cookie-internals-faq">Internet Explorer Cookie Internals (FAQ)</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies/Partitioned_cookies">Cookies Having Independent Partitioned State (CHIPS) - MDN</a></li>
+<li><a href="https://privacysandbox.google.com/cookies/chips">Cookies Having Independent Partitioned State (CHIPS) - Privacy Sandbox</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/Privacy/Guides/Third-party_cookies">Third-party cookies - MDN</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

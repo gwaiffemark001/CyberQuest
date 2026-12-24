@@ -1,0 +1,180 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="excessive-data-exposure">Excessive Data Exposure</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-APIT-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Excessive data exposure occurs when an API returns more information in its responses than the client needs to display or function. This commonly happens when developers implement API endpoints by serializing entire back end objects (such as database models or internal data structures) directly into API responses, relying on the client-side code to filter out sensitive fields before presenting them to the user.</p>
+<p>The problem is that API responses are directly accessible to anyone who can make requests, regardless of what the user interface chooses to display. An attacker inspecting raw API traffic can observe all returned fields, including those the UI intentionally hides. This can expose passwords, authentication tokens, internal identifiers, personally identifiable information (PII), financial data, infrastructure details, or internal business logic.</p>
+<p>This vulnerability maps to <a href="https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/">OWASP API Security Top 10 API3:2023 Broken Object Property Level Authorization</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify API responses that contain more data than what the client application displays or requires.</li>
+<li>Detect sensitive fields returned in API responses such as password hashes, authentication tokens, internal object IDs, PII, or infrastructure details.</li>
+<li>Determine whether the API relies on client-side filtering rather than server-side field selection to control data exposure.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="compare-api-responses-against-displayed-data">Compare API Responses Against Displayed Data</h3>
+<p>The most direct test is to compare what the user interface shows with what the API actually returns.</p>
+<ol>
+<li>Open the application in a browser and navigate to a page that displays user or object data (e.g., a profile page, an order summary, or a dashboard).</li>
+<li>Open the browser's developer tools (Network tab) or configure an intercepting proxy such as Burp Suite or ZAP.</li>
+<li>Identify the API requests that populate the page content.</li>
+<li>Compare the fields displayed in the UI against the full set of fields in the API response.</li>
+</ol>
+<p>For example, a user profile page might display only a name and email, but the underlying API response might return:</p>
+<pre><code class="language-json">{
+  &quot;id&quot;: 12045,
+  &quot;name&quot;: &quot;Alice Johnson&quot;,
+  &quot;email&quot;: &quot;alice@example.com&quot;,
+  &quot;password_hash&quot;: &quot;$2b$12$LJ3m4ys5qGn...&quot;,
+  &quot;role&quot;: &quot;admin&quot;,
+  &quot;internal_account_id&quot;: &quot;ACC-2024-88421&quot;,
+  &quot;ssn&quot;: &quot;123-45-6789&quot;,
+  &quot;api_key&quot;: &quot;REDACTED_EXAMPLE_KEY_12345&quot;,
+  &quot;created_by&quot;: &quot;system_migration_v2&quot;,
+  &quot;last_login_ip&quot;: &quot;10.0.3.47&quot;
+}
+</code></pre>
+<p>In this case, the API returns password hashes, social security numbers, API keys, internal identifiers, and internal IP addresses that the UI never displays.</p>
+<h3 id="inspect-responses-across-different-api-endpoints">Inspect Responses Across Different API Endpoints</h3>
+<p>Do not limit testing to a single endpoint. Check responses from multiple endpoint types:</p>
+<ul>
+<li>User and account endpoints: <code>GET /api/users/{id}</code>, <code>GET /api/me</code>, <code>GET /api/account</code></li>
+<li>List and search endpoints: <code>GET /api/users</code>, <code>GET /api/orders?status=completed</code> (list endpoints frequently return the same full object for every item in the list, amplifying the exposure)</li>
+<li>Related object endpoints: <code>GET /api/orders/{id}</code> may embed full user objects, payment details, or shipping addresses within the order response</li>
+<li>Error responses: failed requests may return verbose error messages containing stack traces, internal file paths, database query details, or configuration values</li>
+<li>Administrative or internal endpoints: check if endpoints intended for internal use are accessible externally and return elevated data</li>
+</ul>
+<h3 id="test-with-different-user-privilege-levels">Test with Different User Privilege Levels</h3>
+<p>The same endpoint may return different amounts of data depending on the requesting user's role. Test whether:</p>
+<ul>
+<li>A low-privilege user receives the same fields as an administrator when requesting the same resource.</li>
+<li>An unauthenticated request returns data that should require authentication.</li>
+<li>Requesting another user's data (IDOR) returns the same rich object as requesting your own.</li>
+</ul>
+<p>For example, <code>GET /api/users/124</code> might return the full object including sensitive fields regardless of whether the requester is user 124, another user, or unauthenticated.</p>
+<h3 id="analyze-nested-and-embedded-objects">Analyze Nested and Embedded Objects</h3>
+<p>Modern APIs frequently embed related objects within responses. A single API call may return deeply nested structures that expose data from multiple back-end systems.</p>
+<p>Example: An order endpoint returning an embedded customer object, a payment object, and a shipping object:</p>
+<pre><code class="language-json">{
+  &quot;order_id&quot;: &quot;ORD-9923&quot;,
+  &quot;items&quot;: [...],
+  &quot;customer&quot;: {
+    &quot;id&quot;: 5001,
+    &quot;name&quot;: &quot;Bob Smith&quot;,
+    &quot;email&quot;: &quot;bob@example.com&quot;,
+    &quot;phone&quot;: &quot;+1-555-0199&quot;,
+    &quot;date_of_birth&quot;: &quot;1985-03-14&quot;,
+    &quot;loyalty_tier&quot;: &quot;gold&quot;
+  },
+  &quot;payment&quot;: {
+    &quot;method&quot;: &quot;card&quot;,
+    &quot;card_last_four&quot;: &quot;4242&quot;,
+    &quot;card_brand&quot;: &quot;Visa&quot;,
+    &quot;card_fingerprint&quot;: &quot;fp_abc123xyz&quot;,
+    &quot;billing_address&quot;: {...}
+  },
+  &quot;internal_notes&quot;: &quot;Customer flagged for manual review - suspected fraud&quot;
+}
+</code></pre>
+<p>Each nested object should be reviewed for fields that exceed what the consuming client needs.</p>
+<h3 id="test-for-mass-assignment">Test for Mass Assignment</h3>
+<p>For endpoints that accept a JSON or XML body, test for mass assignment vulnerabilities by adding extra fields to the request body beyond those displayed in the application interface. Fields such as role identifiers, privilege flags, or account status attributes are high-value targets. For the full set of API mass assignment tests, see <a href="07-Mass_Assignment.html">API Mass Assignment</a>.</p>
+<h3 id="check-for-sensitive-data-in-graphql-responses">Check for Sensitive Data in GraphQL Responses</h3>
+<p>GraphQL APIs present a specific form of this issue. While GraphQL allows clients to select which fields they want, the schema may expose sensitive fields that the default UI queries do not request but that an attacker can add to a custom query.</p>
+<ol>
+<li>
+<p>If introspection is enabled, retrieve the schema and review available fields on each type (see <a href="08-GraphQL.html">GraphQL</a>):</p>
+<p><code>graphql
+{
+  __type(name: "User") {
+    fields {
+      name
+      type { name }
+    }
+  }
+}</code></p>
+</li>
+<li>
+<p>Look for fields such as <code>passwordHash</code>, <code>apiKey</code>, <code>ssn</code>, <code>internalId</code>, <code>role</code>, or <code>isAdmin</code> that are queryable but not used by the front end.</p>
+</li>
+<li>
+<p>Attempt to query these fields directly:</p>
+<p><code>graphql
+{
+  user(id: "123") {
+    name
+    email
+    passwordHash
+    apiKey
+    role
+  }
+}</code></p>
+</li>
+</ol>
+<h3 id="examine-javascript-source-maps-and-client-side-bundles">Examine JavaScript Source Maps and Client-Side Bundles</h3>
+<p>Front end JavaScript bundles and source maps can inadvertently reveal the expected API response structure, including fields the UI intentionally hides. If source maps are publicly accessible (e.g., at <code>main.js.map</code>), they can expose:</p>
+<ul>
+<li>The full list of fields the front end expects from API responses</li>
+<li>Internal API endpoint paths</li>
+<li>Authentication and authorization flow logic</li>
+<li>Hardcoded API keys, tokens, or configuration values</li>
+</ul>
+<p>Test for source map availability:</p>
+<pre><code class="language-http">GET /static/js/main.js.map
+GET /assets/app.js.map
+</code></pre>
+<p>If the source map is accessible and contains <code>sourcesContent</code>, the original source code can be reconstructed and analyzed for expected API response structures and hidden fields.</p>
+<h3 id="check-error-responses-and-debug-output">Check Error Responses and Debug Output</h3>
+<p>APIs may leak sensitive information through error responses, particularly when running in development or debug mode:</p>
+<ul>
+<li>Stack traces revealing internal file paths, framework versions, and code structure</li>
+<li>Database error messages exposing table names, column names, or query syntax</li>
+<li>Verbose validation errors listing all expected fields, including those not documented in the public API</li>
+<li>Debug headers such as <code>X-Debug-Token</code>, <code>X-Powered-By</code>, or custom headers containing internal information</li>
+</ul>
+<p>Trigger error responses by sending malformed input, invalid authentication, or requests for non-existent resources, and inspect the full response including headers.</p>
+<h3 id="inspect-ai-and-rag-api-responses">Inspect AI and RAG API Responses</h3>
+<p>Applications powered by Artificial Intelligence (AI) and Retrieval-Augmented Generation (RAG) often display only a concise synthesized answer in the user interface, while the underlying API response returns the raw retrieved documents, text chunks, and database records used to generate that answer. If the API serializes full document objects or vector-store metadata directly to the client, sensitive information hidden from the UI can be exposed in the raw JSON or streaming response.</p>
+<p>To test for excessive data exposure in AI and RAG endpoints:</p>
+<ol>
+<li>Intercept responses from chat, semantic search, or summarization endpoints (including Server-Sent Events or WebSocket streams) using a proxy or browser Developer Tools.</li>
+<li>Compare the text displayed in the UI against the full response payload, inspecting fields such as <code>sources</code>, <code>citations</code>, <code>context</code>, <code>chunks</code>, or <code>metadata</code>.</li>
+<li>Look for leaked internal attributes (such as internal file paths, storage bucket URLs, author emails, internal comments, access-control tags, or unredacted record fields) that are returned by the API even when omitted from the rendered answer.</li>
+</ol>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Implement server-side response filtering: never return raw database objects or full model serializations in API responses. Explicitly define response schemas that include only the fields the client needs for each endpoint and context.</li>
+<li>Use Data Transfer Objects (DTOs) or serialization allowlists: map internal objects to purpose-specific response objects that contain only permitted fields. Most web frameworks provide mechanisms for this (e.g., serializers in Django REST Framework, JsonView in Spring, or ActiveModel::Serializers in Rails).</li>
+<li>Apply field-level access control: some fields (such as email addresses or phone numbers) may be appropriate for one consumer but not another. Implement logic to include or exclude fields based on the requesting user's role and their relationship to the requested resource.</li>
+<li>Avoid exposing internal identifiers: use external-facing identifiers (such as UUIDs or opaque tokens) rather than sequential internal database IDs, which reveal record counts and enable enumeration.</li>
+<li>Restrict GraphQL schemas: remove sensitive fields from the GraphQL schema entirely rather than relying on resolver-level checks. If a field must exist in the schema for internal use, apply authorization directives to prevent unauthorized access.</li>
+<li>Disable source maps in production: do not deploy JavaScript source maps to production environments. Configure the build pipeline to exclude <code>.map</code> files from production artifacts.</li>
+<li>Sanitize error responses: return generic error messages in production. Log detailed error information server-side but do not include stack traces, internal paths, or query details in client-facing responses.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Burp Suite: use the Comparer tool to diff displayed UI content against raw API responses. The Repeater and Intruder tools can be used to systematically test endpoints with different parameters and authentication contexts.</li>
+<li>ZAP (Zed Attack Proxy): intercept and inspect API responses, use active scan rules to identify information disclosure, and fuzzing capabilities to trigger verbose error responses.</li>
+<li>Postman: send API requests with different authentication tokens and compare response bodies to identify role-dependent data exposure differences.</li>
+<li>Browser Developer Tools: the Network tab provides immediate visibility into API responses without requiring a proxy setup. Useful for quick comparison of UI-rendered data vs raw response content.</li>
+<li>jq: command-line JSON processor for extracting and comparing fields across API responses: <code>curl -s https://api.example.com/users/me | jq 'keys'</code> lists all returned fields.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/">OWASP API Security Top 10: API3:2023 Broken Object Property Level Authorization</a></li>
+<li><a href="https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x13-V4-API-and-Web-Service.md">OWASP ASVS V5: API and Web Service</a></li>
+<li><a href="../09-Authorization/04-Insecure_Direct_Object_References.html">Insecure Direct Object References (IDOR)</a></li>
+<li><a href="https://owasp.org/www-project-top-10-for-large-language-model-applications/">OWASP Top 10 for Large Language Model Applications (LLM02: Sensitive Information Disclosure)</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html">OWASP AI Agent Security Cheat Sheet</a></li>
+<li><a href="https://owasp.org/projects/ai-testing-guide">OWASP AI Testing Guide</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,274 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="http-methods">HTTP Methods</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CONF-05</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>HTTP offers a number of methods (or verbs) that can be used to perform actions on the web server. While GET and POST are by far the most common methods that are used to access information provided by a web server, there are a variety of other methods that may also be supported, and can sometimes be exploited by attackers.</p>
+<p><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3">RFC 9110</a> defines the main valid HTTP request methods (or verbs), although additional methods have been added in other RFCs, such as <a href="https://datatracker.ietf.org/doc/html/rfc5789">RFC 5789</a>, and <a href="https://datatracker.ietf.org/doc/html/rfc10008">RFC 10008</a>. Several of these verbs have been re-used for different purposes in <a href="https://en.wikipedia.org/wiki/Representational_state_transfer">RESTful</a> applications, listed in the table below.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Original Purpose</th>
+<th>RESTful Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.1"><code>GET</code></a></td>
+<td>Request a file.</td>
+<td>Request an object.</td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.2"><code>HEAD</code></a></td>
+<td>Request a file, but only return the HTTP headers.</td>
+<td></td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.3"><code>POST</code></a></td>
+<td>Submit data.</td>
+<td>Create an object.</td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.4"><code>PUT</code></a></td>
+<td>Upload a file.</td>
+<td>Create or replace an object, defined as idempotent.</td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.5"><code>DELETE</code></a></td>
+<td>Delete a file</td>
+<td>Delete an object.</td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.6"><code>CONNECT</code></a></td>
+<td>Establish a connection to another system.</td>
+<td></td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.7"><code>OPTIONS</code></a></td>
+<td>List supported HTTP methods.</td>
+<td>Perform a <a href="https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request">CORS Preflight</a> request.</td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-9.3.8"><code>TRACE</code></a></td>
+<td>Echo the HTTP request for debug purposes.</td>
+<td></td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc5789#section-2"><code>PATCH</code></a></td>
+<td></td>
+<td>Modify an object.</td>
+</tr>
+<tr>
+<td><a href="https://datatracker.ietf.org/doc/html/rfc10008#section-2"><code>QUERY</code></a></td>
+<td>Safe retrieval of data with a request body.</td>
+<td>Query objects or resources with complex parameters.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Enumerate supported HTTP methods.</li>
+<li>Test for access control bypass.</li>
+<li>Test HTTP method overriding techniques.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="discover-the-supported-methods">Discover the Supported Methods</h3>
+<p>To perform this test, you need a way to identify which HTTP methods are supported by the web server that is being examined. The simplest way to do this is to make an <code>OPTIONS</code> request to the server:</p>
+<pre><code class="language-http">OPTIONS / HTTP/1.1
+Host: example.org
+</code></pre>
+<p>The server should then respond with a list of supported methods:</p>
+<pre><code class="language-http">HTTP/1.1 200 OK
+Allow: OPTIONS, GET, HEAD, POST
+</code></pre>
+<p>However, not all servers may respond to OPTIONS requests, and some may even return inaccurate information. It's also worth noting that servers may support different methods for different paths. This means that even if a method is not supported for the root / directory, it does not necessarily indicate that the same method won't be supported elsewhere.</p>
+<p>A more reliable way to test for supported methods is to simply make a request with that method type, and examine the server response. If the method is not permitted, the server should return a <code>405 Method Not Allowed</code> status.</p>
+<p>It's worth noting that some servers treat unknown methods as equivalent to <code>GET</code>, so they may respond to arbitrary methods, such as the request shown below. This can occasionally be useful to evade a web application firewall, or any other filtering that blocks specific methods.</p>
+<pre><code class="language-http">FOO / HTTP/1.1
+Host: example.org
+</code></pre>
+<p>Requests with arbitrary methods can also be made using curl with the <code>-X</code> option:</p>
+<pre><code class="language-bash">curl -X FOO https://example.org
+</code></pre>
+<p>There are also a variety of automated tools that can attempt to determine supported methods, such as the <a href="https://nmap.org/nsedoc/scripts/http-methods.html"><code>http-methods</code></a> Nmap script. However, these tools may not test for dangerous methods (i.e., methods that may cause changes such as <code>PUT</code> or <code>DELETE</code>), or may unintentionally cause changes to the web server if these methods are supported. As such, they should be used with care.</p>
+<h4 id="testing-through-proxies-and-cdns">Testing Through Proxies and CDNs</h4>
+<p>When the application sits behind a reverse proxy, load balancer, CDN, or WAF, method handling at the edge can differ from the origin, and results should be compared:</p>
+<ul>
+<li>Many CDNs cache and forward only a limited set of methods by default (typically <code>GET</code>/<code>HEAD</code>, sometimes <code>OPTIONS</code>), and may reject or strip others (<code>TRACE</code>, <code>CONNECT</code>, sometimes <code>PUT</code>/<code>DELETE</code>) before they reach the origin. An <code>Allow</code> header or <code>OPTIONS</code> response observed at the edge therefore does not necessarily reflect what the origin itself supports.</li>
+<li>Where feasible (e.g. in a gray-box test with origin access, or via a <code>Host</code> header/IP-based direct connection), test the origin directly as well as through the edge, since a method blocked at the edge but supported at the origin is exploitable if the origin is ever reachable directly (misconfigured firewall rules, SSRF, or other virtual hosts sharing the origin).</li>
+<li>Some proxies/WAFs normalize or case-fold the method token before matching against a blocklist; testing mixed-case (<code>DeLeTe</code>) or non-standard whitespace can reveal inconsistent enforcement between the proxy and the origin.</li>
+</ul>
+<h3 id="put-and-delete">PUT and DELETE</h3>
+<p>The <code>PUT</code> and <code>DELETE</code> methods can have different effects, depending on whether they are being interpreted by the web server or by the application running on it.</p>
+<h4 id="legacy-web-servers">Legacy Web Servers</h4>
+<p>Some legacy web servers allowed the use of the <code>PUT</code> method to create files on the server. For example, if the server is configured to allow this, the request below would create a file on the server called <code>test.html</code> with the contents <code>&lt;script&gt;alert(1)&lt;/script&gt;</code>.</p>
+<pre><code class="language-http">PUT /test.html HTTP/1.1
+Host: example.org
+Content-Length: 25
+
+&lt;script&gt;alert(1)&lt;/script&gt;
+</code></pre>
+<p>Similar requests can also be made with curl:</p>
+<pre><code class="language-bash">curl https://example.org --upload-file test.html
+</code></pre>
+<p>This allows an attacker to upload arbitrary files to the webserver, which could potentially result in a full system compromise if they are allowed to upload executable code such as PHP files. However, this configuration is extremely rare, and is unlikely to be seen on modern systems.</p>
+<p>Similarly, the <code>DELETE</code> method can be used to delete files from the webserver. This is a destructive action, so take extreme care when testing this method.</p>
+<pre><code class="language-http">DELETE /test.html HTTP/1.1
+Host: example.org
+</code></pre>
+<p>Or with curl:</p>
+<pre><code class="language-bash">curl https://example.org/test.html -X DELETE
+</code></pre>
+<h4 id="restful-apis">RESTful APIs</h4>
+<p>By contrast, the <code>PUT</code> and <code>DELETE</code> methods are commonly used by modern RESTful applications to create and delete objects. For example, the API request below could be used to create a user called "foo" with a role of "user":</p>
+<pre><code class="language-http">PUT /api/users/foo HTTP/1.1
+Host: example.org
+Content-Length: 34
+
+{
+    &quot;role&quot;: &quot;user&quot;
+}
+</code></pre>
+<p>A similar request with the DELETE method could be used to delete an object.</p>
+<pre><code class="language-http">DELETE /api/users/foo HTTP/1.1
+Host: example.org
+</code></pre>
+<p>Although it may be reported by automated scanning tools, the presence of these methods on a RESTful API is not a security issue. However, this functionality may have other vulnerabilities (such as weak access control), and should be thoroughly tested.</p>
+<h3 id="trace">TRACE</h3>
+<p>The <code>TRACE</code> method (or Microsoft's equivalent <code>TRACK</code> method) causes the server to echo back the contents of the request. This led to a vulnerability called Cross-Site Tracing (XST) to be published in <a href="https://www.cgisecurity.com/whitehat-mirror/WH-WhitePaper_XST_ebook.pdf">2003</a> (PDF), which could be used to access cookies that had the <code>HttpOnly</code> flag set. The <code>TRACE</code> method has been blocked in all browsers and plugins for many years; as such, this issue is no longer exploitable. However, it may still be flagged by automated scanning tools, and the <code>TRACE</code> method being enabled on a web server suggests that is has not been properly hardened.</p>
+<h3 id="connect">CONNECT</h3>
+<p>The <code>CONNECT</code> method causes the web server to open a TCP connection to another system, and then pass traffic from the client to that system. This could allow an attacker to proxy traffic through the server, in order to hide their source address, access internal systems or access services that are bound to localhost. An example of a <code>CONNECT</code> request is shown below:</p>
+<pre><code class="language-http">CONNECT 192.168.0.1:443 HTTP/1.1
+Host: example.org
+</code></pre>
+<h3 id="patch">PATCH</h3>
+<p>The <code>PATCH</code> method is defined in <a href="https://datatracker.ietf.org/doc/html/rfc5789">RFC 5789</a>, and is used to provide instructions on how an object should be modified. The RFC itself does not define what format these instructions should be in, but various methods are defined in other standards, such as the <a href="https://datatracker.ietf.org/doc/html/rfc6902">RFC 6902 - JavaScript Object Notation (JSON) Patch</a>.</p>
+<p>For example, take a user called "foo" with the following properties:</p>
+<pre><code class="language-json">{
+    &quot;role&quot;: &quot;user&quot;,
+    &quot;email&quot;: &quot;foo@example.org&quot;
+}
+</code></pre>
+<p>The following JSON PATCH request could be used to change the role of this user to "admin", without modifying the email address:</p>
+<pre><code class="language-http">PATCH /api/users/foo HTTP/1.1
+Host: example.org
+
+{ &quot;op&quot;: &quot;replace&quot;, &quot;path&quot;: &quot;/role&quot;, &quot;value&quot;: &quot;admin&quot; }
+</code></pre>
+<p>Although the RFC states that it should include instructions for how the object should be modified, the <code>PATCH</code> method is commonly (mis)used to include the changed content instead, as shown below. Much like the previous request, this would change the "role" value to "admin" without modifying the rest of the object. This is in contrast to the <code>PUT</code> method, which would overwrite the entire object, and thus result in an object with no "email" attribute.</p>
+<pre><code class="language-http">PATCH /api/users/foo HTTP/1.1
+Host: example.org
+
+{
+    &quot;role&quot;: &quot;admin&quot;
+}
+</code></pre>
+<p>As with the <code>PUT</code> method, this functionality may have access control weaknesses or other vulnerabilities. Additionally, applications may not perform the same level of input validation when modifying an object as they do when creating one. This could potentially allow malicious values to be injected (such as in a stored cross-site scripting attack), or could allow broken or invalid objects that may result in business logic related issues.</p>
+<h3 id="webdav-methods">WebDAV Methods</h3>
+<p>Where the web server has WebDAV enabled (e.g. IIS with the WebDAV Publishing role, or Apache's <code>mod_dav</code>), additional methods such as <code>PROPFIND</code>, <code>PROPPATCH</code>, <code>MKCOL</code>, <code>COPY</code>, <code>MOVE</code>, <code>LOCK</code>, and <code>UNLOCK</code> may be exposed. WebDAV support is legacy and rarely required by modern web applications, so its presence is itself worth flagging, independent of any specific vulnerability.</p>
+<p><code>PROPFIND</code> can be used to enumerate directory listings and resource metadata even when directory browsing is otherwise disabled:</p>
+<pre><code class="language-http">PROPFIND /uploads/ HTTP/1.1
+Host: example.org
+Depth: 1
+</code></pre>
+<p><code>MKCOL</code>, <code>COPY</code>, and <code>MOVE</code> can be used to create directories or relocate/duplicate files, which - combined with a permissive <code>PUT</code> - has historically enabled file-upload restriction bypasses (e.g. uploading a file with a blocked extension, then using <code>MOVE</code>/<code>COPY</code> to rename it to an executable extension). Test whether extension-based upload filters are enforced consistently across <code>PUT</code>, <code>MOVE</code>, and <code>COPY</code>.</p>
+<p>If WebDAV is present but not required, recommend disabling it; if required, ensure it is scoped to only the paths that need it and is not reachable on paths serving the main application.</p>
+<h3 id="query">QUERY</h3>
+<p>The <code>QUERY</code> method is a newer HTTP method defined in <a href="https://datatracker.ietf.org/doc/html/rfc10008">RFC 10008</a>, designed for safe retrieval operations that require a request body. Like <code>POST</code>, it accepts structured data in the request body; unlike <code>POST</code>, it is safe and idempotent, meaning it does not modify server state and can be cached. This makes it semantically similar to <code>GET</code> but allows the expressiveness of complex filter parameters that would be unwieldy in a URL.</p>
+<p>For example, the <code>QUERY</code> method could be used to submit a complex search query with multiple filter criteria:</p>
+<pre><code class="language-http">QUERY /api/users/search HTTP/1.1
+Host: example.org
+Content-Type: application/json
+
+{
+    &quot;filters&quot;: {
+        &quot;role&quot;: &quot;admin&quot;,
+        &quot;status&quot;: &quot;active&quot;,
+        &quot;lastLogin&quot;: {&quot;after&quot;: &quot;2026-01-01&quot;}
+    }
+}
+</code></pre>
+<p>The <code>QUERY</code> method is designed to be cacheable and safe (read-only), making it distinct from <code>POST</code>. It should not be used for operations that modify state on the server. Testers should verify that:</p>
+<ul>
+<li>The server correctly treats <code>QUERY</code> as a safe operation and does not modify server state.</li>
+<li>Access control is properly enforced for <code>QUERY</code> requests.</li>
+<li>The method is not used as a workaround to bypass security controls that restrict other methods.</li>
+<li>If <code>QUERY</code> responses are cached, by the application or by an intermediary, the cache key includes the request content, so the result of one query cannot be returned for a different query (<a href="https://datatracker.ietf.org/doc/html/rfc10008#section-2.7">RFC 10008, Section 2.7</a>).</li>
+</ul>
+<h3 id="access-control-bypass">Access Control Bypass</h3>
+<p>If a page on the application redirects users to a login page with a 302 code when they attempt to access it directly, it may be possible to bypass this by making a request with a different HTTP method, such as <code>HEAD</code>, <code>POST</code> or even a made up method such as <code>FOO</code>. If the web application responds with a <code>HTTP/1.1 200 OK</code> rather than the expected <code>HTTP/1.1 302 Found</code>, it may then be possible to bypass the authentication or authorization. The example below shows how a <code>HEAD</code> request may result in a page setting administrative cookies, rather than redirecting the user to a login page:</p>
+<pre><code class="language-http">HEAD /admin/ HTTP/1.1
+Host: example.org
+</code></pre>
+<pre><code class="language-http">HTTP/1.1 200 OK
+[...]
+Set-Cookie: adminSessionCookie=[...];
+</code></pre>
+<p>Alternatively, it may be possible to make direct requests to pages that cause actions, such as:</p>
+<pre><code class="language-http">HEAD /admin/createUser.php?username=foo&amp;password=bar&amp;role=admin HTTP/1.1
+Host: example.org
+</code></pre>
+<p>Or:</p>
+<pre><code class="language-http">FOO /admin/createUser.php
+Host: example.org
+Content-Length: 36
+
+username=foo&amp;password=bar&amp;role=admin
+</code></pre>
+<h3 id="http-method-overriding">HTTP Method Overriding</h3>
+<p>Some web frameworks provide a way to override the actual HTTP method in the request. They achieve this by emulating the missing HTTP verbs and passing some custom headers in the requests. The main purpose of this is to circumvent a middleware application (such as a proxy or web application firewall) which blocks specific methods. The following alternative HTTP headers could potentially be used:</p>
+<ul>
+<li><code>X-HTTP-Method</code></li>
+<li><code>X-HTTP-Method-Override</code></li>
+<li><code>X-Method-Override</code></li>
+</ul>
+<p>To test this, consider scenarios where restricted verbs like <code>PUT</code> or <code>DELETE</code> return a <code>405 Method not allowed</code>. In such cases, replay the same request, but add the alternative headers for HTTP method overriding. Then, observe the system's response. The application should respond with a different status code (for example, <code>200 OK</code>) in cases where method overriding is supported.</p>
+<p>Several frameworks also support method overriding via a request parameter instead of (or in addition to) a header, commonly <code>_method</code> in the query string or form body (e.g. <code>POST /resource.html?_method=DELETE</code>) - test this alongside the header-based variants, since a filter that only inspects headers may miss it.</p>
+<p>Because the purpose of method overriding is usually to get a request past a middlebox, always compare behavior at the edge (proxy/CDN/WAF) against the origin: a method that is blocked at the edge but overridden and honored at the origin indicates the origin trusts client-supplied override signals that the edge did not intend to allow through.</p>
+<p>The web server in the following example does not allow the <code>DELETE</code> method and blocks it:</p>
+<pre><code class="language-http">DELETE /resource.html HTTP/1.1
+Host: example.org
+</code></pre>
+<pre><code class="language-http">HTTP/1.1 405 Method Not Allowed
+[...]
+</code></pre>
+<p>After adding the <code>X-HTTP-Method</code> header, the server responds to the request with a 200:</p>
+<pre><code class="language-http">GET /resource.html HTTP/1.1
+Host: example.org
+X-HTTP-Method: DELETE
+</code></pre>
+<pre><code class="language-http">HTTP/1.1 200 OK
+[...]
+</code></pre>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Ensure that only the required methods are allowed and that these methods are properly configured.</li>
+<li>Ensure that no workarounds are implemented to bypass security measures implemented by user-agents, frameworks, or web servers.</li>
+<li>Disable WebDAV (<code>mod_dav</code>, IIS WebDAV Publishing) unless explicitly required, and scope it narrowly if it is.</li>
+<li>Ensure method restrictions are enforced consistently between any edge proxy/CDN/WAF and the origin server, and that the origin does not trust client-supplied method-override headers or parameters unless the edge explicitly relies on them.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://nmap.org/ncat/">Ncat</a></li>
+<li><a href="https://curl.se/">curl</a></li>
+<li><a href="https://nmap.org/nsedoc/scripts/http-methods.html">Nmap http-methods NSE script</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9110">RFC 9110 - HTTP Semantics</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc5789">RFC 5789 - PATCH Method for HTTP</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc10008">RFC 10008 - The HTTP QUERY Method</a></li>
+<li><a href="https://web.archive.org/web/20160616172703/https://www.kernelpanik.org/docs/kernelpanik/bme.eng.pdf">HTACCESS: BILBAO Method Exposed</a></li>
+<li><a href="https://vulncat.fortify.com/en/detail?id=desc.dynamic.xtended_preview.often_misused_http_method_override">Fortify - Misused HTTP Method Override</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Glossary/Safe/HTTP">Mozilla Developer Network - Safe HTTP Methods</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

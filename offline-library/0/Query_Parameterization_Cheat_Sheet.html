@@ -1,0 +1,163 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="query-parameterization-cheat-sheet">Query Parameterization Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p><a href="https://owasp.org/www-community/attacks/SQL_Injection">SQL Injection</a> is one of the most dangerous web vulnerabilities. As of the <a href="https://owasp.org/Top10/2025/A05_2025-Injection/">OWASP Top 10:2025</a>, it is categorized under A05:2025-Injection.</p>
+<p>It represents a serious threat because SQL Injection allows evil attacker code to change the structure of a web application's SQL statement in a way that can steal data, modify data, or potentially facilitate command injection to the underlying OS.</p>
+<p>See also the <a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention Cheat Sheet</a>.</p>
+<h2 id="parameterized-query-examples">Parameterized Query Examples</h2>
+<p>SQL Injection is best prevented through the use of <a href="SQL_Injection_Prevention_Cheat_Sheet.html"><em>parameterized queries</em></a>. The following chart demonstrates, with real-world code samples, how to build parameterized queries in most of the common web languages. The purpose of these code samples is to demonstrate to the web developer how to avoid SQL Injection when building database queries within a web application.</p>
+<p>Please note, many client side frameworks and libraries offer client side query parameterization. These libraries often just build queries with string concatenation before sending raw queries to a server. Please ensure that query parameterization is done server-side!</p>
+<h3 id="prepared-statement-examples">Prepared Statement Examples</h3>
+<h4 id="using-java-built-in-feature">Using Java built-in feature</h4>
+<pre><code class="language-java">String custname = request.getParameter(&quot;customerName&quot;);
+String query = &quot;SELECT account_balance FROM user_data WHERE user_name = ? &quot;;  
+PreparedStatement pstmt = connection.prepareStatement( query );
+pstmt.setString( 1, custname);
+ResultSet results = pstmt.executeQuery( );
+</code></pre>
+<h4 id="using-java-with-jpahibernate">Using Java with JPA/Hibernate</h4>
+<pre><code class="language-java">// HQL
+@Entity // declare as entity;
+@NamedQuery(
+ name=&quot;findByDescription&quot;,
+ query=&quot;FROM Inventory i WHERE i.productDescription = :productDescription&quot;
+)
+public class Inventory implements Serializable {
+ @Id
+ private long id;
+ private String productDescription;
+}
+
+// Use case
+// This should REALLY be validated too
+String userSuppliedParameter = request.getParameter(&quot;Product-Description&quot;);
+// Perform input validation to detect attacks
+List&lt;Inventory&gt; list =
+ session.getNamedQuery(&quot;findByDescription&quot;)
+ .setParameter(&quot;productDescription&quot;, userSuppliedParameter).list();
+
+// Criteria API
+// This should REALLY be validated too
+String userSuppliedParameter = request.getParameter(&quot;Product-Description&quot;);
+// Perform input validation to detect attacks
+Inventory inv = (Inventory) session.createCriteria(Inventory.class).add
+(Restrictions.eq(&quot;productDescription&quot;, userSuppliedParameter)).uniqueResult();
+</code></pre>
+<h4 id="using-net-built-in-feature">Using .NET built-in feature</h4>
+<pre><code class="language-csharp">String query = &quot;SELECT account_balance FROM user_data WHERE user_name = ?&quot;;
+try {
+   OleDbCommand command = new OleDbCommand(query, connection);
+   command.Parameters.Add(new OleDbParameter(&quot;customerName&quot;, CustomerName.Text));
+   OleDbDataReader reader = command.ExecuteReader();
+   // …
+} catch (OleDbException se) {
+   // error handling
+}
+</code></pre>
+<h4 id="using-asp-net-built-in-feature">Using ASP .NET built-in feature</h4>
+<pre><code class="language-csharp">string sql = &quot;SELECT * FROM Customers WHERE CustomerId = @CustomerId&quot;;
+SqlCommand command = new SqlCommand(sql);
+command.Parameters.Add(new SqlParameter(&quot;@CustomerId&quot;, System.Data.SqlDbType.Int));
+command.Parameters[&quot;@CustomerId&quot;].Value = 1;
+</code></pre>
+<h4 id="using-ruby-with-activerecord">Using Ruby with ActiveRecord</h4>
+<pre><code class="language-ruby">## Create
+Project.create!(:name =&gt; 'owasp')
+## Read
+Project.where(&quot;name = ?&quot;, name)
+Project.where(:name =&gt; name)
+Project.where(&quot;name = :name&quot;, :name =&gt; name)
+## Update
+project.update(:name =&gt; 'owasp')
+## Delete
+Project.where(:name =&gt; name).delete_all
+</code></pre>
+<h4 id="using-ruby-built-in-feature">Using Ruby built-in feature</h4>
+<pre><code class="language-ruby">insert_new_user = db.prepare &quot;INSERT INTO users (name, age, gender) VALUES (?, ? ,?)&quot;
+insert_new_user.execute 'aizatto', '20', 'male'
+</code></pre>
+<h4 id="using-php-with-php-data-objects">Using PHP with PHP Data Objects</h4>
+<pre><code class="language-php">$stmt = $dbh-&gt;prepare(&quot;INSERT INTO REGISTRY (name, value) VALUES (:name, :value)&quot;);
+$stmt-&gt;bindParam(':name', $name);
+$stmt-&gt;bindParam(':value', $value);
+</code></pre>
+<h4 id="using-cold-fusion-built-in-feature">Using Cold Fusion built-in feature</h4>
+<pre><code class="language-coldfusion">&lt;cfquery name = &quot;getFirst&quot; dataSource = &quot;cfsnippets&quot;&gt;
+    SELECT * FROM #strDatabasePrefix#_courses WHERE intCourseID =
+    &lt;cfqueryparam value = #intCourseID# CFSQLType = &quot;CF_SQL_INTEGER&quot;&gt;
+&lt;/cfquery&gt;
+</code></pre>
+<h4 id="using-perl-with-database-independent-interface">Using PERL with Database Independent Interface</h4>
+<pre><code class="language-perl">my $sql = &quot;INSERT INTO foo (bar, baz) VALUES ( ?, ? )&quot;;
+my $sth = $dbh-&gt;prepare( $sql );
+$sth-&gt;execute( $bar, $baz );
+</code></pre>
+<h4 id="using-rust-with-sqlx">Using Rust with SQLx</h4>
+<!-- contributed by GeekMasher -->
+
+<pre><code class="language-rust">// Input from CLI args but could be anything
+let username = std::env::args().last().unwrap();
+
+// Using built-in macros (compile time checks)
+let users = sqlx::query_as!(
+        User,
+        &quot;SELECT * FROM users WHERE name = ?&quot;,
+        username
+    )
+    .fetch_all(&amp;pool)
+    .await 
+    .unwrap();
+
+// Using built-in functions
+let users: Vec&lt;User&gt; = sqlx::query_as::&lt;_, User&gt;(
+        &quot;SELECT * FROM users WHERE name = ?&quot;
+    )
+    .bind(&amp;username)
+    .fetch_all(&amp;pool)
+    .await
+    .unwrap();
+</code></pre>
+<h3 id="stored-procedure-examples">Stored Procedure Examples</h3>
+<p>The SQL you write in your web application isn't the only place that SQL injection vulnerabilities can be introduced. If you are using Stored Procedures, and you are dynamically constructing SQL inside them, you can also introduce SQL injection vulnerabilities.</p>
+<p>Dynamic SQL can be parameterized using bind variables, to ensure the dynamically constructed SQL is secure.</p>
+<p>Here are some examples of using bind variables in stored procedures in different databases.</p>
+<h4 id="oracle-using-plsql">Oracle using PL/SQL</h4>
+<h5 id="normal-stored-procedure">Normal Stored Procedure</h5>
+<p>No dynamic SQL being created. Parameters passed in to stored procedures are naturally bound to their location within the query without anything special being required:</p>
+<pre><code class="language-sql">PROCEDURE SafeGetBalanceQuery(UserID varchar, Dept varchar) AS BEGIN
+   SELECT balance FROM accounts_table WHERE user_ID = UserID AND department = Dept;
+END;
+</code></pre>
+<h5 id="stored-procedure-using-bind-variables-in-sql-run-with-execute">Stored Procedure Using Bind Variables in SQL Run with EXECUTE</h5>
+<p>Bind variables are used to tell the database that the inputs to this dynamic SQL are 'data' and not possibly code:</p>
+<pre><code class="language-sql">PROCEDURE AnotherSafeGetBalanceQuery(UserID varchar, Dept varchar)
+          AS stmt VARCHAR(400); result NUMBER;
+BEGIN
+   stmt := 'SELECT balance FROM accounts_table WHERE user_ID = :1
+            AND department = :2';
+   EXECUTE IMMEDIATE stmt INTO result USING UserID, Dept;
+   RETURN result;
+END;
+</code></pre>
+<h4 id="sql-server-using-transact-sql">SQL Server using Transact-SQL</h4>
+<h5 id="normal-stored-procedure_1">Normal Stored Procedure</h5>
+<p>No dynamic SQL being created. Parameters passed in to stored procedures are naturally bound to their location within the query without anything special being required:</p>
+<pre><code class="language-sql">PROCEDURE SafeGetBalanceQuery(@UserID varchar(20), @Dept varchar(10)) AS BEGIN
+   SELECT balance FROM accounts_table WHERE user_ID = @UserID AND department = @Dept
+END
+</code></pre>
+<h5 id="stored-procedure-using-bind-variables-in-sql-run-with-exec">Stored Procedure Using Bind Variables in SQL Run with EXEC</h5>
+<p>Bind variables are used to tell the database that the inputs to this dynamic SQL are 'data' and not possibly code:</p>
+<pre><code class="language-sql">PROCEDURE SafeGetBalanceQuery(@UserID varchar(20), @Dept varchar(10)) AS BEGIN
+   DECLARE @sql VARCHAR(200)
+   SELECT @sql = 'SELECT balance FROM accounts_table WHERE '
+                 + 'user_ID = @UID AND department = @DPT'
+   EXEC sp_executesql @sql,
+                      '@UID VARCHAR(20), @DPT VARCHAR(10)',
+                      @UID=@UserID, @DPT=@Dept
+END
+</code></pre>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.oracle.com/javase/tutorial/jdbc/basics/prepared.html">Oracle JDBC: Using Prepared Statements</a></li>
+<li><a href="https://www.php.net/pdo.prepared-statements">PHP PDO: Prepared Statements and Stored Procedures</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

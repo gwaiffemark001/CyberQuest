@@ -1,0 +1,79 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="padding-oracle">Padding Oracle</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CRYP-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>A padding oracle is a function of an application which decrypts encrypted data provided by the client, for example internal session state stored on the client, and leaks the state of the validity of the padding after decryption. The existence of a padding oracle allows an attacker to decrypt encrypted data and encrypt arbitrary data without knowledge of the key used for these cryptographic operations. This can lead to leakage of sensitive data or to privilege escalation vulnerabilities, if integrity of the encrypted data is assumed by the application.</p>
+<p>Block ciphers encrypt data only in blocks of certain sizes. Block sizes used by common ciphers are 8 and 16 bytes. Data where the size doesn't match a multiple of the block size of the used cipher has to be padded in a specific manner so the decryptor is able to strip the padding. A commonly used padding scheme is PKCS#7. It fills the remaining bytes with the value of the padding length.</p>
+<p>Padding oracles are only possible with padded block cipher modes such as CBC. Authenticated encryption modes such as AES-GCM and ChaCha20-Poly1305 do not use padding and verify integrity before releasing any plaintext, and TLS 1.3 removed CBC cipher suites entirely, so the issue is now mostly found in application-level cryptography and legacy systems. Common places to look include encrypted cookies, tokens, hidden fields and URL parameters that use custom or framework-provided CBC encryption (for example legacy ASP.NET ViewState and resource handlers, or Java code using <code>AES/CBC/PKCS5Padding</code> without a MAC), JSON Web Encryption (JWE) implementations using <code>A128CBC-HS256</code> and similar algorithms where the MAC is not verified before decryption, and older appliances or TLS stacks that still offer CBC cipher suites (see <a href="https://blog.qualys.com/product-tech/2019/04/22/zombie-poodle-and-goldendoodle-vulnerabilities">Zombie POODLE and GOLDENDOODLE</a>).</p>
+<h3 id="example-1">Example 1</h3>
+<p>If the padding has a length of five bytes, the byte value <code>0x05</code> is repeated five times after the plain text.</p>
+<p>An error condition is present if the padding doesn't match the syntax of the used padding scheme. A padding oracle is present if an application leaks this specific padding error condition for encrypted data provided by the client. This can happen by exposing exceptions (for example, <code>BadPaddingException</code> in Java) directly, by subtle differences in the responses sent to the client, or by another side channel like timing behavior.</p>
+<p>Certain modes of operation of cryptography allow bit-flipping attacks, where flipping of a bit in the cipher text causes that the bit is also flipped in the plain text. Flipping a bit in the n-th block of CBC encrypted data causes that the same bit in the (n+1)-th block is flipped in the decrypted data. The n-th block of the decrypted cipher text is garbaged by this manipulation.</p>
+<p>The padding oracle attack enables an attacker to decrypt encrypted data without knowledge of the encryption key and used cipher by sending skillfully manipulated cipher texts to the padding oracle and observing the results returned by it. This causes loss of confidentiality of the encrypted data. For example, in the case of session data stored client-side, the attacker can gain information about the internal state and structure of the application.</p>
+<p>A padding oracle attack also enables an attacker to encrypt arbitrary plain texts without knowledge of the used key and cipher. If the application assumes that integrity and authenticity of the decrypted data is given, an attacker could be able to manipulate internal session state and possibly gain higher privileges.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify encrypted messages that rely on padding.</li>
+<li>Attempt to break the padding of the encrypted messages and analyze the returned error messages for further analysis.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="black-box-testing">Black-Box Testing</h3>
+<p>First, identify the possible input points for padding oracles. Generally, the following conditions must be met:</p>
+<ol>
+<li>The data is encrypted. Good candidates are values which appear to be random.</li>
+<li>A block cipher is used. The length of the decoded (Base64 is used often) cipher text is a multiple of common cipher block sizes like 8 or 16 bytes. Different cipher texts (for example, gathered by different sessions or manipulation of session state) share a common divisor in the length.</li>
+</ol>
+<h4 id="example-2">Example 2</h4>
+<p><code>Dg6W8OiWMIdVokIDH15T/A==</code> results after base64 decoding in <code>0e 0e 96 f0 e8 96 30 87 55 a2 42 03 1f 5e 53 fc</code>. This seems to be random and 16 bytes long.</p>
+<p>If such an input value candidate is identified, the behavior of the application to bit-wise tampering of the encrypted value should be verified. Normally this base64 encoded value will include the initialization vector (IV) prepended to the cipher text. Given a plaintext <code>p</code> and a cipher with a block size <code>n</code>, the number of blocks will be <code>b = ceil( length(p) / n)</code>. The length of the encrypted string will be <code>y=(b+1)*n</code> due to the initialization vector. To verify the presence of the oracle, decode the string, flip the last bit of the second-to-last block <code>b-1</code> (the least significant bit of the byte at <code>y-n-1</code>), re-encode and send. Next, decode the original string, flip the last bit of the block <code>b-2</code> (the least significant bit of the byte at <code>y-2*n-1</code>), re-encode and send.</p>
+<p>If it is known that the encrypted string is a single block (the IV is stored on the server or the application is using a bad practice hardcoded IV), several bit flips must be performed in turn. An alternative approach could be to prepend a random block, and flip bits in order to make the last byte of the added block take all possible values (0 to 255).</p>
+<p>The tests and the base value should at least cause three different states while and after decryption:</p>
+<ul>
+<li>Cipher text gets decrypted, resulting data is correct.</li>
+<li>Cipher text gets decrypted, resulting data is garbled and causes some exception or error handling in the application logic.</li>
+<li>Cipher text decryption fails due to padding errors.</li>
+</ul>
+<p>Compare the responses carefully. Search especially for exceptions and messages which state that something is wrong with the padding. If such messages appear, the application contains a padding oracle. If the three different states described above are observable implicitly (different error messages, timing side-channels), there is a high probability that there is a padding oracle present at this point. Try to perform the padding oracle attack to ensure this.</p>
+<h5 id="example-3">Example 3</h5>
+<p>Common messages when the padding of a decrypted cipher text is broken:</p>
+<ul>
+<li>.NET throws <code>System.Security.Cryptography.CryptographicException: Padding is invalid and cannot be removed.</code></li>
+<li>Java throws <code>javax.crypto.BadPaddingException: Given final block not properly padded. Such issues can arise if a bad key is used during decryption.</code></li>
+<li>Node.js with OpenSSL 3 throws <code>Error: error:1C800064:Provider routines::bad decrypt</code>.</li>
+<li>Python's <code>cryptography</code> package raises <code>ValueError: Invalid padding bytes.</code> from its PKCS7 unpadder.</li>
+<li>PHP's <code>openssl_decrypt()</code> returns <code>false</code>, and <code>openssl_error_string()</code> reports <code>bad decrypt</code>.</li>
+</ul>
+<p>Other decryption errors, or any difference in status code, response body or timing between these cases, can also point to a padding oracle.</p>
+<blockquote>
+<p>A secure implementation will check for integrity and cause only two responses: <code>ok</code> and <code>failed</code>. There are no side channels which can be used to determine internal error states.</p>
+</blockquote>
+<h3 id="gray-box-testing">Gray-Box Testing</h3>
+<p>Verify that all places where encrypted data from the client, that should only be known by the server, is decrypted. The following conditions should be met by such code:</p>
+<ol>
+<li>The integrity of the cipher text should be verified by a secure mechanism, like HMAC (verified in constant time, before decryption, i.e. encrypt-then-MAC) or, preferably, authenticated encryption (AEAD) modes like AES-GCM, AES-CCM or ChaCha20-Poly1305, which do not use padding at all.</li>
+<li>All error states while decryption and further processing are handled uniformly.</li>
+</ol>
+<h3 id="example-4">Example 4</h3>
+<p><a href="https://erlend.oftedal.no/blog/poet/">Visualization of the decryption process</a></p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/AonCyberLabs/PadBuster">PadBuster</a></li>
+<li><a href="https://github.com/glebarez/padre">padre</a></li>
+<li><a href="https://github.com/mwielgoszewski/python-paddingoracle">python-paddingoracle</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/Padding_oracle_attack">Wikipedia - Padding Oracle Attack</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html">OWASP Cryptographic Storage Cheat Sheet</a></li>
+<li><a href="https://www.usenix.org/event/woot10/tech/full_papers/Rizzo.pdf">Juliano Rizzo, Thai Duong, "Practical Padding Oracle Attacks"</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

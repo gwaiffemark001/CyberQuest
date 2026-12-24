@@ -1,0 +1,178 @@
+# CyberQuest — Offline Cybersecurity Academy v6
+
+**New learner or setting up on another computer? Start with the [`LEARNER_HANDBOOK.md`](./LEARNER_HANDBOOK.md).** It combines first-run setup, the chronological learning path, system-readiness checks, offline use, lab instructions and troubleshooting. The app's **Guides & documents** section provides a searchable reader for the remaining project Markdown guides.
+
+**Continuing development with Copilot? Read [`COPILOT_SETUP_REQUIRED.md`](./COPILOT_SETUP_REQUIRED.md)** for the remaining work, what requires your laptop and a ready-to-use Copilot Agent instruction.
+
+CyberQuest is an offline-first cybersecurity learning application. This package preserves the original browser academy and expands it with beginner-first learning paths, layered explanations, a large command-practice catalogue, a searchable glossary, local Python exercises, and a safe content-pack format.
+
+It is designed for a learner starting with no computer or cybersecurity background. The learning journey is deliberately organized in stages: shared computer and security foundations first, a guided career choice second, then a focused specialist workspace containing only the selected route's specialist modules, tools, practice projects and resources. A learner can switch career directions later without losing shared learning progress.
+
+## v6 Expert Track and hands-on labs
+
+This release integrates the Expert Track into the application and expands the offline career materials. It preserves the existing v5 courses, command challenges, Python worker, local guides and Linux sidecar.
+
+- **20 Expert modules across five levels**, with career mapping for all eight installed careers. Each module includes simple, technical, professional and advanced explanations, a workflow, lab topology/reset/boundary, evidence checklist, pass criteria and a reasoning-based knowledge check. Open **Expert Track** in the app navigation.
+- **Eight expanded offline career handbooks** in `career-resource-packs/`: SOC, penetration testing, DFIR, application security, cloud security, GRC, security engineering and vulnerability management. Each includes a progression sequence, practical assignments, portfolio evidence and competency guidance.
+- **Local web security workshop** in `labs/web-security-lab/`. It contains synthetic data and vulnerable/fixed comparisons for read-only SQL injection, object-level access checks, reflected HTML context and debug disclosure. Its reflection preview is sandboxed with scripts/network disabled. The standalone server binds only to `127.0.0.1`; the Compose target is published on loopback.
+- **Two fixed three-container Compose ranges**: Office Network (`127.0.0.1:8088`) and Blue-team Incident (`127.0.0.1:8090`). Each has an internal-only network, non-root services, fixed training data and an analyst workstation. The local sidecar accepts only the two reviewed lab IDs and start/stop/reset/status operations; it does not provide arbitrary Docker access.
+- **Offline cache updated** for Expert Track content, all career packs, lab source and range manifests. A service-worker update reloads newly controlled pages; if an older v5 page remains open, the launcher prints a progress-preserving refresh-page link.
+
+**Important runtime boundary:** both fixed Compose ranges were built and exercised with rootless Podman 4.9.3 and `podman-compose` 1.0.6 on the development x86_64 Linux host. Their internal services, loopback-only dashboard/web ports, non-root users, read-only roots, effective cgroup PID limits and analyst connectivity were verified. Podman Compose on this host does not apply `pids_limit` itself, so use CyberQuest's in-app range controls. Docker Engine 29.1.3 built and ran the Office Network containers with the expected internal connectivity and isolation, but this host did not install the requested loopback port mapping; the Docker range therefore did not pass full live acceptance. The Tauri Linux/amd64 package now bundles and starts its authenticated sidecar, but the rebuilt app must still pass desktop runtime tests. Windows/Active Directory VMs and recipient-machine installs remain unverified; a Windows MSI CI workflow is provided but has not been run.
+
+## What is included
+
+### Guided academy
+
+- 26 learning modules and learning paths, arranged as 12 shared foundation checkpoints plus specialist modules.
+- 101 lesson records and 93 searchable glossary entries.
+- Four explanation levels: simple, technical, professional and advanced.
+- Topic coverage, worked examples, practice prompts, projects, references, per-lesson study markers and inline glossary definitions that open without leaving the current lesson.
+- A prerequisite-ordered Study sequence. Future topics and their lessons stay locked until each prior checkpoint is passed; completed topics remain available for review.
+- A five-step first-run Setup wizard that verifies local offline assets, guides optional sidecar/container checks and clearly identifies Windows VM and desktop-sidecar limits. It does not install dependencies or alter system settings.
+- Progress and notes stored locally in the browser.
+- A searchable in-app document library that reads the supplied Markdown guides and works offline from the service-worker cache.
+
+The expanded paths cover computer systems, Linux, Windows, networking, security foundations, cryptography, web foundations, web application security, authorized assessment, blue-team/SOC, digital forensics, Active Directory, privilege escalation, reverse engineering and advanced security. The Python pathway builds toward security automation and small portfolio projects.
+
+### Optional Linux desktop package
+
+The Tauri 2 shell packages the 106-file offline allow-list plus the fixed Linux sidecar and reviewed Compose manifests. Build an amd64 Debian installer with `npm run tauri:build -- --bundles deb`; it appears at `src-tauri/target/release/bundle/deb/CyberQuest_6.0.0_amd64.deb`. The package declares Python 3, Bubblewrap, GTK 3 and WebKitGTK 4.1 dependencies. On Linux the app starts the authenticated sidecar on loopback, keeps its token in the native app process, and stops the child process on exit or parent death. The package and resources were inspected and launch-tested from an extracted package root on the development host; CORS preflight, unauthenticated rejection, private app-data modes, token deletion and sidecar shutdown were verified. It has not been installed on a clean recipient computer. Docker/Podman is optional; the user's account must already have permission to access its engine. The sidecar is not a Windows provider.
+
+An unsigned Windows MSI build workflow is at `.github/workflows/build-windows-installer.yml`; it excludes Linux-only sidecar resources. It has not been run, and Windows does not gain isolated Bash, native Python, container ranges or Active Directory VMs from that UI package.
+
+This is a substantial beginner-first foundation, not a claim that every specialist topic in the full specification has already been authored to textbook depth. The implementation handoff explains how Copilot should continue filling those gaps.
+
+### Command laboratory
+
+The command laboratory presents 122 distinct progressively ordered challenges (from a larger authored challenge bank after duplicate entries are removed). It teaches navigation, identity, file operations, file inspection, searching, text processing, pipelines, redirection and safe system-context concepts. Challenges include an objective, background, steps, expected outcome, three graduated hints, solution reasoning and extra practice.
+
+There are two clearly different modes:
+
+- **Mode 1 — Virtual command simulator:** available immediately in the browser. It uses an in-memory fictional filesystem and a safe subset of commands. It is not Bash and cannot touch your computer. Start here.
+- **Mode 2 — Real isolated Linux Bash:** implemented through the local Python sidecar, a genuine Bash process and a PTY inside a Bubblewrap sandbox. It is optional and requires a supported Linux host with Python 3, Bash, Bubblewrap and working unprivileged namespaces. It is not a native Windows feature, and the namespace probe must pass before a session can start. The UI bundles xterm.js and its fit addon locally for offline terminal display, input and resize; full-screen terminal applications still need additional target-browser verification.
+
+Do not guess how to enable Mode 2. Follow the Bash section in [`LEARNER_HANDBOOK.md`](./LEARNER_HANDBOOK.md). It defines the terminology, explains setup and token handling, demonstrates first commands, and shows how to stop/reset the environment. The included launcher starts the local website and sidecar together on loopback. It recommends the [Ubuntu command-line beginner tutorial](https://ubuntu.com/desktop/docs/en/latest/tutorial/the-linux-command-line-for-beginners/) for learning from zero.
+
+### Python practice
+
+Six genuine Python 3 scripts use only the standard library and fictional sample data. They cover reading and writing files, CSV summaries, JSON inventory, authentication-log triage, IOC frequency and SHA-256 evidence hashing. Corrected counting and report-formatting defects are covered by automated tests.
+
+`labs/python/EXPLANATIONS.md` explains each exercise step by step. `labs/python/README.md` gives run instructions and expected results. Reference solutions are in `labs/python/solutions/`.
+
+The six scripts can be run directly with local Python. The supplied sidecar also contains an optional isolated native Python runner: on supported Linux hosts it is enabled only after Bubblewrap capability checks. It has no network, uses a private temporary workspace and applies resource limits. It uses standard-library Python only.
+The course editor also has a separately labelled Pyodide 0.29.3 runner. Its runtime and sample files are bundled locally for offline use, and each run executes in a terminable Web Worker with a virtual filesystem, standard input/output, output and time limits. It does not expose JavaScript globals to learner code. This browser worker is not an OS-level security boundary and must not be used to run untrusted code.
+
+### Cyber range and missions
+
+The original mission board and deterministic fictional cyber-range simulator are preserved. The simulator teaches the workflow and reasoning with supplied fictional evidence. It does not launch Nmap, open sockets or scan a real network. Two separate fixed three-container internal-only ranges are included under `labs/ranges/`: the vulnerable Office Network training target and the synthetic Blue-team Incident dashboard. Runtime launch requires a local Docker/Podman Compose engine. These are not a Windows/Active Directory range.
+
+### Shared foundations and career paths
+
+The academy is organized as 12 common foundation checkpoints, followed by a learner's choice of eight specialist career routes: SOC / Security Operations, Penetration Testing, Digital Forensics and Incident Response, Application Security, Cloud Security, Governance/Risk/Compliance, Security Engineering and Vulnerability Management. Each route includes typical responsibilities, skills, tool explanations, five practical stages, portfolio projects, curated resources and an expanded offline career handbook with role-specific labs and assessment guidance. The specialist workspace reuses shared foundation modules rather than duplicating them. See [`CAREER_PATHS_AND_RESOURCES.md`](./CAREER_PATHS_AND_RESOURCES.md).
+
+### Extensible content packs
+
+Course packs use version 1 of a documented JSON schema in `docs/module-pack.schema.json`. The browser validates module structure, lesson text, answer indexes, prerequisites, dependency cycles, duplicate IDs and size limits. Pack imports contain educational data only; scripts, binaries and install commands are rejected and never executed. New packs are stored in browser localStorage, so export important packs and keep a separate backup.
+
+## Start CyberQuest
+
+Extract the ZIP archive first. Do not run the application from inside the ZIP preview.
+
+### Windows
+
+1. Open the extracted `CyberQuest` folder in File Explorer.
+2. Click the folder address bar, type `powershell`, and press Enter. A PowerShell window opens at that folder.
+3. Run:
+
+   ```powershell
+   py launch_cyberquest.py
+   ```
+
+4. The launcher opens `http://127.0.0.1:8000` in a current browser.
+5. Leave the PowerShell window running while using the local server. Press `Ctrl+C` there to stop it.
+
+If `py` is not recognized, install Python 3 from its official distribution. For alternate ports and full instructions, see `LEARNER_HANDBOOK.md`.
+
+### Linux
+
+1. Open the extracted project folder in the file manager.
+2. Choose “Open in Terminal” from the folder context menu, if available.
+3. Run:
+
+   ```bash
+   python3 launch_cyberquest.py
+   ```
+
+4. The launcher opens `http://127.0.0.1:8000` in a current browser and starts the optional Linux sidecar.
+5. Press `Ctrl+C` in the terminal to stop both local services.
+
+A local HTTP origin is recommended because service workers do not normally register from a `file://` page. After the first successful load and service-worker installation, the browser can serve the cached application while offline. The offline cache must still be verified on the target browser and computer; see the offline section in `LEARNER_HANDBOOK.md`.
+
+## Run the Python exercises
+
+Python exercises are separate from the browser application. Open a terminal in the `labs/python` directory and check the interpreter:
+
+```bash
+python3 --version
+python3 lab01_read_write.py
+python3 lab02_csv_summary.py
+python3 lab03_json_inventory.py
+python3 lab04_auth_triage.py
+python3 lab05_ioc_frequency.py
+python3 lab06_evidence_hash.py
+```
+
+On Windows, use `py` in place of `python3`, for example `py lab01_read_write.py`. Keep each script beside its corresponding sample file. Generated reports go into `labs/python/lab_output/`.
+
+## Run the developer tests
+
+The test suite requires Node.js and Python 3. From the project root:
+
+```bash
+npm run check:js
+npm test
+```
+
+These commands verify JavaScript syntax, curriculum/prerequisite structure, career/module/resource mappings, command challenge metadata, virtual command-lab controls, content-pack validation, offline cache paths, sidecar behavior and the six Python exercises. They do not replace browser end-to-end tests or tests of the laptop-dependent desktop/runtime components.
+
+## Career organization
+
+The eight specialist routes are SOC / Security Operations, Penetration Testing, Digital Forensics & Incident Response, Application Security, Cloud Security, Governance/Risk/Compliance, Security Engineering and Vulnerability Management. Each has six curated resource links, five staged practical activities with evidence outputs, five portfolio projects, a list of specialist modules and plain-language guides to its tools. The shared foundation modules are reused rather than copied into every career. See [`CAREER_PATHS_AND_RESOURCES.md`](./CAREER_PATHS_AND_RESOURCES.md).
+
+## Architecture and security boundaries
+
+The current package remains a static offline-capable browser application/PWA, with a separate standard-library Python sidecar. It now includes:
+
+- A local authenticated sidecar that binds to loopback only, creates a per-launch token, stores progress in SQLite and exposes narrow progress/lab APIs.
+- A real Bash process connected through a POSIX PTY and launched inside Bubblewrap namespaces on supported Linux hosts.
+- An optional isolated native Python runner, also capability-gated by Bubblewrap.
+- A bundled Pyodide WebAssembly runner for browser-only/offline Python practice; it is separate from the Bubblewrap runner and does not access host files.
+- Browser-local progress and notes, plus the sidecar's SQLite storage and backup/restore facilities.
+
+It does **not** yet include a Windows/Active Directory VM provider, a verified Windows MSI, an automatic privileged system-requirements installer, or a full multi-scenario Hack The Box-style range. The five-step Setup wizard verifies local offline assets and guides optional sidecar/container checks without installing software or changing system settings. Two fixed three-container Docker/Podman training ranges and a loopback-only standalone web workshop are included. Both ranges were live-tested with rootless Podman on the current Linux host. Docker builds and internal service traffic passed, but neither published loopback port worked and the Blue-team health check remained starting; Docker runtime acceptance is therefore incomplete. The genuine Bash interface is Linux/Bubblewrap dependent. Read `IMPLEMENTATION_STATUS.md` for exact test boundaries.
+
+The xterm.js browser assets are pinned in `package.json`/`package-lock.json`, vendored under `vendor/xterm/` for offline use, and distributed with their MIT licence notices.
+The Pyodide 0.29.3 worker runtime is also pinned, vendored under `vendor/pyodide/`, cached by the service worker and distributed with its MPL-2.0 licence.
+
+Do not bypass the Bubblewrap capability check, expose a container socket to the browser, or replace the sandbox with unrestricted host-shell execution. See `LAB_SECURITY.md` and `LEARNER_HANDBOOK.md`.
+
+## Important project documents
+
+See [`DOCUMENTATION_INDEX.md`](./DOCUMENTATION_INDEX.md) for the complete guide to every Markdown file in this package. In particular:
+
+- `IMPLEMENTATION_STATUS.md` — completed, partial and pending features.
+- `ARCHITECTURE.md` — current architecture and intended target architecture.
+- `COPILOT_FULL_SPECIFICATION.md` — the complete user-pasted implementation directive, included verbatim.
+- `COPILOT_NEXT_STEPS.md` — detailed instructions for Copilot to continue in the actual VS Code/laptop workspace.
+- `CyberQuest_Copilot_Handoff.md` and `CyberQuest_Implementation_Status.md` — exact-filename convenience copies of the two documents supplied separately; the canonical in-project versions are the files above.
+- `COPILOT_IMPLEMENTATION_LOG.md` — changes and test evidence from this package.
+- `LEARNER_HANDBOOK.md` — learner setup, ordered study, readiness, offline use, labs and troubleshooting.
+- `CAREER_PATHS_AND_RESOURCES.md` — common foundation order, career comparison, tool-use workflow and resource guidance.
+- `DOCKER_SETUP.md`, `VIRTUALIZATION_SETUP.md` and `TERMINAL_ARCHITECTURE.md` — detailed optional runtime design and setup notes.
+- `LAB_SECURITY.md` — mandatory execution-isolation boundaries.
+- `CONTENT_AUTHORING.md` — how to author and validate new course packs.
+
+## Scope and responsible use
+
+All supplied network and incident data is fictional. Only assess systems you own or have explicit permission to test, and follow a written scope. Completing lessons or checkpoints does not itself confer professional certification or authorize real-world testing.

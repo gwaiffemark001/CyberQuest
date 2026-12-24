@@ -1,0 +1,212 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="testing-api-authentication-mechanisms">Testing API Authentication Mechanisms</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-APIT-05</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>APIs rely on stateless authentication mechanisms (JSON Web Tokens, OAuth 2.0 flows, API keys, and bearer tokens) to verify callers before granting access. Each mechanism introduces API-specific weaknesses that differ from traditional session-based web application authentication. An API key transmitted in a URL query string leaks into server logs and proxy caches. A bearer token that is never revoked allows indefinite access after credential compromise. An API key issued for a staging environment that is also accepted in production extends the impact of any key leak.</p>
+<p>This article covers testing procedures for authentication weaknesses specific to API contexts. For general authentication mechanism testing, see <a href="../08-Authentication/README.html">section 8</a>. For JWT structure, signature, claim validation, and header parameter injection (<code>kid</code>, <code>jku</code>, <code>x5u</code>) testing, see <a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens (WSTG-SESS-10)</a>. For OAuth 2.0 grant types and token leakage, see <a href="../09-Authorization/05-OAuth_Weaknesses.html">OAuth Weaknesses (WSTG-ATHZ-05)</a>, and for authorization server tests including redirect URI validation, PKCE downgrade, and token lifetime, see <a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html">OAuth Authorization Server Weaknesses</a>. For MFA bypass testing, see <a href="../08-Authentication/10-Multi-Factor_Authentication.html">Multi-Factor Authentication (WSTG-ATHN-10)</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Assess whether API keys are scoped, rotated, and transmitted securely.</li>
+<li>Determine whether bearer tokens are revocable after logout or credential change.</li>
+<li>Verify that OAuth 2.0 token scope is enforced at the authorization server and the resource server.</li>
+<li>Evaluate whether APIs that accept session cookies enforce CSRF defenses.</li>
+<li>Test whether authentication is enforced for every HTTP method on an endpoint.</li>
+<li>Confirm that OAuth token endpoints enforce rate limiting.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="test-oauth-20-in-api-context">Test OAuth 2.0 in API Context</h3>
+<p>The following tests cover OAuth weaknesses specific to API consumers (native apps, SPAs, machine-to-machine clients).</p>
+<h4 id="1-scope-escalation">1. Scope Escalation</h4>
+<p>Request a token with minimal scope, then attempt a write operation that requires a higher privilege. Target an object that you own so that a successful bypass does not modify other users' data:</p>
+<pre><code class="language-bash"># Request token with read-only scope
+curl -X POST https://auth.example.com/token \
+  -d &quot;grant_type=client_credentials&quot; \
+  -d &quot;client_id=CLIENT_ID&quot; \
+  -d &quot;client_secret=CLIENT_SECRET&quot; \
+  -d &quot;scope=read&quot;
+
+# Attempt a harmless write on a tester-owned object with the read-only token
+curl -X PATCH \
+  -H &quot;Authorization: Bearer &lt;read-only-token&gt;&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;display_name&quot;: &quot;scope-test&quot;}' \
+  https://api.example.com/v1/resources/&lt;tester-owned-resource-id&gt;
+</code></pre>
+<p>Also test whether the authorization server issues a broader scope than originally granted. Scope is requested in the authorization request (RFC 6749 section 4.1.1), not in the authorization code exchange. Request more scope than the client is allowed in the authorization request, or request a wider scope when using a refresh token, which the server must reject (RFC 6749 section 6):</p>
+<pre><code class="language-bash">curl -X POST https://auth.example.com/token \
+  -d &quot;grant_type=refresh_token&quot; \
+  -d &quot;refresh_token=REFRESH_TOKEN&quot; \
+  -d &quot;client_id=CLIENT_ID&quot; \
+  -d &quot;scope=read write admin&quot;
+</code></pre>
+<p>Insecure behavior: the server grants a token with broader scope than authorized, or the API does not enforce scope restrictions on resource access.</p>
+<h4 id="2-detect-implicit-flow-usage-and-token-exposure">2. Detect Implicit Flow Usage and Token Exposure</h4>
+<p>Inspect the authorization request in the browser or proxy. If <code>response_type</code> contains <code>token</code>, the implicit flow is in use. Also send <code>response_type=token</code> to a client that is registered only for the authorization code flow, and check whether the authorization server honors it (a downgrade).</p>
+<p>For implicit flow (<code>response_type=token</code>), the access token appears in the URL fragment after redirect:</p>
+<pre><code class="language-text">https://app.example.com/callback#access_token=eyJ...&amp;token_type=bearer
+</code></pre>
+<p>The URL fragment is not included in the <code>Referer</code> header (RFC 9110 section 10.1.3), but the token is exposed through other vectors:</p>
+<ul>
+<li>JavaScript on the callback page can read <code>location.hash</code> and send it to a server, including injected scripts via XSS.</li>
+<li>The full URL including the fragment may persist in browser history.</li>
+<li>Client-side code may store the token in <code>localStorage</code>, making it readable by any script on the same origin.</li>
+<li>A redirect from the callback page whose <code>Location</code> header has no fragment inherits the fragment of the callback URL (RFC 9110 section 10.2.2), so redirect chains carry the token to the next site. Test any redirects that follow the callback.</li>
+</ul>
+<p>RFC 9700 (OAuth 2.0 Security Best Current Practice) states that clients SHOULD NOT use the implicit grant (response type <code>token</code>) or other response types issuing access tokens in the authorization response, unless access token injection is prevented and the token leakage vectors are mitigated. Clients should use the authorization code flow (<code>response_type=code</code>) with PKCE instead, which delivers the token over a back-channel request to the token endpoint. Report use of <code>response_type=token</code> as a finding, and recommend the authorization code flow. For PKCE downgrade tests, see <a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html">OAuth Authorization Server Weaknesses</a>. For testing of other deprecated grant types, see <a href="../09-Authorization/05-OAuth_Weaknesses.html">OAuth Weaknesses (WSTG-ATHZ-05)</a>.</p>
+<h3 id="test-api-key-security">Test API Key Security</h3>
+<p>API keys are the primary credential type for machine-to-machine API access. Unlike session tokens, they are often long-lived and not bound to a user session.</p>
+<h4 id="1-key-transmission">1. Key Transmission</h4>
+<p>Inspect whether the API key is sent in the URL query string or in a header:</p>
+<pre><code class="language-bash"># Insecure: key in URL (logged by proxies, servers, CDNs)
+curl &quot;https://api.example.com/v1/data?api_key=example-api-key&quot;
+
+# Preferred: key in header
+curl -H &quot;X-API-Key: example-api-key&quot; https://api.example.com/v1/data
+</code></pre>
+<p>Query strings are recorded in server, proxy, API gateway, WAF, and CDN logs, in browser history, in analytics tools, and in the <code>Referer</code> header of outbound requests. They are also easily shared in screenshots and support tickets. Treat a key sent as a query parameter as exposed to anyone with access to those records. RFC 6750 section 2.3 says the URI query method for bearer tokens SHOULD NOT be used unless it is impossible to use the <code>Authorization</code> header or request body.</p>
+<p>Also test:</p>
+<ul>
+<li>Send the same key in a header and in the query string, and check whether the server accepts the query string form at all. Accepting it is a finding even if the official clients use headers.</li>
+<li>Search captured proxy history, error pages, and any logs the tester is permitted to read for the key itself, and check whether the server redacts it in its own logs.</li>
+</ul>
+<h4 id="2-key-scoping">2. Key Scoping</h4>
+<p>Test whether a key issued for one service or environment works on another:</p>
+<pre><code class="language-bash"># Use a staging key against production
+curl -H &quot;X-API-Key: sk_staging_abc123&quot; https://api.example.com/v1/data
+
+# Use a read-only key for write operations
+curl -X POST \
+  -H &quot;X-API-Key: sk_readonly_abc123&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;name&quot;: &quot;test&quot;}' \
+  https://api.example.com/v1/resources
+</code></pre>
+<p>Insecure behavior: the key is accepted outside its intended scope.</p>
+<h4 id="3-key-rotation-and-revocation">3. Key Rotation and Revocation</h4>
+<p>Obtain a new API key through the key management interface. Test whether the old key still works:</p>
+<pre><code class="language-bash">curl -H &quot;X-API-Key: &lt;old-key&gt;&quot; https://api.example.com/v1/data
+</code></pre>
+<p>Insecure behavior: the old key remains valid indefinitely after rotation.</p>
+<p>Also test revocation propagation delay: after revoking a key, send requests at intervals (immediately, 30 seconds, one minute, five minutes) to determine how long the revoked key remains active. Caching layers or distributed systems may introduce significant delays.</p>
+<h4 id="4-key-exposure-in-client-side-code">4. Key Exposure in Client-Side Code</h4>
+<p>Search client-side code for embedded API keys using the techniques in <a href="01-Reconnaissance.html#the-client-side-application">API Reconnaissance (WSTG-APIT-01)</a> and <a href="03-Excessive_Data_Exposure.html#examine-javascript-source-maps-and-client-side-bundles">Excessive Data Exposure (WSTG-APIT-03)</a>. Also check mobile application packages (APK/IPA). For each key found, determine its scope using the key scoping tests above.</p>
+<p>Insecure behavior: a key with write or privileged scope is embedded in code delivered to clients.</p>
+<h3 id="test-bearer-token-lifecycle">Test Bearer Token Lifecycle</h3>
+<p>Test access token and refresh token lifetimes as described in <a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html#token-lifetime">OAuth Authorization Server Weaknesses</a>.</p>
+<p>Stateless JWT access tokens typically remain valid until they expire unless the API checks a revocation list. For those tokens, a long lifetime is the finding rather than the absence of revocation. Apply the following tests to session-backed (opaque) access tokens by replaying them against the API, and to refresh tokens by replaying them at the token endpoint (<code>grant_type=refresh_token</code>).</p>
+<h4 id="1-token-revocation">1. Token Revocation</h4>
+<p>Authenticate, obtain a token, then log out or revoke the token. Replay the revoked token. For a refresh token, send it to the token endpoint instead of the API and check whether a new access token is issued:</p>
+<pre><code class="language-bash"># Log out / revoke
+curl -X POST https://api.example.com/v1/auth/logout \
+  -H &quot;Authorization: Bearer &lt;token&gt;&quot;
+
+# Replay the revoked token
+curl -H &quot;Authorization: Bearer &lt;token&gt;&quot; \
+  https://api.example.com/v1/profile
+</code></pre>
+<p>Insecure behavior: the revoked token still grants access.</p>
+<h4 id="2-token-reuse-after-password-change">2. Token Reuse After Password Change</h4>
+<p>Change the user's password, then replay a token issued before the password change (for a refresh token, replay it at the token endpoint as above):</p>
+<pre><code class="language-bash"># Change password
+curl -X POST https://api.example.com/v1/auth/change-password \
+  -H &quot;Authorization: Bearer &lt;token&gt;&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;old_password&quot;: &quot;old&quot;, &quot;new_password&quot;: &quot;new&quot;}'
+
+# Replay the pre-change token
+curl -H &quot;Authorization: Bearer &lt;token&gt;&quot; \
+  https://api.example.com/v1/profile
+</code></pre>
+<p>Insecure behavior: the old token continues to work after a password change.</p>
+<h4 id="3-refresh-token-reuse">3. Refresh Token Reuse</h4>
+<p>Test refresh token reuse as described in <a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html#test-refresh-token-lifetime-validation">OAuth Authorization Server Weaknesses</a>. When judging the result for API clients, apply RFC 9700 section 4.14.2: reuse is a finding when the client is public (SPA, native app) and the refresh token is neither rotated nor sender-constrained. Confidential clients, such as machine-to-machine integrations that authenticate to the token endpoint, may legitimately reuse refresh tokens.</p>
+<h3 id="test-session-cookie-acceptance">Test Session Cookie Acceptance</h3>
+<p>Some APIs accept both bearer tokens and session cookies. Accepting cookies is not a weakness by itself, but browsers send cookies automatically, so cookie-authenticated API requests need CSRF defenses.</p>
+<p>Send a request without a bearer token but with a session cookie obtained from a browser login:</p>
+<pre><code class="language-bash"># Authenticate via browser and capture session cookie
+# Then use only the cookie against the API
+curl -H &quot;Cookie: session=abc123&quot; \
+  https://api.example.com/v1/profile
+</code></pre>
+<p>If the API accepts the session cookie, verify that CSRF protections are present (<code>SameSite</code> attribute, CSRF token, <code>Origin</code> header check) as described in <a href="../10-Session_Management/05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery (WSTG-SESS-05)</a>. Cookie-based authentication is a finding only when these defenses are absent.</p>
+<h3 id="test-authentication-across-http-methods">Test Authentication Across HTTP Methods</h3>
+<p>Authentication middleware is sometimes registered for only some HTTP methods on a route, so an endpoint that requires a token for <code>GET</code> may accept <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>, or <code>HEAD</code> without one. Compare the response to an authenticated request with the response to the same request without credentials, repeated for each method. Use a harmless request against an object you own, since a successful bypass performs the action. The method-switching technique is described in <a href="../06-Configuration_and_Deployment_Management/05-HTTP_Methods.html#access-control-bypass">HTTP Methods (WSTG-CONF-05)</a>.</p>
+<p>Insecure behavior: an unauthenticated request returns a 2xx response or a validation error instead of <code>401</code> or <code>403</code>. <code>OPTIONS</code> is often answered without authentication for CORS preflight, so a response to it is not a finding.</p>
+<h3 id="test-rate-limiting-on-token-endpoints">Test Rate Limiting on Token Endpoints</h3>
+<p>Lockout, CAPTCHA, and rate limiting on login endpoints, including evasion by rotating IP addresses, are covered in <a href="../08-Authentication/02-Weak_Lock_Out_Mechanism.html">Weak Lock Out Mechanism (WSTG-ATHN-02)</a>. When the API trusts client IP headers such as <code>X-Forwarded-For</code> for rate limiting, also test whether spoofing the header evades the limit, as described for IP-based checks in <a href="../08-Authentication/10-Multi-Factor_Authentication.html">Multi-Factor Authentication (WSTG-ATHN-10)</a>.</p>
+<p>OAuth token endpoints that accept client credentials are a separate brute-force target. Test whether the token endpoint rate-limits failed client authentication, using a client registered for testing so that any lockout does not affect production integrations:</p>
+<pre><code class="language-bash">for i in $(seq 1 50); do
+  curl -s -o /dev/null -w &quot;%{http_code}\n&quot; \
+    -X POST https://auth.example.com/token \
+    -d &quot;grant_type=client_credentials&quot; \
+    -d &quot;client_id=TEST_CLIENT_ID&quot; \
+    -d &quot;client_secret=wrong_secret_$i&quot;
+done
+</code></pre>
+<p>Insecure behavior: all 50 requests return the same error response (such as <code>401</code> with <code>invalid_client</code>) with no <code>429 Too Many Requests</code>, increasing delay, or client lockout.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens (WSTG-SESS-10)</a></li>
+<li><a href="../09-Authorization/05-OAuth_Weaknesses.html">OAuth Weaknesses (WSTG-ATHZ-05)</a></li>
+<li><a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html">OAuth Authorization Server Weaknesses</a></li>
+<li><a href="../08-Authentication/10-Multi-Factor_Authentication.html">Multi-Factor Authentication (MFA) (WSTG-ATHN-10)</a></li>
+<li><a href="../08-Authentication/02-Weak_Lock_Out_Mechanism.html">Weak Lock Out Mechanism (WSTG-ATHN-02)</a></li>
+<li><a href="../10-Session_Management/05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery (WSTG-SESS-05)</a></li>
+<li><a href="../06-Configuration_and_Deployment_Management/05-HTTP_Methods.html">HTTP Methods (WSTG-CONF-05)</a></li>
+<li><a href="01-Reconnaissance.html">API Reconnaissance (WSTG-APIT-01)</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Accept API keys only in headers (for example <code>Authorization</code> or a dedicated header) and over TLS, not in URL parameters. Rotate any key that has ever been sent in a URL, and strip query-string secrets at the edge (gateway, WAF, or proxy). Scope keys to specific services and environments. Support key rotation with a short, defined overlap period, and revoke old keys when it ends.</li>
+<li>Set appropriate token lifetimes. Invalidate refresh tokens and session-backed tokens on logout, password change, and privilege change. For public clients, rotate refresh tokens or sender-constrain them, and revoke the token family on reuse detection.</li>
+<li>Enforce token scope at the resource server. Reject token requests that exceed the authorized scope.</li>
+<li>Apply authentication to every route regardless of HTTP method, and deny by default.</li>
+<li>If session cookies are accepted by the API, ensure CSRF defenses (<code>SameSite</code>, CSRF token, <code>Origin</code> check) are in place.</li>
+<li>Rate limit authentication and token endpoints, and apply lockout controls as described in <a href="../08-Authentication/02-Weak_Lock_Out_Mechanism.html">Weak Lock Out Mechanism (WSTG-ATHN-02)</a>.</li>
+<li>For JWT header parameter hardening (<code>kid</code>, <code>jku</code>, <code>x5u</code> allowlisting, algorithm pinning), see <a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens (WSTG-SESS-10)</a>.</li>
+<li>Do not use the implicit grant (RFC 9700 section 2.1.2). Use the authorization code flow with PKCE, and reject <code>response_type=token</code> for clients that do not need it.</li>
+<li>For PKCE enforcement and authorization server hardening, see <a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html">OAuth Authorization Server Weaknesses</a>.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org/">ZAP</a> - Intercepting proxy for capturing, replaying, and modifying API requests and tokens.</li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a> - Intercepting proxy with Repeater and Intruder for replaying tokens and testing rate limits.</li>
+<li><a href="https://www.postman.com/">Postman</a> - API client for sending requests with different credentials, scopes, and keys.</li>
+<li><a href="https://curl.se/">curl</a> - Command-line HTTP client used in the examples above.</li>
+<li><a href="https://github.com/ticarpi/jwt_tool">jwt_tool</a> - Tests JWTs for known weaknesses, such as <code>alg</code> confusion, unverified signatures, and weak secrets, and tampers with claims.</li>
+<li><a href="https://github.com/PortSwigger/jwt-editor">JWT Editor</a> - Burp Suite extension for decoding, editing, and re-signing JWTs in Repeater.</li>
+<li><a href="https://mitmproxy.org/">mitmproxy</a> - Scriptable intercepting proxy, useful for rewriting tokens and headers on every request from a mobile or desktop client.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/">OWASP API Security Top 10: API2:2023 Broken Authentication</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html">OWASP JWT Cheat Sheet</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html">OWASP OAuth2 Cheat Sheet</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc7519">RFC 7519: JSON Web Token (JWT)</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc7636">RFC 7636: Proof Key for Code Exchange (PKCE)</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6749">RFC 6749: The OAuth 2.0 Authorization Framework</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6750">RFC 6750: The OAuth 2.0 Authorization Framework - Bearer Token Usage</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9110">RFC 9110: HTTP Semantics</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9700">RFC 9700: Best Current Practice for OAuth 2.0 Security</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6750#section-2.3">RFC 6750 section 2.3: URI Query Parameter</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/287.html">CWE-287: Improper Authentication</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/294.html">CWE-294: Authentication Bypass by Capture-replay</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/307.html">CWE-307: Improper Restriction of Excessive Authentication Attempts</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/345.html">CWE-345: Insufficient Verification of Data Authenticity</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/346.html">CWE-346: Origin Validation Error</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/352.html">CWE-352: Cross-Site Request Forgery (CSRF)</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/522.html">CWE-522: Insufficiently Protected Credentials</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/798.html">CWE-798: Use of Hard-coded Credentials</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/1463.html">CWE-1463: Insufficient Session Timeout Value</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/1464.html">CWE-1464: Improper Session Invalidation</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

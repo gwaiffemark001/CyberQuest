@@ -1,0 +1,62 @@
+# CyberQuest v6 documentation index
+
+Start with the learner handbook. It combines first-run setup, the chronological study route, offline use, local lab instructions, troubleshooting and safety boundaries. The implementation specification and Copilot documents are for developers, not prerequisites for learning cybersecurity.
+
+## Start here
+
+- [`CyberQuest learner handbook`](./LEARNER_HANDBOOK.md) — single chronological guide for setup, course order, Bash and Python labs, readiness checks, offline use, labs and troubleshooting.
+- [`README.md`](./README.md) — short overview of the application and its capability boundaries.
+- [`CAREER_PATHS_AND_RESOURCES.md`](./CAREER_PATHS_AND_RESOURCES.md) — comparison of eight careers, shared foundations and curated resources.
+- [`career-resource-packs/README.md`](./career-resource-packs/README.md) — index of eight local career handbooks.
+- [`EXPERT_TRACK.md`](./EXPERT_TRACK.md) — five levels of hands-on work from beginner to advanced, with a pass test for each.
+- [`career-resource-packs/application-security.md`](./career-resource-packs/application-security.md) — offline application-security career handbook.
+- [`career-resource-packs/cloud-security.md`](./career-resource-packs/cloud-security.md) — offline cloud-security career handbook.
+- [`career-resource-packs/dfir.md`](./career-resource-packs/dfir.md) — offline digital forensics and incident-response handbook.
+- [`career-resource-packs/grc.md`](./career-resource-packs/grc.md) — offline governance, risk and compliance handbook.
+- [`career-resource-packs/penetration-tester.md`](./career-resource-packs/penetration-tester.md) — offline penetration-testing career handbook.
+- [`career-resource-packs/security-engineering.md`](./career-resource-packs/security-engineering.md) — offline security-engineering career handbook.
+- [`career-resource-packs/soc-analyst.md`](./career-resource-packs/soc-analyst.md) — offline SOC analyst career handbook.
+- [`career-resource-packs/vulnerability-management.md`](./career-resource-packs/vulnerability-management.md) — offline vulnerability-management career handbook.
+- [`COPILOT_EXPERT_RANGE_HANDOFF.md`](./COPILOT_EXPERT_RANGE_HANDOFF.md) — exact next steps for Windows/AD VMs, richer range providers, desktop packaging and additional advanced labs.
+- [`labs/web-security-lab/README.md`](./labs/web-security-lab/README.md) — local vulnerable web workshop and its fixed-code comparisons.
+- [`labs/ranges/office-network/README.md`](./labs/ranges/office-network/README.md) — isolated three-container office network range and offline image preparation.
+- [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) — synthetic incident triage range, analyst exercises and offline image preparation.
+- [`PACKAGE_MANIFEST.md`](./PACKAGE_MANIFEST.md) — contents of this complete archive and the exact verification results recorded for the package.
+- [`DOCUMENTATION_INDEX.md`](./DOCUMENTATION_INDEX.md) — a complete index of the documents available in CyberQuest.
+- [`V5_REVIEW_REPORT.md`](./V5_REVIEW_REPORT.md) — how to follow the organized learning journey, career coverage, Bash mode distinctions, verification boundaries and remaining work.
+- [`labs/python/README.md`](./labs/python/README.md) — how to run the six Python scripts and their sample data.
+- [`labs/python/EXPLANATIONS.md`](./labs/python/EXPLANATIONS.md) — step-by-step explanations of the six Python exercises.
+- [`vendor/pyodide/NOTICE.md`](./vendor/pyodide/NOTICE.md) — Pyodide runtime attribution and package notices.
+
+## Lab and technical reference
+
+- [`DOCKER_SETUP.md`](./DOCKER_SETUP.md) — setup, isolation checks and offline preparation for both current container ranges.
+- [`VIRTUALIZATION_SETUP.md`](./VIRTUALIZATION_SETUP.md) — current VM status and hypervisor prerequisites.
+- [`TERMINAL_ARCHITECTURE.md`](./TERMINAL_ARCHITECTURE.md) — how the simulator, real Bash PTY and isolated Python runner differ.
+- [`sidecar/README.md`](./sidecar/README.md) — sidecar setup, local API boundaries and runtime details.
+- [`LAB_SECURITY.md`](./LAB_SECURITY.md) — security boundaries and safe use of practical environments.
+
+## Project development and architecture
+
+- [`COPILOT_SETUP_REQUIRED.md`](./COPILOT_SETUP_REQUIRED.md) — concrete remaining Copilot tasks, required laptop setup, verification commands and a ready-to-use Agent-mode instruction.
+- [`IMPLEMENTATION_STATUS.md`](./IMPLEMENTATION_STATUS.md) — verified, partially implemented, unavailable and not-yet-built capabilities.
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — source layout, data flow, career module mapping and sidecar architecture.
+- [`COPILOT_FULL_SPECIFICATION.md`](./COPILOT_FULL_SPECIFICATION.md) — the complete user-provided implementation directive, preserved verbatim.
+- [`COPILOT_NEXT_STEPS.md`](./COPILOT_NEXT_STEPS.md) — detailed instructions for Copilot to continue the unfinished milestones.
+- [`COPILOT_IMPLEMENTATION_LOG.md`](./COPILOT_IMPLEMENTATION_LOG.md) — work performed, tests run and limitations found.
+- [`CyberQuest_Copilot_Handoff.md`](./CyberQuest_Copilot_Handoff.md) — exact-name convenience copy of `COPILOT_NEXT_STEPS.md`.
+- [`CyberQuest_Implementation_Status.md`](./CyberQuest_Implementation_Status.md) — exact-name convenience copy of `IMPLEMENTATION_STATUS.md`.
+- [`RESEARCH-AND-ROADMAP.md`](./RESEARCH-AND-ROADMAP.md) — research notes and longer-term development direction.
+
+## Extending the academy
+
+- [`CONTENT_AUTHORING.md`](./CONTENT_AUTHORING.md) — how to add and validate educational modules and content packs.
+- [`career-paths.js`](./career-paths.js) — career definitions, shared foundation IDs, resource collections and tool guides.
+- [`academy-curriculum.js`](./academy-curriculum.js) — specialist lesson modules and glossary data.
+- [`study-sequence.js`](./study-sequence.js) — prerequisite-ordered route construction and progression rules.
+- [`docs/module-pack.schema.json`](./docs/module-pack.schema.json) — schema for importable course packs.
+- [`docs/sample-course-pack.json`](./docs/sample-course-pack.json) — an example educational content pack.
+
+## Convenience-copy maintenance
+
+`COPILOT_NEXT_STEPS.md` and `IMPLEMENTATION_STATUS.md` are the canonical in-project versions. The two `CyberQuest_*.md` files are convenience copies of separately supplied documents. When either canonical document is materially changed, update its copy in the same commit.

@@ -1,0 +1,63 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="session-hijacking">Session Hijacking</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-SESS-09</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>An attacker who gets access to user session cookies can impersonate them by presenting such cookies. This attack is known as session hijacking. When considering network attackers, i.e., attackers who control the network used by the victim, session cookies can be unduly exposed to the attacker over HTTP. To prevent this, session cookies should be marked with the <code>Secure</code> attribute so that they are only communicated over HTTPS.</p>
+<p>The <code>Secure</code> attribute should also be used when the web application is entirely deployed over HTTPS, otherwise the following cookie theft attack is possible. Assume that <code>example.com</code> is entirely deployed over HTTPS, but does not mark its session cookies as <code>Secure</code>. The following attack steps are possible:</p>
+<ol>
+<li>The victim sends a request to <code>https://another-site.com</code>.</li>
+<li>The attacker corrupts the corresponding response so that it triggers a request to <code>https://example.com</code>.</li>
+<li>The browser now tries to access <code>https://example.com</code>.</li>
+<li>Though the request fails, the session cookies are leaked in the clear over HTTP.</li>
+</ol>
+<p>Alternatively, session hijacking can be prevented by banning use of HTTP using <a href="https://en.wikipedia.org/wiki/HTTP_Strict_Transport_Security">HSTS</a>. Note there is a subtlety here related to cookie scoping. In particular, full HSTS adoption is required when session cookies are issued with the <code>Domain</code> attribute set.</p>
+<p>Full HSTS adoption is described in a paper called <em>Testing for Integrity Flaws in Web Sessions</em> by Stefano Calzavara, Alvise Rabitti, Alessio Ragazzo, and Michele Bugliesi. Full HSTS adoption occurs when a host activates HSTS for itself and all its sub-domains. Partial HSTS adoption is when a host activates HSTS just for itself.</p>
+<p>With the <code>Domain</code> attribute set, session cookies can be shared across sub-domains. Use of HTTP with sub-domains should be avoided to prevent the disclosure of unencrypted cookies sent over HTTP. To exemplify this security flaw, assume that the site <code>example.com</code> activates HSTS without the <code>includeSubDomains</code> option. The site issues session cookies with the <code>Domain</code> attribute set to <code>example.com</code>. The following attack is possible:</p>
+<ol>
+<li>The victim sends a request to <code>https://another-site.com</code>.</li>
+<li>The attacker corrupts the corresponding response so that it triggers a request to <code>https://fake.example.com</code>.</li>
+<li>The browser now tries to access <code>https://fake.example.com</code>, which is permitted by the HSTS configuration.</li>
+<li>Since the request is sent to a sub-domain of <code>example.com</code> with the <code>Domain</code> attribute set, it includes the session cookies, which are leaked in the clear over HTTP.</li>
+</ol>
+<p>Full HSTS should be activated on the apex domain to prevent this attack.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify vulnerable session cookies.</li>
+<li>Hijack vulnerable cookies and assess the risk level.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>The testing strategy is targeted at network attackers, hence it only needs to be applied to sites without full HSTS adoption (sites with full HSTS adoption are secure, since their cookies are not communicated over HTTP). The strategy assumes two testing accounts on the site under test, one to act as the victim and one to act as the attacker. It simulates a scenario where the attacker steals all the cookies which are not protected against disclosure over HTTP, and presents them to the site to access the victim's account. If these cookies are enough to act on the victim's behalf, session hijacking is possible.</p>
+<p>Here are the steps for executing this test:</p>
+<ol>
+<li>Login to the site as the victim and reach any page offering a secure function requiring authentication.</li>
+<li>Delete from the cookie jar all the cookies which satisfy any of the following conditions.<ul>
+<li>in case there is no HSTS adoption: the <code>Secure</code> attribute is set.</li>
+<li>in case there is partial HSTS adoption: the <code>Secure</code> attribute is set or the <code>Domain</code> attribute is not set.</li>
+</ul>
+</li>
+<li>Save a snapshot of the cookie jar.</li>
+<li>Trigger the secure function identified at step 1.</li>
+<li>Observe whether the operation at step 4 has been performed successfully. If so, the attack was successful.</li>
+<li>Clear the cookie jar, login as the attacker and reach the page at step 1.</li>
+<li>Write in the cookie jar, one by one, the cookies saved at step 3.</li>
+<li>Trigger again the secure function identified at step 1.</li>
+<li>Clear the cookie jar and login again as the victim.</li>
+<li>Observe whether the operation at step 8 has been performed successfully in the victim's account. If so, the attack was successful; otherwise, the site is secure against session hijacking.</li>
+</ol>
+<p>Use two different machines or browsers for the victim and the attacker. This allows you to decrease the number of false positives if the web application does fingerprinting to verify access enabled from a given cookie. A shorter but less precise variant of the testing strategy only requires one testing account. It follows the same pattern, but it halts at step 5 (note that this makes step 3 useless).</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">ZAP</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a>, to replay requests with a captured session cookie</li>
+<li>Browser developer tools or a cookie editor extension, to load a captured cookie into a separate browser profile</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

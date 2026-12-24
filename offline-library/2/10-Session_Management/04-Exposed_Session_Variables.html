@@ -1,0 +1,78 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="exposed-session-variables">Exposed Session Variables</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-SESS-04</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>The Session Tokens (Cookie, SessionID, Hidden Field), if exposed, will usually enable an attacker to impersonate a victim and access the application illegitimately. It is important that they are protected from eavesdropping at all times, particularly whilst in transit between the client browser and the application servers.</p>
+<p>The information here relates to how transport security applies to the transfer of sensitive Session ID data rather than data in general, and may be stricter than the caching and transport policies applied to the data served by the site.</p>
+<p>Using a personal proxy, it is possible to ascertain the following about each request and response:</p>
+<ul>
+<li>Protocol used (e.g., HTTP vs. HTTPS)</li>
+<li>HTTP Headers</li>
+<li>Message Body (e.g., POST or page content)</li>
+</ul>
+<p>Each time Session ID data is passed between the client and the server, the protocol, cache, and privacy directives and body should be examined. Transport security here refers to Session IDs passed in GET or POST requests, message bodies, or other means over valid HTTP requests.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Ensure that proper encryption is implemented.</li>
+<li>Review the caching configuration.</li>
+<li>Assess the channel and methods' security.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="encryption-reuse-of-session-tokens-vulnerabilities">Encryption &amp; Reuse of Session Tokens Vulnerabilities</h3>
+<p>Protection from eavesdropping is often provided by TLS encryption, but may incorporate other tunneling or encryption. It should be noted that encryption or cryptographic hashing of the Session ID should be considered separately from transport encryption, as it is the Session ID itself being protected, not the data that may be represented by it.</p>
+<p>If the Session ID could be presented by an attacker to the application to gain access, then it must be protected in transit to mitigate that risk. It should therefore be ensured that encryption is both the default and enforced for any request or response where the Session ID is passed, regardless of the mechanism used (e.g., a hidden form field). Simple checks such as replacing <code>https://</code> with <code>http://</code> during interaction with the application should be performed, together with modification of form posts to determine if adequate segregation between the secure and non-secure sites is implemented.</p>
+<p>Be mindful that if there is also an element to the site where the user is tracked with Session IDs but security is not present (e.g., noting which public documents a registered user downloads) it is essential that a different Session ID is used. The Session ID should therefore be monitored as the client switches from the secure to non-secure elements to ensure a different one is used.</p>
+<blockquote>
+<p>Every time the authentication is successful, the user should expect to receive:</p>
+<ul>
+<li>A different session token</li>
+<li>A token sent via encrypted channel every time they make an HTTP Request</li>
+</ul>
+</blockquote>
+<h3 id="proxies-caching-vulnerabilities">Proxies &amp; Caching Vulnerabilities</h3>
+<p>Proxies must also be considered when reviewing application security. In many cases, clients will access the application through corporate, ISP, or other proxies or protocol aware gateways (e.g., Firewalls). The HTTP protocol provides directives to control the behavior of downstream proxies, and the correct implementation of these directives should also be assessed.</p>
+<p>In general, the Session ID should never be sent over unencrypted transport and should never be cached. The application should be examined to ensure that encrypted communications are both the default and enforced for any transfer of Session IDs. Furthermore, whenever the Session ID is passed, directives should be in place to prevent its caching by intermediate and even local caches.</p>
+<p>The application should also be configured to secure data in caches over both HTTP/1.0 and HTTP/1.1 - RFC 9111 discusses the appropriate controls with reference to HTTP. HTTP/1.1 provides a number of cache control mechanisms. <code>Cache-Control: no-store</code> instructs caches not to store any part of the request or the response (<a href="https://www.rfc-editor.org/rfc/rfc9111.html#name-no-store-2">RFC 9111, section 5.2.2.5</a>). <code>Cache-Control: no-cache</code> does not prevent storage: a cache may keep the response, but must revalidate it with the origin server before reusing it (<a href="https://www.rfc-editor.org/rfc/rfc9111.html#name-no-cache-2">RFC 9111, section 5.2.2.4</a>). Whilst <code>Cache-Control: Private</code> appears to be a suitable directive, this still allows a non-shared proxy to cache data. In the case of web-cafes or other shared systems, this presents a clear risk. Even with single-user workstations the cached Session ID may be exposed through a compromise of the file-system or where network stores are used. HTTP/1.0 caches do not recognise the <code>Cache-Control: no-cache</code> directive.</p>
+<blockquote>
+<p><code>Cache-Control: no-store</code> should be set on every response that carries a Session ID. The <code>Expires: 0</code> and <code>Cache-Control: max-age=0</code> directives should be used to further ensure caches do not expose the data. Each request/response passing Session ID data should be examined to ensure appropriate cache directives are in use.</p>
+</blockquote>
+<h3 id="get-post-vulnerabilities">GET &amp; POST Vulnerabilities</h3>
+<p>In general, GET requests should not be used, as the Session ID may be exposed in Proxy or Firewall logs. They are also far more easily manipulated than other types of transport, although it should be noted that almost any mechanism can be manipulated by the client with the right tools. Furthermore, <a href="https://owasp.org/www-community/attacks/xss/">Cross-site Scripting (XSS)</a> attacks are most easily exploited by sending a specially constructed link to the victim. This is far less likely if data is sent from the client as POSTs.</p>
+<p>All server-side code receiving data from POST requests should be tested to ensure it does not accept the data if sent as a GET. For example, consider the following POST request (<code>https://www.example.com/login</code>) generated by a log in page.</p>
+<pre><code class="language-http">POST /login HTTP/1.1
+Host: www.example.com
+[...]
+Cookie: SESSIONID=ASKLJDLKJRELKHJG
+Content-Length: 51
+
+Login=Username&amp;password=Password&amp;SessionID=12345678
+</code></pre>
+<p>If <code>/login</code> is badly implemented, it may be possible to log in using the following URL: <code>https://www.example.com/login?Login=Username&amp;password=Password&amp;SessionID=12345678</code></p>
+<p>Potentially insecure server-side scripts may be identified by checking each POST in this way.</p>
+<h3 id="transport-vulnerabilities">Transport Vulnerabilities</h3>
+<p>All interaction between the Client and Application should be tested at least against the following criteria.</p>
+<ul>
+<li>How are Session IDs transferred? e.g., GET, POST, Form Field (including hidden fields)</li>
+<li>Are Session IDs always sent over encrypted transport by default?</li>
+<li>Is it possible to manipulate the application to send Session IDs unencrypted? e.g., by changing HTTPS to HTTP?</li>
+<li>What cache-control directives are applied to requests/responses passing Session IDs?</li>
+<li>Are these directives always present? If not, where are the exceptions?</li>
+<li>Are GET requests incorporating the Session ID used?</li>
+<li>If POST is used, can it be interchanged with GET?</li>
+</ul>
+<h2 id="references">References</h2>
+<h3 id="whitepapers">Whitepapers</h3>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6265.html">RFC 6265 - HTTP State Management Mechanism</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9111.html">RFC 9111 - HTTP Caching</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

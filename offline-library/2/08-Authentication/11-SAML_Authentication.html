@@ -1,0 +1,107 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="saml-authentication">SAML Authentication</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-11</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Security Assertion Markup Language (SAML) 2.0 is an XML-based standard for single sign-on (SSO). A user signs in at an identity provider (IdP), which sends a signed statement about the user, called an assertion, to the application, called the service provider (SP). The SP trusts the assertion and starts a session for the user.</p>
+<p>Two flows are common:</p>
+<ul>
+<li>SP-initiated: the user visits the SP, which sends an authentication request (<code>AuthnRequest</code>) to the IdP and receives a <code>SAMLResponse</code> in return.</li>
+<li>IdP-initiated: the user starts at the IdP, which sends a <code>SAMLResponse</code> to the SP without a prior request.</li>
+</ul>
+<p>In the usual HTTP POST binding, the browser carries the <code>SAMLResponse</code> to the SP's Assertion Consumer Service (ACS) endpoint as a base64-encoded form field. Because the browser (and so the user, or an attacker) handles the message, the SP must verify everything it relies on. The most common failures are in signature validation and in how the SP reads the XML after validating it.</p>
+<p>This page covers what is specific to SAML. For XML parsing flaws such as XML external entities, see <a href="../11-Injection/10-XML_Injection.html">XML Injection</a>. For session handling after login, see <a href="../10-Session_Management/README.html">Session Management</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify the SAML flow in use and the endpoints involved.</li>
+<li>Determine whether the SP validates the signature, and that the signature covers the data the SP uses.</li>
+<li>Determine whether the SP enforces the conditions in the assertion (audience, validity period, recipient, and request binding).</li>
+<li>Assess whether assertions can be replayed or accepted from an untrusted source.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="identify-the-saml-flow">Identify the SAML Flow</h3>
+<p>Use an intercepting proxy to follow a login. Look for:</p>
+<ul>
+<li>A redirect to the IdP carrying a <code>SAMLRequest</code> parameter (SP-initiated).</li>
+<li>A POST to an endpoint such as <code>/saml/acs</code>, <code>/saml2/consume</code> or <code>/Shibboleth.sso/SAML2/POST</code> containing <code>SAMLResponse</code> and sometimes <code>RelayState</code>.</li>
+<li>The SP and IdP metadata, often published at paths such as <code>/saml/metadata</code>, which list the entity IDs, endpoints and certificates.</li>
+</ul>
+<p>Decode the <code>SAMLResponse</code> value: URL-decode and base64-decode it to get the XML. A <code>SAMLRequest</code> or a logout message sent with the HTTP Redirect binding is also deflate-compressed. Browser extensions such as SAML-tracer, and the SAML Raider extension for <a href="https://portswigger.net/burp">Burp Suite</a>, make the decoded message and its signatures easy to edit and resend.</p>
+<p>In the XML, note the <code>Issuer</code>, the <code>Subject</code>/<code>NameID</code>, the <code>Conditions</code> (<code>NotBefore</code>, <code>NotOnOrAfter</code>, <code>AudienceRestriction</code>), the <code>SubjectConfirmationData</code> (<code>Recipient</code>, <code>InResponseTo</code>, <code>NotOnOrAfter</code>), the attributes, and which elements carry a <code>Signature</code>. The <code>Response</code> and the <code>Assertion</code> can each be signed separately.</p>
+<h3 id="test-signature-validation">Test Signature Validation</h3>
+<p>Resend the login with a modified <code>SAMLResponse</code>, using an account you are allowed to test with. The SP should reject each of these:</p>
+<ul>
+<li>The <code>Signature</code> elements removed.</li>
+<li>The signed values changed (for example the <code>NameID</code> or an attribute) while the signature is left as it was.</li>
+<li>The message re-signed with a different key, such as a self-signed certificate. SAML Raider can clone a certificate for this.</li>
+<li>A signature that is valid, but that covers only the <code>Response</code> while the SP reads data from an unsigned <code>Assertion</code>, or the reverse.</li>
+<li>A plain <code>Assertion</code> in place of the <code>EncryptedAssertion</code>, if the SP is configured to receive encrypted assertions. Some SPs decrypt when they find an encrypted assertion but also accept an unencrypted one.</li>
+<li>A <code>Transform</code> in the signature that uses XSLT. Some XML signature libraries run the transforms before they check the signature, so an XSLT that makes a network request to a server you control shows that the SP processes it, even when the signature is later rejected.</li>
+</ul>
+<p>If a modified response is accepted, the SP does not verify signatures, or does not verify them against the IdP's key.</p>
+<h3 id="test-for-xml-signature-wrapping">Test for XML Signature Wrapping</h3>
+<p>In a signature wrapping attack, the attacker keeps a validly signed element but moves it so the signature still verifies, and adds a second, unsigned element that the SP's business logic reads in place of the signed one.</p>
+<ul>
+<li>Copy the signed <code>Assertion</code> into another location in the document (for example inside an <code>Extensions</code> element or after the original assertion), and place a modified assertion where the SP would normally look.</li>
+<li>Check whether the SP reads the identity from the same element whose signature it verified.</li>
+</ul>
+<p>Because a signature check passes, such a response is accepted by a vulnerable SP. This often depends on the XML library and how the SP selects elements (by position, or by <code>ID</code> reference), so try several placements.</p>
+<p>A related flaw is a parser differential, where the SP uses one XML parser to verify the signature and another to read the assertion. Markup that the two parsers interpret differently, such as unusual namespace declarations, comments, entities or duplicate elements, can make the verifier and the reader see different documents. In 2025 this allowed an authentication bypass in the <code>ruby-saml</code> library. If the SP's technology is known, check whether its SAML library has had such issues and whether the version in use is patched.</p>
+<h3 id="test-nameid-and-attribute-handling">Test NameID and Attribute Handling</h3>
+<ul>
+<li>Comment injection: some parsers return only the text node before a comment. A <code>NameID</code> of <code>user@example.com&lt;!----&gt;.attacker.com</code> may then be read as <code>user@example.com</code>, while the signature still verifies because exclusive canonicalization drops comments, so the signed value doesn't change. Test with the value of an account you control, and check which identity the SP creates.</li>
+<li>Check how the SP maps <code>NameID</code> or attributes to local accounts. If it matches by email address or username only, an attacker who controls an account at the IdP, or at an IdP the SP trusts, may be able to claim another user's identity.</li>
+<li>Check whether attributes that decide roles or groups are accepted from the assertion without limits.</li>
+</ul>
+<h3 id="test-assertion-conditions">Test Assertion Conditions</h3>
+<p>Change or replay the assertion, using the cases the SP should reject:</p>
+<ul>
+<li>Audience: an assertion issued for a different SP (a different <code>Audience</code> value) is accepted.</li>
+<li>Validity period: an assertion used after <code>NotOnOrAfter</code>, or before <code>NotBefore</code>, is accepted. Allow for a small clock skew.</li>
+<li>Recipient: <code>SubjectConfirmationData</code> <code>Recipient</code> is not compared to the ACS URL.</li>
+<li>Replay: the same assertion (<code>ID</code>) is accepted more than once, including after logout.</li>
+<li>InResponseTo: in an SP-initiated flow, a response that does not answer a request this SP made is accepted.</li>
+<li>Issuer: a response from an issuer other than the configured IdP is accepted.</li>
+</ul>
+<h3 id="test-idp-initiated-and-relaystate-handling">Test IdP-Initiated and RelayState Handling</h3>
+<ul>
+<li>If the SP accepts unsolicited responses (IdP-initiated SSO), note it. It is valid, but it removes the <code>InResponseTo</code> check and makes login cross-site request forgery easier. See <a href="../10-Session_Management/05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery</a>.</li>
+<li><code>RelayState</code> is often used to return the user to a page after login. Check for open redirects by changing it to an external URL. See <a href="../15-Client-side/04-Client-side_URL_Redirect.html">Client-side URL Redirect</a>.</li>
+</ul>
+<h3 id="test-logout">Test Logout</h3>
+<p>If single logout is implemented, check that logging out at the SP ends the SP session and that a <code>LogoutRequest</code> is signed and verified. Check that an old session cannot be used after logout.</p>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Validate the signature on every message and assertion the SP uses, against the IdP's configured certificate, and use only the data that the signature covers.</li>
+<li>Use a maintained SAML library, keep it updated, and configure it to reject unsigned assertions.</li>
+<li>Enforce <code>Audience</code>, <code>Recipient</code>, <code>Issuer</code>, <code>NotBefore</code> and <code>NotOnOrAfter</code>, and for SP-initiated flows check <code>InResponseTo</code>.</li>
+<li>Record assertion IDs until they expire and reject repeats.</li>
+<li>Disable DTDs and external entities in the XML parser.</li>
+<li>Read the assertion from the same parsed document that was used to verify the signature, and reject signatures that use XSLT transforms.</li>
+<li>Map users using a stable, unique identifier, and do not let external attributes grant privileges that the application should control.</li>
+<li>Allow only expected values for <code>RelayState</code>.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/CompassSecurity/SAMLRaider">SAML Raider</a> (Burp Suite extension)</li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li>Browser extensions that decode SAML messages, such as SAML-tracer</li>
+<li><a href="https://www.zaproxy.org/">ZAP</a> with a SAML add-on</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-tech-overview-2.0.html">OASIS: Security Assertion Markup Language (SAML) V2.0 Technical Overview</a></li>
+<li><a href="https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf">OASIS: SAML 2.0 Core Specification</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html">OWASP: SAML Security Cheat Sheet</a></li>
+<li><a href="https://www.usenix.org/system/files/conference/usenixsecurity12/sec12-final91.pdf">On Breaking SAML: Be Whoever You Want to Be (Somorovsky et al., USENIX Security 2012)</a></li>
+<li><a href="https://github.blog/security/sign-in-as-anyone-bypassing-saml-sso-authentication-with-parser-differentials/">GitHub Security Lab: Sign in as anyone: Bypassing SAML SSO authentication with parser differentials</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

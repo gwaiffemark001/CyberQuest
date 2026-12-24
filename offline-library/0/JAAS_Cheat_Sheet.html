@@ -1,0 +1,155 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="jaas-cheat-sheet">JAAS Cheat Sheet</h1>
+<h2 id="introduction-what-is-jaas-authentication">Introduction - What is JAAS authentication</h2>
+<p>The process of verifying the identity of a user or another system is authentication.</p>
+<p><a href="https://docs.oracle.com/javase/8/docs/technotes/guides/security/jaas/JAASRefGuide.html">JAAS</a>, as an authentication framework manages the authenticated user's identity and credentials from login to logout.</p>
+<p>The <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/javax/security/auth/spi/LoginModule.html">JAAS authentication lifecycle</a>:</p>
+<ol>
+<li>The application creates a <code>LoginContext</code> using the configured login name and a callback handler.</li>
+<li>The <code>LoginContext</code> reads the configuration and instantiates the configured <code>LoginModule</code>s.</li>
+<li>The <code>LoginContext</code> calls each module's <code>initialize()</code> with the shared <code>Subject</code> and other context.</li>
+<li>The application calls <code>LoginContext.login()</code>, which invokes the configured modules' <code>login()</code> methods according to their control flags.</li>
+<li>If overall authentication succeeds, the <code>LoginContext</code> invokes the modules' <code>commit()</code> methods; otherwise, it invokes their <code>abort()</code> methods.</li>
+</ol>
+<h2 id="configuration-file">Configuration file</h2>
+<p>The JAAS configuration file contains a <code>LoginModule</code> stanza for each <code>LoginModule</code> available for logging on to the application.</p>
+<p>A stanza from a JAAS configuration file:</p>
+<pre><code class="language-text">Branches
+{
+    USNavy.AppLoginModule required
+    debug=true
+    succeeded=true;
+}
+</code></pre>
+<p>Note the placement of the semicolons, terminating both <code>LoginModule</code> entries and stanzas.</p>
+<p>The word required indicates the <code>LoginContext</code>'s <code>login()</code> method must be successful when logging in the user. The <code>LoginModule</code>-specific values <code>debug</code> and <code>succeeded</code> are passed to the <code>LoginModule</code>.</p>
+<p>They are defined by the <code>LoginModule</code> and their usage is managed inside the <code>LoginModule</code>. Note, Options are Configured using key-value pairing such as <code>debug="true"</code> and the key and value should be separated by a <code>=</code> sign.</p>
+<h2 id="mainjava-the-client">Main.java (The client)</h2>
+<ul>
+<li>Execution syntax:</li>
+</ul>
+<pre><code class="language-text">java -Djava.security.auth.login.config==packageName/packageName.config
+        packageName.Main Stanza1
+
+Where:
+    packageName is the directory containing the config file.
+    packageName.config specifies the config file in the Java package, packageName.
+    packageName.Main specifies Main.java in the Java package, packageName.
+    Stanza1 is the name of the stanza Main() should read from the config file.
+</code></pre>
+<ul>
+<li>When executed, the 1st command-line argument is the stanza from the config file. The Stanza names the <code>LoginModule</code> to be used. The 2nd argument is the <code>CallbackHandler</code>.</li>
+<li>Create a new <code>LoginContext</code> with the arguments passed to <code>Main.java</code>.<ul>
+<li><code>loginContext = new LoginContext (args[0], new AppCallbackHandler());</code></li>
+</ul>
+</li>
+<li>Call the LoginContext.Login Module:<ul>
+<li><code>loginContext.login();</code></li>
+</ul>
+</li>
+<li><code>LoginContext.login()</code> returns without a value when authentication succeeds and throws a <code>LoginException</code> when it fails.</li>
+<li>Retrieve the authenticated <code>Subject</code> using <code>loginContext.getSubject()</code> after successful login.</li>
+</ul>
+<h2 id="loginmodulejava">LoginModule.java</h2>
+<p>A <code>LoginModule</code> must have the following authentication methods:</p>
+<ul>
+<li><code>initialize()</code></li>
+<li><code>login()</code></li>
+<li><code>commit()</code></li>
+<li><code>abort()</code></li>
+<li><code>logout()</code></li>
+</ul>
+<h3 id="initialize">initialize()</h3>
+<p>In <code>Main()</code>, after the <code>LoginContext</code> reads the correct stanza from the config file, the <code>LoginContext</code> instantiates the <code>LoginModule</code> specified in the stanza.</p>
+<ul>
+<li><code>initialize()</code> methods signature:<ul>
+<li><code>public void initialize(Subject subject, CallbackHandler callbackHandler, Map&lt;String, ?&gt; sharedState, Map&lt;String, ?&gt; options)</code></li>
+</ul>
+</li>
+<li>The arguments above should be saved as follows:<ul>
+<li><code>this.subject = subject;</code></li>
+<li><code>this.callbackHandler = callbackHandler;</code></li>
+<li><code>this.sharedState = sharedState;</code></li>
+<li><code>this.options = options;</code></li>
+</ul>
+</li>
+<li>What the <code>initialize()</code> method does:<ul>
+<li>Stores the supplied shared <code>Subject</code>; successful <code>commit()</code> associates authenticated principals and credentials with that object.</li>
+<li>Sets the <code>CallbackHandler</code> which interacts with the user to gather login information.</li>
+<li>If a <code>LoginContext</code> specifies 2 or more LoginModules, which is legal, they can share information via a <code>sharedState</code> map.</li>
+<li>Saves state information such as debug and succeeded in an options Map.</li>
+</ul>
+</li>
+</ul>
+<h3 id="login">login()</h3>
+<p>Captures user supplied login information. The code snippet below declares an array of two callback objects which, when passed to the <code>callbackHandler.handle</code> method in the <code>callbackHandler.java</code> program, will be loaded with a username and password provided interactively by the user:</p>
+<pre><code class="language-java">NameCallback nameCB = new NameCallback(&quot;Username&quot;);
+PasswordCallback passwordCB = new PasswordCallback (&quot;Password&quot;, false);
+Callback[] callbacks = new Callback[] { nameCB, passwordCB };
+callbackHandler.handle (callbacks);
+</code></pre>
+<ul>
+<li>Authenticates the user</li>
+<li>Retrieves the user supplied information from the callback objects:<ul>
+<li><code>String ID = nameCallback.getName ();</code></li>
+<li><code>char[] tempPW = passwordCallback.getPassword ();</code></li>
+</ul>
+</li>
+<li>Compare <code>name</code> and <code>tempPW</code> to values stored in a repository such as LDAP.</li>
+<li>Set the value of the variable succeeded and return to <code>Main()</code>.</li>
+</ul>
+<h3 id="commit">commit()</h3>
+<p>Once the users credentials are successfully verified during <code>login()</code>, the JAAS authentication framework associates the credentials, as needed, with the subject.</p>
+<p>A <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/javax/security/auth/Subject.html"><code>Subject</code> separates credentials by their protection and sharing requirements</a>:</p>
+<ul>
+<li>Public credentials are intended to be shared, such as public key certificates.</li>
+<li>Private credentials require special protection, such as passwords and private cryptographic keys.</li>
+</ul>
+<p>Principals (i.e. Identities the subject has other than their login name) such as employee number or membership ID in a user group are added to the subject.</p>
+<p>Implement <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/javax/security/auth/spi/LoginModule.html#commit()"><code>commit()</code></a> using the authentication state saved by <code>login()</code>. Associate principals and credentials with the shared <code>Subject</code> only when this module's authentication succeeded; otherwise, clean up its saved state. Return <code>true</code> on success, <code>false</code> when the module is ignored, or throw <code>LoginException</code> on failure.</p>
+<h3 id="abort">abort()</h3>
+<p>The <code>abort()</code> method is called when authentication doesn't succeed. Before the <code>abort()</code> method exits the <code>LoginModule</code>, care should be taken to reset state including the username and password input fields.</p>
+<h3 id="logout">logout()</h3>
+<p>The release of the users principals and credentials when <code>LoginContext.logout</code> is called:</p>
+<pre><code class="language-java">public boolean logout() {
+    if (!subject.isReadOnly()) {
+        Set principals = subject.getPrincipals(UserGroupPrincipal.class);
+        subject.getPrincipals().removeAll(principals);
+        Set creds = subject.getPublicCredentials(UsernameCredential.class);
+        subject.getPublicCredentials().removeAll(creds);
+        return true;
+    } else {
+        return false;
+    }
+}
+</code></pre>
+<h2 id="callbackhandlerjava">CallbackHandler.java</h2>
+<p>The <code>callbackHandler</code> is in a source (<code>.java</code>) file separate from any single <code>LoginModule</code> so that it can service a multitude of LoginModules with differing callback objects:</p>
+<ul>
+<li>Creates instance of the <code>CallbackHandler</code> class and has only one method, <code>handle()</code>.</li>
+<li>A <code>CallbackHandler</code> servicing a LoginModule requiring username &amp; password to login:</li>
+</ul>
+<pre><code class="language-java">public void handle(Callback[] callbacks) {
+    for (int i = 0; i &lt; callbacks.length; i++) {
+        Callback callback = callbacks[i];
+        if (callback instanceof NameCallback) {
+            NameCallback nameCallBack = (NameCallback) callback;
+            nameCallBack.setName(username);
+    }  else if (callback instanceof PasswordCallback) {
+            PasswordCallback passwordCallBack = (PasswordCallback) callback;
+            passwordCallBack.setPassword(password.toCharArray());
+        }
+    }
+}
+</code></pre>
+<h2 id="related-articles">Related Articles</h2>
+<ul>
+<li><a href="https://jaasbook.wordpress.com/2009/09/27/intro/">JAAS in Action</a>, Michael Coté, posted on September 27, 2009, URL as 5/14/2012.</li>
+<li>Pistoia Marco, Nagaratnam Nataraj, Koved Larry, Nadalin Anthony from book <a href="https://www.oreilly.com/library/view/enterprise-javatm-security/0321118898/">"Enterprise Java Security" - Addison-Wesley, 2004</a>.</li>
+</ul>
+<h2 id="disclosure">Disclosure</h2>
+<p>All of the code in the attached JAAS cheat sheet has been copied verbatim from this <a href="https://jaasbook.wordpress.com/2009/09/27/intro/">free source</a>.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.oracle.com/javase/8/docs/technotes/guides/security/jaas/JAASRefGuide.html">Oracle JAAS Reference Guide</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/13/security/java-authentication-and-authorization-service-jaas-loginmodule-developers-guide1.html">Oracle JAAS: LoginModule Developer's Guide</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,103 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="server-side-template-injection">Server-side Template Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-07</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Web applications commonly use server-side templating technologies (such as Jinja2, Twig, and FreeMarker) to generate dynamic HTML responses. Server-side Template Injection vulnerabilities (SSTI) occur when user input is embedded in a template in an unsafe manner and results in remote code execution on the server. Any features that support advanced user-supplied markup may be vulnerable to SSTI including wiki pages, reviews, marketing applications, and content management systems (CMS). Some template engines employ protection mechanisms against SSTI, such as sandboxing or allowlisting.</p>
+<h3 id="example-twig">Example - Twig</h3>
+<p>The following example is an excerpt from the <a href="https://github.com/s4n7h0/xvwa">Extreme Vulnerable Web Application</a> project.</p>
+<pre><code class="language-php">public function getFilter($name)
+{
+        [snip]
+        foreach ($this-&gt;filterCallbacks as $callback) {
+        if (false !== $filter = call_user_func($callback, $name)) {
+            return $filter;
+        }
+    }
+    return false;
+}
+</code></pre>
+<p>In the getFilter function the <code>call_user_func($callback, $name)</code> is vulnerable to SSTI: the <code>name</code> parameter is fetched from the HTTP GET request and executed by the server:</p>
+<p>\
+<em>Figure 11.7-1: SSTI XVWA Example</em></p>
+<h3 id="example-flaskjinja2">Example - Flask/Jinja2</h3>
+<p>The following example uses Flask and Jinja2 templating engine. The <code>page</code> function accepts a 'name' parameter from an HTTP GET request and renders an HTML response with the <code>name</code> variable content:</p>
+<pre><code class="language-python">@app.route(&quot;/page&quot;)
+def page():
+    name = request.values.get('name')
+    output = Jinja2.from_string('Hello ' + name + '!').render()
+    return output
+</code></pre>
+<p>This code snippet is vulnerable to XSS but it is also vulnerable to SSTI. Using the following as a payload in the <code>name</code> parameter:</p>
+<pre><code class="language-bash">$ curl -g 'https://www.target.com/page?name={{7*7}}'
+Hello 49!
+</code></pre>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Detect template injection vulnerability points.</li>
+<li>Identify the templating engine.</li>
+<li>Build the exploit.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>SSTI vulnerabilities exist either in text or code context. In plaintext context users allowed to use freeform 'text' with direct HTML code. In code context the user input may also be placed within a template statement (eg. in a variable name)</p>
+<h3 id="identify-template-injection-vulnerability">Identify Template Injection Vulnerability</h3>
+<p>The first step in testing SSTI in plaintext context is to construct common template expressions used by various template engines as payloads and monitor server responses to identify which template expression was executed by the server.</p>
+<p>Common template expression examples:</p>
+<pre><code class="language-text">a{{bar}}b
+a{{7*7}}
+{var} ${var} {{var}} &lt;%var%&gt; [% var %]
+</code></pre>
+<p>Expression syntax is not the only reachable surface. Apache Velocity and FreeMarker also evaluate directive syntax, which none of the probes above will trigger. An assignment directive stores its result instead of printing it, so pair it with an interpolation to make the value observable:</p>
+<pre><code class="language-text">#set($x=7*7)$x
+&lt;#assign x=7*7&gt;${x}
+</code></pre>
+<p>Both render <code>49</code> where the directive was evaluated. Sent without the trailing interpolation they render nothing at all, which matters when building the exploit: an assignment such as <code>&lt;#assign result=runner("id")&gt;</code>, where <code>runner</code> is an object instantiated by an earlier directive rather than anything the engine provides, invokes the method and returns no output. An unchanged response is therefore not evidence that the payload was not executed. Where output is suppressed, confirm evaluation with an observable side effect instead, such as an out-of-band DNS lookup or a measurable delay.</p>
+<p>In this step an extensive <a href="https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Server%20Side%20Template%20Injection">template expression test strings/payloads list</a> is recommended.</p>
+<p>Testing for SSTI in code context is slightly different. First, the tester constructs the request that result either blank or error server responses. In the example below the HTTP GET parameter is inserted info the variable <code>personal_greeting</code> in a template statement:</p>
+<pre><code class="language-text">personal_greeting=username
+Hello user01
+</code></pre>
+<p>Using the following payload - the server response is blank "Hello":</p>
+<pre><code class="language-text">personal_greeting=username&lt;tag&gt;
+Hello
+</code></pre>
+<p>In the next step is to break out of the template statement and injecting HTML tag after it using the following payload</p>
+<pre><code class="language-text">personal_greeting=username}}&lt;tag&gt;
+Hello user01 &lt;tag&gt;
+</code></pre>
+<h3 id="identify-the-templating-engine">Identify the Templating Engine</h3>
+<p>Based on the information from the previous step now the tester has to identify which template engine is used by supplying various template expressions. Based on the server responses the tester deduces the template engine used. This manual approach is discussed in greater detail in <a href="https://portswigger.net/blog/server-side-template-injection?#Identify">this</a> PortSwigger article. To automate the identification of the SSTI vulnerability and the templating engine various tools are available including <a href="https://github.com/vladko312/SSTImap">SSTImap</a> or the <a href="https://github.com/PortSwigger/backslash-powered-scanner">Backslash Powered Scanner Burp Suite extension</a>.</p>
+<h3 id="build-the-rce-exploit">Build the RCE Exploit</h3>
+<p>The main goal in this step is to identify to gain further control on the server with an RCE exploit by studying the template documentation and research. Key areas of interest are:</p>
+<ul>
+<li>"For template authors" sections covering basic syntax.</li>
+<li>"Security considerations" sections.</li>
+<li>Lists of built-in methods, functions, filters, and variables.</li>
+<li>Lists of extensions/plugins.</li>
+</ul>
+<p>The tester can also identify what other objects, methods and properties can be exposed by focusing on the <code>self</code> object. If the <code>self</code> object is not available and the documentation does not reveal the technical details, a brute force of the variable name is recommended. Once the object is identified the next step is to loop through the object to identify all the methods, properties and attributes that are accessible through the template engine. This could lead to other kinds of security findings including privilege escalations, information disclosure about application passwords, API keys, configurations, and environment variables.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/vladko312/SSTImap">SSTImap</a></li>
+<li><a href="https://github.com/epinna/tplmap">Tplmap</a> - no longer maintained; SSTImap is an actively developed fork</li>
+<li><a href="https://github.com/PortSwigger/backslash-powered-scanner">Backslash Powered Scanner Burp Suite extension</a></li>
+<li><a href="https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/Server%20Side%20Template%20Injection">Template expression test strings/payloads list</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://portswigger.net/kb/papers/serversidetemplateinjection.pdf">James Kettle: Server-Side Template Injection:RCE for the modern webapp (whitepaper)</a></li>
+<li><a href="https://portswigger.net/blog/server-side-template-injection">Server-Side Template Injection</a></li>
+<li><a href="https://www.lanmaster53.com/blog/2016/03/09/exploring-ssti-flask-jinja2/">Exploring SSTI in Flask/Jinja2</a></li>
+<li><a href="https://www.okiok.com/server-side-template-injection-from-detection-to-remote-shell/">Server-Side Template Injection: from detection to Remote shell</a></li>
+<li><a href="https://github.com/s4n7h0/xvwa">Extreme Vulnerable Web Application</a></li>
+<li><a href="https://www.acunetix.com/blog/web-security-zone/exploiting-ssti-in-thymeleaf/">Exploiting SSTI in Thymeleaf</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

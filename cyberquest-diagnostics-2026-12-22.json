@@ -1,0 +1,34 @@
+{
+  "application": "CyberQuest",
+  "generatedAt": "2026-12-22T22:42:09.805Z",
+  "diagnostics": {
+    "platform": "Linux",
+    "architecture": "x86_64",
+    "cpuCount": 4,
+    "memoryBytes": 4096,
+    "freeDiskBytes": 8192,
+    "tools": {
+      "python3": {
+        "installed": true,
+        "probe": "available",
+        "version": "test"
+      }
+    },
+    "virtualization": {
+      "kvmDevicePresent": false,
+      "kvmDeviceAccessible": false,
+      "vmProviderImplemented": false
+    },
+    "features": {
+      "realLinuxBash": false,
+      "isolatedNativePython": false,
+      "containerEngineInstalled": false,
+      "containerEngineReachable": false,
+      "containerLabsImplemented": true,
+      "vulnerableWebTargetsImplemented": true,
+      "windowsActiveDirectoryLabsImplemented": false,
+      "tauriDesktopImplemented": false
+    },
+    "reportScope": "Synthetic UI test only"
+  }
+}

@@ -1,0 +1,255 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-memory-corruption">WebAssembly Memory Corruption</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-WASM-04</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>WebAssembly (Wasm) isolates executable bytecode and the hardware call stack from the module's addressable linear memory (<code>WebAssembly.Memory</code>). While this prevents attackers from injecting executable shellcode or overwriting hardware return addresses, modules compiled from memory-unsafe languages (such as C and C++) manage their own internal memory layout (including an unmanaged shadow stack and dynamic heap) within a flat, contiguous byte array.</p>
+<p>Standard operating system mitigations, such as Address Space Layout Randomization (ASLR), per-function stack canaries, and read-only page permissions (<code>.rodata</code> protection), are absent within standard WebAssembly linear memory. Every allocated page within <code>WebAssembly.Memory</code> is readable and writable by default, and runtime bounds checks only trigger a trap (<code>RuntimeError: memory access out of bounds</code>) when an access exceeds the outer boundary of all allocated 64 KiB pages.</p>
+<p>Consequently, spatial and temporal memory safety vulnerabilities allow attackers to silently corrupt adjacent data structures inside linear memory without crashing the module. Depending on the application architecture, linear memory corruption can lead to:</p>
+<ul>
+<li>Bypassing authentication or business logic by overwriting adjacent stack variables or heap chunks.</li>
+<li>Escalating buffer overflows into Cross-Site Scripting (XSS) or Remote Code Execution (RCE) by corrupting strings passed to JavaScript (JS) sinks or inline execution macros.</li>
+<li>Hijacking internal module control flow by corrupting function table indices consumed by <code>call_indirect</code> instructions.</li>
+<li>Reading or writing arbitrary linear memory locations via format string vulnerabilities or integer truncation across the JS/Wasm boundary.</li>
+<li>Corrupting writable global state (<code>.data</code> and <code>.bss</code>) by overflowing the unmanaged shadow stack through attacker-controlled recursion depth or oversized stack frames without trapping.</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Exploit stack buffer overflows to overwrite adjacent variables, authorization flags, or command buffers in linear memory.</li>
+<li>Trigger shadow-stack exhaustion via deep recursion or oversized stack frames to overwrite global (<code>.data</code> and <code>.bss</code>) state.</li>
+<li>Corrupt static <code>.data</code> segments or stack buffers passed to JavaScript sinks and inline macros (such as <code>EM_ASM</code>) to achieve XSS or host code execution.</li>
+<li>Subvert internal module control flow by overwriting function pointers (<code>__indirect_function_table</code> indices) used in <code>call_indirect</code> dispatches.</li>
+<li>Exploit heap Use-After-Free (UAF) and double-free conditions to overwrite the contents of freed-and-reallocated chunks and subvert authentication or state checks.</li>
+<li>Trigger format string vulnerabilities and 32-bit integer truncations across the JS/Wasm boundary to bypass host validation and achieve arbitrary memory reads or writes.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Note: This test case assumes familiarity with the static inspection and runtime memory hooking techniques covered in <a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a> and <a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a>.</p>
+<h3 id="testing-for-stack-buffer-overflows-and-host-sink-escalation">Testing for Stack Buffer Overflows and Host Sink Escalation</h3>
+<p>When local arrays and variables have their addresses taken in C/C++, compilers allocate them on the unmanaged shadow stack inside linear memory. However, C and C++ do not guarantee the relative ordering, adjacency, or placement direction of local variables, and compiler optimizations or stack-slot coloring can reorder variables across frames. When an overflowed input buffer happens to reside at a lower linear-memory address than a sensitive local variable or pointer, an unbounded write (for example, via <code>strcpy</code>, <code>sprintf</code>, or <code>strncpy</code> where the length parameter is derived from <code>strlen(source)</code> rather than the destination capacity) overflows upward into adjacent stack variables or corrupts writable <code>.data</code> segments.</p>
+<p>Memory corruption inside the Wasm sandbox escalates into a critical host vulnerability when corrupted memory is passed back to JavaScript glue code, such as Document Object Model (DOM) sinks, or evaluated via toolchain macros such as Emscripten's <code>EM_ASM</code>.</p>
+<p>Consider a vulnerable C function compiled with Emscripten:</p>
+<pre><code class="language-c">void render_greeting(char* username) {
+    char script_tpl[64] = &quot;console.log('Session initialized')&quot;;
+    char display_name[24];
+
+    // Flaw: length is derived from untrusted input rather than destination size (24)
+    strncpy(display_name, username, strlen(username));
+
+    EM_ASM({
+        eval(UTF8ToString($0));
+        console.log(&quot;User: &quot; + UTF8ToString($1));
+    }, script_tpl, display_name);
+}
+</code></pre>
+<p>To test and exploit this condition:</p>
+<ol>
+<li>Identify functions that copy user-controlled input into local buffers alongside state variables, static <code>.data</code> templates, or buffers passed to host imports (<code>EM_ASM</code>, <code>emscripten_run_script</code>, or DOM manipulation wrappers).</li>
+<li>Inspect the compiled module's disassembly (<code>wasm2wat</code> or <code>wasm-objdump -d</code>) or runtime linear memory to verify the actual compiled stack layout—confirming that the target buffer (<code>script_tpl</code>) is placed at a higher linear-memory address than the input buffer (<code>display_name</code>) in that specific build—and measure the exact byte distance (delta) between their starting addresses.</li>
+<li>
+<p>Supply a payload matching the verified offset for the target build (for example, <code>32</code> bytes of padding is illustrative for a build where alignment places <code>script_tpl</code> 32 bytes above <code>display_name</code>, rather than a universal offset) to overwrite the adjacent command or template buffer with an execution payload:</p>
+<ul>
+<li>
+<p>Browser host (DOM XSS):</p>
+<p><code>text
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAalert(document.domain);//</code></p>
+</li>
+<li>
+<p>Server-side host (RCE):</p>
+<p><code>text
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAconst { execSync } = require('child_process'); console.log(execSync('id').toString());//</code></p>
+</li>
+</ul>
+</li>
+<li>
+<p>Trigger the function and verify whether the overwritten memory buffer executes within the host JavaScript context.</p>
+</li>
+</ol>
+<h3 id="testing-for-shadow-stack-exhaustion-via-deep-recursion">Testing for Shadow-Stack Exhaustion via Deep Recursion</h3>
+<p>In raw <code>wasm-ld</code> invocations and legacy or custom toolchain builds compiled without <code>--stack-first</code>, the shadow stack is placed after the writable <code>.data</code> and <code>.bss</code> sections and grows downward toward them. Unbounded recursion or large dynamic stack frames (<code>alloca</code>, oversized local arrays) in such builds do not crash the module: once the stack pointer descends past the bottom of the stack region, each new frame silently overwrites globals and static data.</p>
+<p>When evaluating or constructing recursion test cases, note that optimizing compilers can eliminate unused stack buffers via dead-store elimination or collapse recursive calls via tail-call optimization. To reliably accumulate shadow-stack frames, the buffer must be preserved in linear memory (for example, via <code>volatile</code> stores) and read after the recursive call so the frame remains live across recursion:</p>
+<pre><code class="language-c">int is_admin = 0; // Zero-initialized global stored in .bss, below the shadow stack
+
+__attribute__((noinline))
+int process(int depth, const char* note) {
+    volatile char frame[64];
+    for (int i = 0; i &lt; 64; i++) {
+        frame[i] = note[i]; // Attacker-controlled frame contents
+    }
+    if (depth &lt;= 0) {
+        return frame[0];
+    }
+    // Reading frame after recursion prevents tail-call elimination and dead-store elimination
+    return process(depth - 1, note) + frame[depth &amp; 63];
+}
+
+int handle_request(int depth, const char* note) {
+    // Flaw: the depth bound exceeds the shadow stack capacity (64 KiB)
+    if (depth &gt; 0 &amp;&amp; depth &lt; 1500) {
+        return process(depth, note);
+    }
+    return 0;
+}
+</code></pre>
+<p>To test for shadow-stack exhaustion:</p>
+<ol>
+<li>Check whether the module places the shadow stack above <code>.data</code> and <code>.bss</code> by inspecting the initial value of the stack pointer (<code>global[0]</code>) relative to data segment offsets, and disassemble the target recursive function (<code>wasm2wat</code> or <code>wasm-objdump -d</code>) to inspect its stack-pointer decrement (<code>global.get 0</code> / <code>i32.sub</code> / <code>global.set 0</code>) and establish the exact per-frame stack consumption in the compiled Wasm binary rather than relying on source-level estimates.</li>
+<li>Drive the recursion depth or allocation size from user input until the cumulative frame size crosses the bottom of the stack region (for example, submit <code>depth</code> values in increasing steps).</li>
+<li>Verify whether the global (<code>is_admin</code>) now holds attacker-influenced frame contents instead of the module trapping (a clean crash indicates the depth bound remained within the stack region or hit address <code>0</code>, not that the recursion flaw is absent).</li>
+<li>Confirm that the corruption is silent in uninstrumented builds: builds compiled with <code>-sSTACK_OVERFLOW_CHECK</code> or <code>-sASSERTIONS</code> abort with <code>Stack overflow!</code> when Emscripten's stack cookies are clobbered, whereas uninstrumented builds without <code>--stack-first</code> corrupt <code>.data</code> and <code>.bss</code> without any error.</li>
+<li>Contrast against a <code>--stack-first</code> build, where downward overflow immediately passes below address <code>0</code> and traps with <code>RuntimeError: memory access out of bounds</code>.</li>
+</ol>
+<h3 id="testing-for-control-flow-hijacking-via-indirect-calls-call_indirect">Testing for Control-Flow Hijacking via Indirect Calls (<code>call_indirect</code>)</h3>
+<p>Although attackers cannot overwrite return addresses on the managed call stack, C/C++ function pointers and C++ virtual method tables (<code>vtables</code>) are stored in linear memory as 32-bit integers representing indices into the module's <code>__indirect_function_table</code>. At runtime, these indices are invoked via the <code>call_indirect</code> instruction.</p>
+<p>Consider a function where a buffer sits adjacent to a function pointer on the shadow stack (the table indices noted in comments below are illustrative; actual table indices are assigned by the compiler and linker rather than fixed by the WebAssembly ABI):</p>
+<pre><code class="language-c">bool run_privileged_task() { return true; }  // Illustrative table index (e.g., 1)
+bool run_standard_task()   { return false; } // Illustrative table index (e.g., 2)
+
+bool dispatch_task(char* token) {
+    bool (*task_handler)(void) = 0;
+    char token_buf[16];
+
+    strcpy(token_buf, token); // Overflows into task_handler
+
+    if (task_handler == 0) {
+        if (strcmp(token_buf, &quot;valid_token&quot;) == 0)
+            task_handler = &amp;run_privileged_task;
+        else
+            task_handler = &amp;run_standard_task;
+    }
+    return task_handler(); // Dispatched via call_indirect
+}
+</code></pre>
+<p>To test for indirect call redirection:</p>
+<ol>
+<li>Inspect the module's <code>Elem</code> section to map the actual function indices registered in <code>__indirect_function_table</code> for the compiled binary (for instance, <code>run_privileged_task</code> might be assigned index <code>1</code> in one build, but this varies by toolchain and linkage).</li>
+<li>Verify that the target function shares the exact Wasm type signature <code>(param ...) (result ...)</code> expected by the <code>call_indirect</code> instruction; otherwise, the runtime will trap with a signature mismatch.</li>
+<li>Verify the compiled stack offset between <code>token_buf</code> and <code>task_handler</code>, then overflow <code>token_buf</code> to overwrite the stored <code>i32</code> function pointer with the target table index resolved in Step 1 (using <code>0x01</code> as an illustrative example where <code>task_handler</code> is initialized to <code>0</code> and linear memory is little-endian):</li>
+</ol>
+<p><code>javascript
+   // Illustrative payload assuming 16-byte distance and target table index 1 from the module's Elem section
+   const payload = "A".repeat(16) + "\x01";</code></p>
+<ol>
+<li>Submit the payload and observe whether <code>call_indirect</code> redirects execution to the privileged function (<code>run_privileged_task</code>) without supplying a valid token.</li>
+</ol>
+<h3 id="testing-for-heap-use-after-free-uaf-and-double-free">Testing for Heap Use-After-Free (UAF) and Double Free</h3>
+<p>WebAssembly modules compiled from C/C++ bundle a linear-memory allocator (such as <code>dlmalloc</code> or <code>emmalloc</code>) to manage dynamic heap chunks. While WebAssembly lacks randomized heap placement (no ASLR), whether a freed chunk is reused by a subsequent <code>malloc()</code> request depends on the specific allocator implementation, size-class binning, chunk coalescing, prior allocation history, and any intervening allocations.</p>
+<p>If the application retains a dangling pointer to a freed struct on the heap, an attacker who can trigger a new allocation that reclaims the freed chunk can overwrite the freed struct's fields.</p>
+<pre><code class="language-c">typedef struct {
+    char username[32];
+    char role[8];
+} UserSession;
+
+UserSession *active_session;
+
+void create_session(const char* name) {
+    active_session = malloc(sizeof(UserSession)); // Allocates 40-byte chunk
+    strncpy(active_session-&gt;username, name, sizeof(active_session-&gt;username) - 1);
+    strncpy(active_session-&gt;role, &quot;guest&quot;, sizeof(active_session-&gt;role));
+}
+
+void close_session() {
+    free(active_session); // Flaw: pointer is not cleared (dangling pointer)
+}
+
+void store_note(int size, char* note) {
+    char* buf = malloc(size);
+    strcpy(buf, note);
+}
+</code></pre>
+<p>To test for Heap UAF:</p>
+<ol>
+<li>Identify workflows where an object or structure is freed (<code>close_session</code>), but references to the pointer remain accessible to validation routines (for example, an authorization check reading <code>active_session-&gt;role</code>).</li>
+<li>Trigger the deallocation function to place the target chunk into the allocator's freelist, minimizing intervening allocations that could consume or split the freed chunk.</li>
+<li>Trigger a user-controlled allocation (<code>store_note</code>) requesting a byte size matching the freed structure's size class (<code>40</code> bytes), and verify the pointer address returned by <code>malloc</code> (via runtime inspection, memory hooks, or observing overlapping reads/writes) to confirm that the allocator reassigned the freed chunk's linear memory address rather than assuming immediate reuse.</li>
+<li>Populate the new allocation with padding aligned to the target struct's layout (<code>32</code> bytes of <code>'A'</code> followed by <code>"admin"</code>).</li>
+<li>Invoke the validation routine that dereferences the dangling pointer (<code>active_session-&gt;role</code>) and confirm whether it reads the attacker-supplied value (<code>"admin"</code>).</li>
+</ol>
+<p>A closely related condition is the double free (<code>free()</code> invoked twice on the same chunk). Bundled linear-memory allocators perform limited metadata validation compared to hardened native allocators, and heap layout is reproducible for a given allocator implementation and allocation sequence. To test:</p>
+<ol>
+<li>Invoke the deallocation routine twice on the same object and observe whether the allocator aborts (<code>dlmalloc</code> ships basic consistency checks) or silently corrupts the freelist (<code>emmalloc</code> performs minimal validation).</li>
+<li>Perform subsequent allocations in the relevant size classes and inspect the returned addresses to determine whether two logically distinct objects resolve to the same linear memory address (overlapping chunks), allowing a write through one handle to corrupt the other.</li>
+</ol>
+<h3 id="testing-for-format-string-vulnerabilities-in-linear-memory">Testing for Format String Vulnerabilities in Linear Memory</h3>
+<p>When C/C++ functions pass user-controlled strings directly as the format argument to <code>printf</code>, <code>sprintf</code>, or <code>snprintf</code> (for example, <code>printf(user_input)</code>), the WebAssembly module can be vulnerable to format string attacks, though reachability differs from traditional native architectures.</p>
+<p>Under the LLVM WebAssembly C ABI, fixed function parameters are passed in virtual locals (inaccessible to <code>va_arg</code>), while variadic arguments (<code>...</code>) are written by the caller into a linear-memory buffer (typically on the shadow stack) and passed to the callee via a hidden pointer (<code>va_list</code>). Consequently, <code>va_arg</code> traverses linear memory starting from that caller-provided buffer pointer rather than unconditionally walking up the shadow stack. When a vulnerable call passes no variadic arguments at all (such as <code>printf(user_input)</code>), the compiler typically passes <code>0</code> as the variadic pointer—causing <code>va_arg</code> to read upward from linear memory address <code>0</code> (which is readable in standard Wasm unless guarded) rather than from the caller's stack frame. (Emscripten's musl-based <code>libc</code> supports <code>%n</code> unconditionally and single-digit positional parameters such as <code>%2$n</code>, so write specifiers remain available in default builds.)</p>
+<ol>
+<li>Conditional linear memory read (<code>%p</code>, <code>%x</code>, <code>%s</code>): Disassemble the call site (<code>wasm2wat</code> or <code>wasm-objdump -d</code>) to verify what pointer the caller passes as the variadic argument buffer. Supplying extra format specifiers (such as <code>%p|%p|%p|%p</code> or <code>%s</code>) reads past the end of that variadic buffer—or upward from address <code>0</code> when no variadic arguments are supplied. Whether this leaks sensitive data (such as adjacent caller-frame locals or low-memory data) depends on the compiled linear-memory layout relative to that base address.</li>
+<li>Conditional linear memory write (<code>%n</code>): The <code>%n</code> specifier writes the number of bytes output so far to a 32-bit address read via <code>va_arg</code>. Achieving a controlled or arbitrary linear memory write is not guaranteed by <code>printf(user_input)</code> alone: it requires verifying that attacker-controlled bytes or a target pointer reside at a reachable offset beyond the <code>va_list</code> base pointer in linear memory so that width specifiers and positional parameters (e.g., <code>%65536c%2$n</code>) dereference the intended target address.</li>
+</ol>
+<h3 id="testing-for-cross-boundary-integer-truncation-and-overflows">Testing for Cross-Boundary Integer Truncation and Overflows</h3>
+<p>A unique class of integer vulnerability occurs at the boundary between JavaScript and WebAssembly due to type representation mismatches. JavaScript represents all numbers as double-precision 64-bit floats (safely representing integers up to <code>2^53 - 1</code>), whereas standard WebAssembly <code>i32</code> parameters truncate incoming values to 32-bit integers via modulo <code>2^32</code> arithmetic (<code>ToInt32</code>).</p>
+<p>If security checks or array index filters are implemented in JavaScript before calling an exported Wasm function, attackers can bypass the JavaScript check using integer wrap-around:</p>
+<pre><code class="language-javascript">// JavaScript Host Validation
+if (index == 1) {
+    return &quot;Access Denied: Restricted record&quot;;
+} else if (index &gt;= 0) {
+    // Passes index into Wasm export: char* fetch_record(int index)
+    return fetch_record(index);
+}
+</code></pre>
+<p>To test for cross-boundary integer truncation and internal overflows:</p>
+<ol>
+<li>
+<p>JS-to-Wasm truncation bypass: When JavaScript blocks a specific positive integer <code>N</code> (such as index <code>1</code>) while allowing larger positive numbers, supply <code>2^32 + N</code> (for <code>N = 1</code>, send <code>4294967297</code> / <code>0x100000001</code>).</p>
+<ul>
+<li>In JavaScript: <code>4294967297 == 1</code> evaluates to <code>false</code>, and <code>4294967297 &gt;= 0</code> evaluates to <code>true</code>, bypassing the filter.</li>
+<li>Across the Wasm boundary: The <code>i32</code> parameter truncates the upper bits, converting <code>4294967297</code> directly into <code>1</code> inside the C function and returning the restricted array element (<code>records[1]</code>).</li>
+</ul>
+</li>
+<li>
+<p>Allocation size wrap-around: When an exported Wasm function calculates buffer sizes internally (for example, <code>malloc(len + 1)</code> or <code>malloc(count * 4)</code>), pass boundary values such as <code>0xFFFFFFFF</code> (<code>-1</code> / <code>4294967295</code>) or <code>0x40000001</code> (<code>1073741825</code>) to wrap 32-bit multiplication or addition, resulting in an undersized heap allocation followed by an out-of-bounds heap write.</p>
+</li>
+</ol>
+<h3 id="analysis-notes-and-limitations">Analysis Notes and Limitations</h3>
+<ul>
+<li>Page-granular trap boundaries: WebAssembly only traps (<code>RuntimeError: memory access out of bounds</code>) when a memory read or write crosses the outer limit of allocated 64 KiB pages. Out-of-bounds operations within allocated pages execute silently. Pages added at runtime through <code>memory.grow</code> are zero-filled, and bounds checks compare against the current page count rather than the module's declared maximum.</li>
+<li>Emscripten stack cookies: Assertion-enabled Emscripten builds include JavaScript helpers (<code>writeStackCookie</code> and <code>checkStackCookie</code>) that place magic values (<code>0x02135467</code> and <code>0x89BACDFE</code>) at the end of the shadow stack, plus a <code>0x63736d65</code> (<code>'emsc'</code>) sentinel at address <code>0</code> when null-write detection (<code>CHECK_NULL_WRITES</code>) is enabled. Unlike native per-function stack canaries checked before every <code>ret</code> instruction, these cookies are verified at thread startup, at the end of each JavaScript tick, and at program exit (<code>-sSTACK_OVERFLOW_CHECK=1</code>); <code>-sSTACK_OVERFLOW_CHECK=2</code> additionally instruments every stack-pointer assignment, catching overflows closer to their origin. Intra-frame stack overflows between local variables remain undetected in default builds.</li>
+<li>Signature enforcement on <code>call_indirect</code>: Unlike native Return-Oriented Programming (ROP) or Jump-Oriented Programming (JOP), <code>call_indirect</code> cannot jump to arbitrary byte offsets. Redirection is strictly restricted to functions listed in <code>__indirect_function_table</code> that match the call site's exact parameter and return type signature.</li>
+<li>Residual data in reused heap chunks: Fresh linear memory pages (including pages added by <code>memory.grow</code>) are zero-filled, so no information crosses module instances. Within a long-running instance, however, freed chunks retain their contents until overwritten and <code>malloc</code> does not zero memory: sensitive data such as tokens, keys, or Personally Identifiable Information (PII) processed in one session can leak to the next user of the same instance, particularly on server-side and edge runtimes. Test by storing a secret, freeing it, reallocating a chunk that reclaims the same linear memory address, and reading the buffer without initializing it.</li>
+<li>Shared memory and threads: Modules built with POSIX threads (<code>-pthread</code>) share a single <code>WebAssembly.Memory</code> across workers. Bounds checks remain per-access, but check-then-use patterns on shared indices and pointers introduce Time-of-Check to Time-of-Use (TOCTOU) race conditions that can defeat validation performed on the main thread.</li>
+<li>64-bit linear memory (<code>memory64</code>): <code>memory64</code>, standardised in Wasm 3.0 (September 2025), raises the linear memory index type to 64 bits, so addresses and sizes are <code>i64</code>. Engine support varies, so confirm it for the target runtime. Modules compiled against 64-bit memories change the boundary behavior documented in this test case: JavaScript interactions with <code>i64</code> values use <code>BigInt</code> (<code>ToBigInt64</code> rather than <code>ToInt32</code> truncation), so 32-bit truncation techniques must be re-evaluated for <code>i64</code> boundaries, and the 32-bit boundary values used in this test case (such as <code>0xFFFFFFFF</code>) need 64-bit equivalents.</li>
+<li>Multiple memories: Wasm 3.0 also standardises multi-memory, where a module can define several linear memories and each load and store names the memory it uses. An access that goes past the end of a linear memory traps, while an overflow within a memory can still corrupt adjacent objects in that same memory. Each memory is a separate overflow domain, so identify which memory holds both the vulnerable buffer and the data of interest. Analysers and tools (including <code>wasm-objdump</code> and older disassemblers) may not yet parse newer proposals such as multi-memory, <code>memory64</code>, GC and exception handling.</li>
+</ul>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance</a></li>
+<li><a href="02-WebAssembly_Static_Analysis.html">WebAssembly Static Analysis</a></li>
+<li><a href="03-WebAssembly_Dynamic_Analysis.html">WebAssembly Dynamic Analysis</a></li>
+<li><a href="../11-Injection/09-Format_String_Injection.html">Format String Injection</a></li>
+<li><a href="../15-Client-side/01.3-DOM-based_Cross_Site_Scripting.html">DOM-Based Cross Site Scripting</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Prefer memory-safe languages (such as Rust) when compiling critical components to WebAssembly, and minimize the use of <code>unsafe</code> blocks.</li>
+<li>Ensure C/C++ WebAssembly modules are linked with <code>--stack-first</code> (in <code>wasm-ld</code>) so the downward-growing shadow stack is placed at the beginning of linear memory (below <code>.data</code>), ensuring stack underflows immediately hit address <code>0</code> and trigger a runtime trap.</li>
+<li>Avoid using inline JavaScript execution macros such as <code>EM_ASM</code> or <code>emscripten_run_script</code> with buffers residing in linear memory.</li>
+<li>Enforce strict 32-bit integer range validation (<code>Number.isSafeInteger(x) &amp;&amp; x &gt;= 0 &amp;&amp; x &lt;= 0x7FFFFFFF</code>) in JavaScript glue code before passing numeric indices or lengths across the Wasm boundary.</li>
+<li>During testing, build with sanitizer and runtime instrumentation: Emscripten supports AddressSanitizer and UndefinedBehaviorSanitizer (UBSan) via <code>-fsanitize=address,undefined</code>, heap access validation (<code>-sSAFE_HEAP=1</code>), and stack-cookie verification (<code>-sSTACK_OVERFLOW_CHECK=1</code> or <code>2</code>, with <code>-sASSERTIONS=2</code>). Keep format string warnings (<code>-Wformat-security</code>) enabled. Note that <code>-fsanitize=cfi</code> is rejected by <code>emcc</code> because LLVM Control Flow Integrity (CFI) is not supported for WebAssembly targets; coarse-grained control-flow integrity for indirect calls is instead provided natively by the engine-enforced signature checks on <code>call_indirect</code>.</li>
+<li>Calculate allocation sizes with checked arithmetic (<code>__builtin_add_overflow</code>, <code>__builtin_mul_overflow</code>) before calling <code>malloc</code>, and use <code>calloc</code> for allocations that must not expose residual linear memory contents.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/WebAssembly/wabt">WebAssembly Binary Toolkit (WABT)</a> - <code>wasm-objdump -x</code> to enumerate the <code>Elem</code> section and map <code>__indirect_function_table</code> indices for <code>call_indirect</code> testing, and <code>wasm2wat</code> to inspect layout symbols such as <code>__stack_low</code> and <code>__stack_high</code>.</li>
+<li><a href="https://github.com/OCamlPro/owi">Owi</a> and <a href="https://github.com/PKU-ASAL/SeeWasm">SeeWasm</a> - Symbolic execution engines capable of automatically generating inputs that trigger out-of-bounds memory accesses, integer overflows, and assertion failures in Wasm binaries.</li>
+<li><a href="https://github.com/danleh/wasabi">Wasabi</a> - Dynamic binary instrumentation framework useful for implementing custom runtime bounds checkers and tracking <code>call_indirect</code> targets.</li>
+<li><a href="https://github.com/WebAssembly/binaryen">Binaryen (<code>wasm-opt</code>)</a> - Provides instrumentation passes (such as <code>--safe-heap</code>) to detect out-of-bounds heap accesses and null pointer dereferences during testing.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li>Lehmann, Kinder, Pradel, <a href="https://www.usenix.org/system/files/sec20-lehmann.pdf">"Everything Old is New Again: Binary Security of WebAssembly"</a>, USENIX Security Symposium, 2020.</li>
+<li><a href="https://github.com/sola-st/wasm-binary-security">sola-st/wasm-binary-security</a> - Supplementary artifacts for the USENIX Security 2020 paper, including stack, heap, and global overwrite primitives, end-to-end exploits across browser, Node.js, and Wasmtime runtimes, and static analysis tooling.</li>
+<li>Stiévenart, De Roover, <a href="https://ieeexplore.ieee.org/document/9592405">"Compositional Information Flow Monitoring for WebAssembly"</a>, IEEE EuroS&amp;P, 2021.</li>
+<li><a href="https://lld.llvm.org/WebAssembly.html">LLVM WebAssembly lld Port (<code>--stack-first</code> documentation)</a></li>
+<li><a href="https://emscripten.org/docs/porting/Debugging.html">Emscripten Documentation: Debugging and Safe Heap (<code>SAFE_HEAP</code>)</a></li>
+<li><a href="https://emscripten.org/docs/tools_reference/settings_reference.html">Emscripten Settings Reference (<code>STACK_OVERFLOW_CHECK</code>, <code>SAFE_HEAP</code>, <code>CHECK_NULL_WRITES</code>)</a></li>
+<li><a href="https://arxiv.org/html/2603.24167v1">Walma: Learning to See Memory Corruption in WebAssembly</a> - Machine-learning-based detection of manipulation of Wasm linear memory.</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,137 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="network-segmentation-cheat-sheet">Network segmentation Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Network segmentation is the core of multi-layer defense in depth for modern services. Segmentation slow down an attacker if he cannot implement attacks such as:</p>
+<ul>
+<li>SQL-injections, see <a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention Cheat Sheet</a>;</li>
+<li>compromise of workstations of employees with elevated privileges;</li>
+<li>compromise of another server in the perimeter of the organization;</li>
+<li>compromise of the target service through the compromise of the LDAP directory, DNS server, and other corporate services and sites published on the Internet.</li>
+</ul>
+<p>The main goal of this cheat sheet is to show the basics of network segmentation to effectively counter attacks by building a secure and maximally isolated service network architecture.</p>
+<p>Segmentation will avoid the following situations:</p>
+<ul>
+<li>executing arbitrary commands on a public web server (NginX, Apache, Internet Information Service) prevents an attacker from gaining direct access to the database;</li>
+<li>having unauthorized access to the database server, an attacker cannot access CnC on the Internet.</li>
+</ul>
+<h2 id="content">Content</h2>
+<ul>
+<li>Schematic symbols;</li>
+<li>Three-layer network architecture;</li>
+<li>Interservice interaction;</li>
+<li>Network security policy;</li>
+<li>Useful links.</li>
+</ul>
+<h2 id="schematic-symbols">Schematic symbols</h2>
+<p>Elements used in network diagrams:</p>
+<p></p>
+<p>Crossing the border of the rectangle means crossing the firewall:
+</p>
+<p>In the image above, traffic passes through two firewalls with the names FW1 and FW2</p>
+<p></p>
+<p>In the image above, traffic passes through one firewall, behind which there are two VLANs</p>
+<p>Further, the schemes do not contain firewall icons so as not to overload the schemes</p>
+<h2 id="three-layer-network-architecture">Three-layer network architecture</h2>
+<p>By default, developed information systems should consist of at least three components (<strong>security zones</strong>):</p>
+<ol>
+<li><a href="Network_Segmentation_Cheat_Sheet.html#frontend">FRONTEND</a>;</li>
+<li><a href="Network_Segmentation_Cheat_Sheet.html#middleware">MIDDLEWARE</a>;</li>
+<li><a href="Network_Segmentation_Cheat_Sheet.html#backend">BACKEND</a>.</li>
+</ol>
+<h3 id="frontend">FRONTEND</h3>
+<p>FRONTEND - A frontend is a set of segments with the following network elements:</p>
+<ul>
+<li>balancer;</li>
+<li>application layer firewall;</li>
+<li>web server;</li>
+<li>web cache.</li>
+</ul>
+<p></p>
+<h3 id="middleware">MIDDLEWARE</h3>
+<p>MIDDLEWARE - a set of segments to accommodate the following network elements:</p>
+<ul>
+<li>web applications that implement the logic of the information system (processing requests from clients, other services of the company and external services; execution of requests);</li>
+<li>authorization services;</li>
+<li>analytics services;</li>
+<li>message queues;</li>
+<li>stream processing platform.</li>
+</ul>
+<p></p>
+<h3 id="backend">BACKEND</h3>
+<p>BACKEND - a set of network segments to accommodate the following network elements:</p>
+<ul>
+<li>SQL database;</li>
+<li>LDAP directory (Domain controller);</li>
+<li>storage of cryptographic keys;</li>
+<li>file server.</li>
+</ul>
+<p></p>
+<h3 id="example-of-three-layer-network-architecture">Example of Three-layer network architecture</h3>
+<p>
+The following example shows an organization's local network. The organization is called "Сontoso".</p>
+<p>The edge firewall contains 2 VLANs of <strong>FRONTEND</strong> security zone:</p>
+<ul>
+<li><em>DMZ Inbound</em> - a segment for hosting services and applications accessible from the Internet, they must be protected by WAF;</li>
+<li><em>DMZ Outgoing</em> - a segment for hosting services that are inaccessible from the Internet, but have access to external networks (the firewall does not contain any rules for allowing traffic from external networks).</li>
+</ul>
+<p>The internal firewall contains 4 VLANs:</p>
+<ul>
+<li><strong>MIDDLEWARE</strong> security zone contains only one VLAN with name <em>APPLICATIONS</em> - a segment designed to host information system applications that interact with each other (interservice communication) and interact with other services;</li>
+<li><strong>BACKEND</strong> security zone contains:<ul>
+<li><em>DATABASES</em> - a segment designed to delimit various databases of an automated system;</li>
+<li><em>AD SERVICES</em> - segment designed to host various Active Directory services, in the example only one server with a domain controller Contoso.com is shown;</li>
+<li><em>LOGS</em> - segment, designed to host servers with logs, servers centrally store application logs of an automated system.</li>
+</ul>
+</li>
+</ul>
+<h2 id="interservice-interaction">Interservice interaction</h2>
+<p>Usually some information systems of the company interact with each other. It is important to define a firewall policy for such interactions.
+The base allowed interactions are indicated by the green arrows in the image below:
+
+The image above also shows the allowed access from the FRONTEND and MIDDLEWARE segments to external networks (the Internet, for example).</p>
+<p>From this image follows:</p>
+<ol>
+<li>Access between FRONTEND and MIDDLEWARE segments of different information systems is prohibited;</li>
+<li>Access from the MIDDLEWARE segment to the BACKEND segment of another service is prohibited (access to a foreign database bypassing the application server is prohibited).</li>
+</ol>
+<p>Forbidden accesses are indicated by red arrows in the image below:
+</p>
+<h3 id="many-applications-on-the-same-network">Many applications on the same network</h3>
+<p>If you prefer to have fewer networks in your organization and host more applications on each network, it is acceptable to host the load balancer on those networks. This balancer will balance traffic to applications on the network.
+In this case, it will be necessary to open one port to such a network, and balancing will be performed, for example, based on the HTTP request parameters.
+An example of such segmentation:
+</p>
+<p>As you can see, there is only one incoming access to each network, access is opened up to the balancer in the network. However, in this case, segmentation no longer works, access control between applications from different network segments is performed at the 7th level of the OSI model using a balancer.</p>
+<h2 id="network-security-policy">Network security policy</h2>
+<p>The organization must define a "paper" policy that describes firewall rules and basic allowed network access.
+This policy is at least useful for:</p>
+<ul>
+<li>network administrators;</li>
+<li>security representatives;</li>
+<li>IT auditors;</li>
+<li>architects of information systems and software;</li>
+<li>developers;</li>
+<li>IT administrators.</li>
+</ul>
+<p>It is convenient when the policy is described by similar images. The information is presented as concisely and simply as possible.</p>
+<h3 id="examples-of-individual-policy-provisions">Examples of individual policy provisions</h3>
+<p>Examples in the network policy will help colleagues quickly understand what access is potentially allowed and can be requested.</p>
+<h4 id="permissions-for-cicd">Permissions for CI/CD</h4>
+<p>The network security policy may define, for example, the basic permissions allowed for the software development system. Let's look at an example of what such a policy might look like:
+</p>
+<h4 id="secure-logging">Secure logging</h4>
+<p>It is important that in the event of a compromise of any information system, its logs are not subsequently modified by an attacker. To do this, you can do the following: copy the logs to a separate server, for example, using the syslog protocol, which does not allow an attacker to modify the logs, syslog only allows you to add new events to the logs.
+The network security policy for this activity looks like this:
+</p>
+<p>In this example, we are also talking about application logs that may contain security events, as well as potentially important events that may indicate an attack.</p>
+<h4 id="permissions-for-monitoring-systems">Permissions for monitoring systems</h4>
+<p>Suppose a company uses Zabbix as an IT monitoring system. In this case, the policy might look like this:
+</p>
+<h2 id="useful-links">Useful links</h2>
+<ul>
+<li>Full network segmentation cheat sheet by <a href="https://github.com/sergiomarotco">sergiomarotco</a>: <a href="https://github.com/sergiomarotco/Network-segmentation-cheat-sheet">link</a>.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/41/r1/final">NIST SP 800-41 Rev. 1: Guidelines on Firewalls and Firewall Policy</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/215/final">NIST SP 800-215: Guide to a Secure Enterprise Network Landscape</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

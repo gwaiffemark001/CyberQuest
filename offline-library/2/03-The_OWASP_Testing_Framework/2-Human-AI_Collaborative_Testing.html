@@ -1,0 +1,44 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="human-ai-collaborative-testing">Human-AI Collaborative Testing</h1>
+<h2 id="overview">Overview</h2>
+<p>"Human-AI Collaborative Testing" is a working term describing how modern security testing can integrate AI tools while retaining human expertise and judgment. It is not a new testing philosophy, but a recognition that AI tooling is accelerating certain testing activities - candidate generation, request chaining, triage, report normalization - while the fundamental skill of knowing what to test, why, and how to interpret results remains uniquely human.</p>
+<p>This does not change the WSTG's testing categories or techniques (covered in <a href="../04-Introduction_and_Objectives/README.html">Sections 4-17</a>). It describes how fast and how repeatably those techniques can now be executed. This section does not cover testing AI or Large Language Model (LLM) applications themselves - that is the domain of the <a href="https://owasp.org/www-project-ai-testing-guide/">OWASP AI Testing Guide</a> and the <a href="https://genai.owasp.org/initiatives/top-10-for-llm-and-genai/">OWASP Top 10 for Large Language Model Applications</a>. What follows is about testing <em>with</em> AI tools, not testing <em>of</em> AI systems.</p>
+<h2 id="case-in-point-the-http-terminator">Case in Point: The HTTP Terminator</h2>
+<p>In August 2026, PortSwigger Research's "HTTP Terminator" system generated 30,000 HTTP request-smuggling vectors, tested them against authorized targets, and discovered a new vulnerability class ("shared-parser confusion") that humans had not previously published. The key insight: findings only became valuable because a human expert designed the research methodology, constrained the AI with deterministic code to prevent combinatorial explosion, and filtered the output to separate true vulnerabilities from false positives. This exemplifies human-AI collaboration: AI accelerates scale and discovery; human expertise provides strategy, validation, and accountability. See <a href="https://portswigger.net/research/http-terminator">Can AI Do Novel Security Research? Meet the HTTP Terminator</a> for the full technical presentation.</p>
+<h2 id="what-changes-and-what-doesnt">What Changes and What Doesn't</h2>
+<p>What changes: repeatability, automation, and speed. A human tester running one manual fuzzing run takes hours. An AI-assisted fuzzer can run millions of mutations and flag the most interesting responses in the same time. A tester manually chaining reconnaissance steps takes days. An AI system can orchestrate multiple steps and try variations in hours.</p>
+<p>What doesn't change: judgment, accountability, and scope. A tester must still decide what application to test, what data to probe, what results matter, and what gets reported. The WSTG's testing framework, categories, and reporting standards remain unchanged. An AI tool cannot decide whether a finding is in scope, whether it violates the rules of engagement, or whether the business accepts the risk.</p>
+<h2 id="where-ai-assists-today">Where AI Assists Today</h2>
+<p>Modern security tools augmented by machine learning or large language models are improving specific tasks:</p>
+<ul>
+<li>Large-scale candidate and payload generation: Generate thousands of fuzzing payloads, SQL injection variants, or command-injection attempts. A human tester reviews which candidates are most likely to be interesting.</li>
+<li>Anomaly and response triage: Classify thousands of application responses by similarity, identify unusual behaviors (error messages, timing, status codes), flag responses that deviate from baseline.</li>
+<li>Chaining and orchestration: Automate multi-step attack sequences (for example, enumerate users, then attempt password spray, then escalate privileges) without manual step-by-step execution.</li>
+<li>Report drafting and normalization: Generate initial findings descriptions, normalize severity ratings across tools, and structure findings in a consistent format for review.</li>
+</ul>
+<p>In each case, a human tester must validate the output before treating anything as a confirmed finding or shipping it in a report.</p>
+<h2 id="the-humans-role">The Human's Role</h2>
+<p>Human expertise in AI-assisted testing includes:</p>
+<ul>
+<li>Scope and methodology design: defining what to test, why, and how (the research strategy from the HTTP Terminator example).</li>
+<li>Tool direction and constraint: instructing and constraining the AI tool (for example, "test these parameters against this payload set, but stop if you exceed this response time").</li>
+<li>Output validation and filtering: reviewing AI-generated findings, discarding false positives, confirming exploitability, and assessing real-world impact.</li>
+<li>Accountability: the human tester owns the decision to report (or not report) each finding. An AI tool can suggest, but only a human can authorize.</li>
+<li>Context and judgment: understanding the application's intended behavior, business logic, and threat model - all things an AI tool cannot infer from scanning alone.</li>
+</ul>
+<h2 id="risks-and-limitations">Risks and Limitations</h2>
+<p>AI-assisted testing introduces new risks:</p>
+<ul>
+<li>False positives and hallucinations: An AI tool may misclassify benign responses as security issues, or suggest attack vectors that don't actually work. Always validate findings before reporting.</li>
+<li>Over-trusting automated triage: Severity or priority scores from an AI tool are suggestions, not facts. A critical business logic vulnerability might score lower than a cosmetic XSS in the algorithm.</li>
+<li>Prompt injection and adversarial input: If a testing tool ingests application responses as part of its own reasoning or prompt input, an attacker could craft responses designed to mislead the tool (for example, embedding instructions in error messages). Validate that your tools are not vulnerable to this.</li>
+<li>Tool opacity: some AI tools are black-box (you cannot see why a finding was flagged). Prefer tools that explain their reasoning, and always validate findings by hand if you cannot understand the tool's logic.</li>
+<li>Program policies on AI-generated reports: Bug bounty programs and vulnerability disclosure initiatives increasingly define policies on AI-generated or AI-assisted submissions. Some require explicit disclosure of AI involvement, others reject AI-written reports outright, and some ban participants who submit undisclosed AI-generated content. Always check the program's terms before submitting an AI-assisted finding.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://portswigger.net/blog/can-ai-invent-new-attack-techniques-new-research-from-james-kettle-and-portswigger-research">Can AI invent new attack techniques? New research from James Kettle and PortSwigger Research</a></li>
+<li><a href="https://www.hackerone.com/resources/reports/hacker-powered-security-report-2025">HackerOne 2025 Hacker-Powered Security Report</a></li>
+<li><a href="https://owasp.org/www-project-ai-testing-guide/">OWASP AI Testing Guide</a></li>
+<li><a href="https://owaspai.org/">OWASP AI Exchange</a></li>
+<li><a href="https://genai.owasp.org/initiatives/top-10-for-llm-and-genai/">OWASP Top 10 for Large Language Model Applications</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

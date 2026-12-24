@@ -1,0 +1,142 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="email-validation-and-verification-in-identity-systems-cheat-sheet">Email Validation and Verification in Identity Systems Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Email addresses are widely used as primary identifiers in authentication and account recovery workflows. Improper handling of email validation, normalization, and verification can lead to account takeover, user enumeration, and identity confusion.</p>
+<p>This cheat sheet provides guidance on securely handling email addresses within identity systems. See the <a href="Authentication_Cheat_Sheet.html">Authentication Cheat Sheet</a> for broader identity controls.</p>
+<h2 id="goals">Goals</h2>
+<ul>
+<li>Safely treat email as an identifier</li>
+<li>Prevent account takeover via email-based flows</li>
+<li>Reduce user enumeration risk</li>
+<li>Define secure verification and change workflows</li>
+</ul>
+<h2 id="threat-model">Threat Model</h2>
+<p>Attackers may attempt to:</p>
+<ul>
+<li>Register equivalent or visually similar email addresses</li>
+<li>Exploit inconsistent normalization logic</li>
+<li>Abuse password reset functionality</li>
+<li>Enumerate valid accounts</li>
+<li>Take over accounts through email change workflows</li>
+</ul>
+<h2 id="email-canonicalization">Email Canonicalization</h2>
+<p>Applications must define a consistent normalization strategy before storing or comparing email addresses.</p>
+<h3 id="recommendations">Recommendations</h3>
+<ul>
+<li>Normalize the domain portion to lowercase</li>
+<li>Avoid provider-specific transformations (e.g., Gmail dot removal) unless fully controlled</li>
+<li>Store both:<ul>
+<li>Original input (for display and communication)</li>
+<li>Canonical form (for comparison according to your policy)</li>
+</ul>
+</li>
+<li>Document the comparison policy explicitly and apply it consistently across registration, login, password reset, account recovery, and account linking flows</li>
+</ul>
+<h2 id="email-format-validation">Email Format Validation</h2>
+<p>Strict regex-based validation often rejects valid addresses or introduces inconsistencies.</p>
+<h3 id="recommendations_1">Recommendations</h3>
+<ul>
+<li>Use well-tested libraries instead of custom regex</li>
+<li>Accept a broad range of valid formats</li>
+<li>Reject clearly malformed input only</li>
+</ul>
+<h2 id="unicode-and-idn-considerations">Unicode and IDN Considerations</h2>
+<p>Unicode introduces spoofing risks via visually similar characters.</p>
+<h3 id="recommendations_2">Recommendations</h3>
+<ul>
+<li>Normalize Unicode input</li>
+<li>Convert internationalized domains to punycode for comparison</li>
+<li>Be aware of homoglyph attacks (e.g., Latin vs Cyrillic characters)</li>
+<li>Be especially cautious with internationalized local-parts, because normalization and comparison behavior may differ across systems</li>
+</ul>
+<h2 id="case-sensitivity">Case Sensitivity</h2>
+<ul>
+<li>Domain part: always case-insensitive</li>
+<li>Local part: technically case-sensitive under SMTP, though many providers do not enforce this in practice</li>
+</ul>
+<h3 id="recommendation">Recommendation</h3>
+<ul>
+<li>Preserve the original email address as entered by the user</li>
+<li>Define an explicit comparison policy for the local part based on your identity architecture and interoperability requirements</li>
+<li>Only fold or normalize the local part when the system fully owns that behavior and the decision will not create account-collision or mistaken-account risk</li>
+</ul>
+<h2 id="email-ownership-verification">Email Ownership Verification</h2>
+<p>Email ownership must be verified before enabling account use.</p>
+<h3 id="recommendations_3">Recommendations</h3>
+<ul>
+<li>Use cryptographically secure, random tokens</li>
+<li>Ensure tokens are:<ul>
+<li>Single-use</li>
+<li>Time-limited</li>
+</ul>
+</li>
+<li>Do not activate accounts before verification is completed</li>
+</ul>
+<h2 id="prevent-account-pre-hijacking">Prevent Account Pre-Hijacking</h2>
+<p>Proof of mailbox control does not establish who chose a password already stored for that address. An attacker can register someone else's address and leave an attacker-chosen password on the unverified account. If the owner later signs in through an email sign-in link or one-time code, setting the existing account's email as verified can make that password usable. <a href="https://github.com/better-auth/better-auth/security/advisories/GHSA-qq9h-g4jm-xgf3">Better Auth's advisory</a> documents this failure even when password sign-in was blocked until verification.</p>
+<ul>
+<li>Distinguish confirmation of the original registration from an independent email sign-in that encounters an existing, never-verified registration. Do not treat the independent proof of mailbox control as approval of that registration's password.</li>
+<li>After validating the independent proof of mailbox control and before completing sign-in, invalidate the password and existing sessions from that pending registration. Remove its previously linked sign-in identities and additional recovery identifiers, revoke any other authentication tokens it holds (such as API keys), and cancel pending account changes and their confirmation tokens. Only then activate the account and issue the owner's session. Let the owner establish a new password through the authenticated password-management flow if needed. See <a href="https://wstg.owasp.org/latest/07-Identity_Management/05-Email_Address_Verification/#remediation">OWASP's pre-account hijacking remediation</a> and the <a href="https://www.usenix.org/conference/usenixsecurity22/presentation/sudhodanan">USENIX study on pre-hijacked accounts</a>.</li>
+<li>Apply the same cleanup when the owner claims a never-verified registration through password reset. A new password alone leaves earlier sessions, linked identities and pending changes in place.</li>
+<li>Keep enough account lifecycle state to distinguish a never-verified registration from an established account with an unverified email address, including a pending replacement address. Do not use that email's verification status alone as a reason to remove legitimate credentials or bypass the established account's authentication requirements.</li>
+</ul>
+<p>For federated sign-in, follow <a href="Authentication_Cheat_Sheet.html#secure-federated-account-linking">secure account linking</a>. For an established account affected by compromise, follow <a href="Forgot_Password_Cheat_Sheet.html#account-recovery-after-suspected-compromise">account recovery after suspected compromise</a>.</p>
+<p>Verify that claiming a pending registration through independent email sign-in leaves its earlier password, sessions and linked sign-in methods unusable, and rejects previously issued account-change confirmation tokens. Also check that ordinary registration confirmation and sign-in to established accounts preserve their intended authentication behavior.</p>
+<h2 id="password-reset-flows">Password Reset Flows</h2>
+<p>Password reset is a high-risk operation. See the <a href="Forgot_Password_Cheat_Sheet.html">Forgot Password Cheat Sheet</a> for recovery controls.</p>
+<h3 id="recommendations_4">Recommendations</h3>
+<ul>
+<li>Use single-use, time-limited tokens</li>
+<li>Do not disclose whether an email exists in the system</li>
+<li>Invalidate tokens after use or expiration</li>
+<li>Rate limit reset requests</li>
+</ul>
+<h2 id="email-change-workflows">Email Change Workflows</h2>
+<p>Changing an email address is equivalent to changing identity.</p>
+<h3 id="recommendations_5">Recommendations</h3>
+<ul>
+<li>Require re-authentication</li>
+<li>Notify the existing email address of the change</li>
+<li>Require confirmation of the new email address</li>
+<li>Consider requiring confirmation from both addresses for high-risk systems</li>
+</ul>
+<h2 id="anti-enumeration-controls">Anti-Enumeration Controls</h2>
+<p>Attackers should not be able to determine whether an email is registered.</p>
+<h3 id="recommendations_6">Recommendations</h3>
+<ul>
+<li>Use consistent responses for login and reset flows</li>
+<li>Avoid timing discrepancies between valid and invalid cases</li>
+<li>Implement rate limiting and monitoring</li>
+</ul>
+<h2 id="temporary-email-abuse">Temporary Email Abuse</h2>
+<p>Disposable email services can be used to bypass controls.</p>
+<h3 id="recommendations_7">Recommendations</h3>
+<ul>
+<li>Maintain a list of known disposable domains if appropriate</li>
+<li>Prefer risk-based controls over strict blocking</li>
+<li>Monitor for suspicious patterns of account creation</li>
+</ul>
+<h2 id="email-as-an-authentication-factor">Email as an Authentication Factor</h2>
+<p>Email should not be treated as a strong authentication factor.</p>
+<h3 id="recommendations_8">Recommendations</h3>
+<ul>
+<li>Treat email as a weak factor</li>
+<li>Require multi-factor authentication (MFA) for sensitive operations</li>
+<li>Do not rely on email alone for account security</li>
+</ul>
+<h2 id="logging-and-monitoring">Logging and Monitoring</h2>
+<p>Monitoring email-related flows helps detect abuse.</p>
+<h3 id="recommendations_9">Recommendations</h3>
+<ul>
+<li>Log verification attempts and failures</li>
+<li>Monitor password reset activity</li>
+<li>Detect abnormal patterns (e.g., high-frequency requests)</li>
+<li>Avoid logging full email addresses; mask or pseudonymize them where logging is necessary (e.g., <code>j***@example.com</code>)</li>
+<li>Never log verification, reset, or authentication tokens or full verification/reset URLs</li>
+<li>Treat email addresses and related identifiers in logs as personal or sensitive data and restrict access accordingly</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc5322">RFC 5322: Internet Message Format</a></li>
+<li><a href="https://www.rfc-editor.org/info/rfc5321/">RFC 5321: Simple Mail Transfer Protocol</a></li>
+<li><a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST SP 800-63B-4: Authentication and Authenticator Management</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

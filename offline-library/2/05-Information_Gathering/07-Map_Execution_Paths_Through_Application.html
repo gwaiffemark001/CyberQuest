@@ -1,0 +1,52 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="map-execution-paths-through-application">Map Execution Paths Through Application</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INFO-07</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Before commencing security testing, understanding the structure of the application is paramount. Without a thorough understanding of the application's layout, a comprehensive test is unlikely.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Map the target application and understand the principal workflows.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>In black-box testing, it is extremely difficult to test the entire codebase. This is not just because the tester cannot see the code paths through the application, but also because testing all the code paths would be extremely time-consuming. One way to reconcile this is to document the code paths that were discovered and tested.</p>
+<p>There are several ways to approach the testing and measurement of code coverage:</p>
+<ul>
+<li>Path: test each of the paths through an application that includes combinatorial and boundary value analysis testing for each decision path. While this approach offers thoroughness, the number of testable paths grows exponentially with each decision branch.</li>
+<li>Data Flow (or Taint Analysis): tests the assignment of variables via external interaction (normally users). Focuses on mapping the flow, transformation and use of data throughout an application.</li>
+<li>Race: tests multiple concurrent instances of the application manipulating the same data. See <a href="../14-Business_Logic/10-Payment_Functionality.html#race-conditions">Race Conditions</a>.</li>
+</ul>
+<p>The choice of method and the extent to which each method is used should be negotiated with the application owner. Additionally, simpler approaches could be adopted. For example, the tester could ask the application owner about specific functions or code sections that they are particularly concerned about, and discuss how those code segments can be reached.</p>
+<p>To demonstrate code coverage to the application owner, the tester can start by documenting all the links discovered from spidering the application (either manually or automatically) in a spreadsheet. The tester can then look more closely at decision points in the application and investigate how many significant code paths are discovered. These should then be documented in the spreadsheet with URLs, prose and screenshot descriptions of the paths discovered.</p>
+<h3 id="automatic-spidering">Automatic Spidering</h3>
+<p>An automatic spider is a tool that is used to discover new resources (URLs) on a specific site automatically. It begins with a list of URLs to visit, called the seeds, which depends on how the Spider is started. While there are a lot of Spidering tools, the following example uses the <a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a>:</p>
+<p>\
+<em>Figure 5.7-1: Zed Attack Proxy Screen</em></p>
+<p>ZAP offers various automatic spidering options, which can be leveraged based on the tester's needs:</p>
+<ul>
+<li><a href="https://www.zaproxy.org/docs/desktop/start/features/spider/">Spider</a></li>
+<li><a href="https://www.zaproxy.org/docs/desktop/addons/client-side-integration/spider/">Client Spider</a></li>
+<li><a href="https://www.zaproxy.org/docs/desktop/addons/openapi-support/">OpenAPI Support</a></li>
+<li><a href="https://www.zaproxy.org/docs/desktop/addons/graphql-support/">GraphQL Support</a></li>
+</ul>
+<h3 id="crawling-modern-javascript-heavy-applications">Crawling Modern, JavaScript-Heavy Applications</h3>
+<p>Naive spidering often under-covers modern applications, since many routes and decision paths are only reachable via client-side routing, dynamically rendered content, or API calls triggered by user interaction rather than by following <code>&lt;a href&gt;</code> links. This means a significant portion of the application's execution paths may never be discovered by a spider that only parses static HTML.</p>
+<p>To improve coverage of these applications, consider crawlers capable of executing JavaScript and following client-side navigation, such as <a href="https://github.com/projectdiscovery/katana">katana</a> (which supports a headless mode for this purpose), ZAP's <a href="https://www.zaproxy.org/docs/desktop/addons/client-side-integration/spider/">Client Spider</a>, or Burp Suite's crawler. Manually exercising the application's workflows through an intercepting proxy, as described in <a href="06-Identify_Application_Entry_Points.html">Identify Application Entry Points</a>, remains important to reach paths gated behind multi-step flows, authentication states, or conditional logic that automated crawlers may not trigger on their own.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a></li>
+<li><a href="https://en.wikipedia.org/wiki/List_of_concept-_and_mind-mapping_software">Diagramming software</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/Code_coverage">Code Coverage</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

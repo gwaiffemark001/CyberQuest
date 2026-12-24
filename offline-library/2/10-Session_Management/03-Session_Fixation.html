@@ -1,0 +1,93 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="session-fixation">Session Fixation</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-SESS-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Session fixation is enabled by the insecure practice of preserving the same value of the session cookies before and after authentication. This typically happens when session cookies are used to store state information even before login, e.g., to add items to a shopping cart before authenticating for payment.</p>
+<p>In the generic exploit of session fixation vulnerabilities, an attacker can obtain a set of session cookies from the target site without first authenticating. The attacker can then force these cookies into the victim's browser using different techniques. If the victim later authenticates at the target site and the cookies are not refreshed upon login, the victim will be identified by the session cookies chosen by the attacker. The attacker is then able to impersonate the victim with these known cookies.</p>
+<p>This issue can be fixed by refreshing the session cookies after the authentication process. Alternatively, the attack can be prevented by ensuring the integrity of session cookies. When considering network attackers, i.e., attackers who control the network used by the victim, use full <a href="https://en.wikipedia.org/wiki/HTTP_Strict_Transport_Security">HSTS</a> or add the <code>__Host-</code> / <code>__Secure-</code> prefix to the cookie name.</p>
+<p>Full HSTS adoption occurs when a host activates HSTS for itself and all its sub-domains. This is described in a paper called <em>Testing for Integrity Flaws in Web Sessions</em> by Stefano Calzavara, Alvise Rabitti, Alessio Ragazzo, and Michele Bugliesi.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Analyze the authentication mechanism and its flow.</li>
+<li>Force cookies and assess the impact.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>This section explains the testing strategy shown in the next section.</p>
+<p>The first step is to make a request to the site to be tested (for example, <code>www.example.com</code>). If the tester requests the following:</p>
+<pre><code class="language-http">GET / HTTP/1.1
+Host: www.example.com
+</code></pre>
+<p>They will obtain the following response:</p>
+<pre><code class="language-http">HTTP/1.1 200 OK
+Content-Type: text/html; charset=UTF-8
+Cache-Control: no-store
+Set-Cookie: JSESSIONID=6F1C3A0B9E2D47A58C0F2B7D4E91A3C6; Path=/; Secure; HttpOnly; SameSite=Lax
+</code></pre>
+<p>The application sets a new session identifier, <code>JSESSIONID=6F1C3A0B9E2D47A58C0F2B7D4E91A3C6</code>, for the client.</p>
+<p>Next, if the tester successfully authenticates to the application with the following POST to <code>https://www.example.com/login</code>:</p>
+<pre><code class="language-http">POST /login HTTP/1.1
+Host: www.example.com
+[...]
+Referer: https://www.example.com/login
+Cookie: JSESSIONID=6F1C3A0B9E2D47A58C0F2B7D4E91A3C6
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 34
+
+username=victim&amp;password=Secret123
+</code></pre>
+<p>The tester observes the following response from the server:</p>
+<pre><code class="language-http">HTTP/1.1 302 Found
+Location: /account
+Cache-Control: no-store
+Content-Length: 0
+</code></pre>
+<p>As no new cookie has been issued upon a successful authentication, the tester knows that it is possible to perform session hijacking unless the integrity of the session cookie is ensured.</p>
+<p>The tester can send a valid session identifier to a user (possibly using a social engineering trick), wait for them to authenticate, and subsequently verify that privileges have been assigned to this cookie.</p>
+<p>By contrast, an application that is not vulnerable issues a new session identifier in the response to a successful login:</p>
+<pre><code class="language-http">HTTP/1.1 302 Found
+Location: /account
+Cache-Control: no-store
+Set-Cookie: JSESSIONID=A84E02D7C51B4F3996E2B0C7D18F5A21; Path=/; Secure; HttpOnly; SameSite=Lax
+Content-Length: 0
+</code></pre>
+<p>In this case, the tester should also confirm that the pre-login identifier is no longer accepted, for example by replaying a request to an authenticated page with <code>JSESSIONID=6F1C3A0B9E2D47A58C0F2B7D4E91A3C6</code>.</p>
+<h3 id="test-with-forced-cookies">Test with Forced Cookies</h3>
+<p>This testing strategy is targeted at network attackers, hence it only needs to be applied to sites without full HSTS adoption (sites with full HSTS adoption are secure, since all their cookies have integrity). The strategy assumes two testing accounts on the site under test, one to act as the victim and one to act as the attacker. It simulates a scenario where the attacker forces in the victim's browser all the cookies which are not freshly issued after login and do not have integrity. After the victim's login, the attacker presents the forced cookies to the site to access the victim's account: if they are enough to act on the victim's behalf, session fixation is possible.</p>
+<p>Here are the steps for executing this test:</p>
+<ol>
+<li>Reach the login page of the site.</li>
+<li>Save a snapshot of the cookie jar before logging in, excluding cookies which contain the <code>__Host-</code> or <code>__Secure-</code> prefix in their name.</li>
+<li>Login to the site as the victim and reach any page offering a secure function requiring authentication.</li>
+<li>Set the cookie jar to the snapshot taken at step 2.</li>
+<li>Trigger the secure function identified at step 3.</li>
+<li>Observe whether the operation at step 5 has been performed successfully. If so, the attack was successful.</li>
+<li>Clear the cookie jar, login as the attacker and reach the page at step 3.</li>
+<li>Write in the cookie jar, one by one, the cookies saved at step 2.</li>
+<li>Trigger again the secure function identified at step 3.</li>
+<li>Clear the cookie jar and login again as the victim.</li>
+<li>Observe whether the operation at step 9 has been performed successfully in the victim's account. If so, the attack was successful; otherwise, the site is secure against session fixation.</li>
+</ol>
+<p>Use two different machines or browsers for the victim and the attacker. This allows you to decrease the number of false positives if the web application does fingerprinting to verify access enabled from a given cookie. A shorter but less precise variant of the testing strategy only requires one testing account. It follows the same steps, but it halts at step 6.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Implement a session token renewal after a user successfully authenticates.</p>
+<p>The application should always first invalidate the existing session ID before authenticating a user, and if the authentication is successful, provide another session ID.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">ZAP</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/www-community/attacks/Session_fixation">Session Fixation</a></li>
+<li><a href="https://www.acrossecurity.com/papers/session_fixation.pdf">ACROS Security</a></li>
+<li><a href="https://shiflett.org/articles/session-fixation">Chris Shiflett</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

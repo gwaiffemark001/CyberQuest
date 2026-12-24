@@ -1,0 +1,181 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="review-webserver-metafiles-for-information-leakage">Review Webserver Metafiles for Information Leakage</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INFO-03</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>This section describes how to test various metadata files for information leakage of the web application's path(s), or functionality. Furthermore, the list of directories that are to be avoided by Spiders, Robots, or Crawlers can also be created as a dependency for <a href="07-Map_Execution_Paths_Through_Application.html">Map execution paths through application</a>. Other information may also be collected to identify attack surface, technology details, or for use in social engineering engagement.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify hidden or obfuscated paths and functionality through the analysis of metadata files.</li>
+<li>Extract and map other information that could lead to a better understanding of the systems at hand.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<blockquote>
+<p>Any of the actions performed below with <code>wget</code> could also be done with <code>curl</code>. Many Dynamic Application Security Testing (DAST) tools such as ZAP and Burp Suite include checks or parsing for these resources as part of their spider/crawler functionality. They can also be identified using various <a href="https://en.wikipedia.org/wiki/Google_hacking">Google Dorks</a> or leveraging advanced search features such as <code>inurl:</code>.</p>
+</blockquote>
+<h3 id="robots">Robots</h3>
+<p>Web Spiders, Robots, or Crawlers retrieve a web page and then recursively traverse hyperlinks to retrieve further web content. Their accepted behavior is specified by the <a href="https://datatracker.ietf.org/doc/html/rfc9309">Robots Exclusion Protocol</a> (<a href="https://datatracker.ietf.org/doc/html/rfc9309">RFC 9309</a>) via a <code>robots.txt</code> file in the web root directory.</p>
+<p>As an example, a sample of the <code>robots.txt</code> file from <a href="https://www.google.com/robots.txt">Google</a> sampled on 2026 Sept 13 is quoted below:</p>
+<pre><code class="language-text">User-agent: *
+User-agent: Yandex
+Disallow: /search
+Allow: /search/about
+Allow: /search/howsearchworks
+Disallow: /sdch
+Disallow: /groups
+...
+# Crawlers of certain social media sites are allowed to access page markup when
+# google.com/imgres* links are shared. To learn more, please contact
+# images-robots-allowlist@google.com.
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+Allow: /imgres
+Allow: /search
+Disallow: /groups
+Disallow: /hosted/images/
+Disallow: /m/
+
+Sitemap: https://www.google.com/sitemap.xml
+</code></pre>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/User-Agent">User-Agent</a> directive refers to the specific web spider/robot/crawler. For example, the <code>User-Agent: Googlebot</code> refers to the spider from Google while <code>User-Agent: bingbot</code> refers to a crawler from Microsoft. <code>User-Agent: *</code> in the example above applies to all <a href="https://developers.google.com/search/docs/crawling-indexing/robots/intro">web spiders/robots/crawlers</a>.</p>
+<p>The <code>Disallow</code> directive specifies which resources are prohibited by spiders/robots/crawlers. In the example above, the following are prohibited:</p>
+<pre><code class="language-text">...
+Disallow: /search
+...
+Disallow: /sdch
+...
+</code></pre>
+<p>Web spiders/robots/crawlers can <a href="https://blog.cloudflare.com/perplexity-is-using-stealth-undeclared-crawlers-to-evade-website-no-crawl-directives/">intentionally ignore</a> the <code>Disallow</code> directives specified in a <code>robots.txt</code> file. Hence, <code>robots.txt</code> should not be considered as a mechanism to enforce restrictions on how web content is accessed, stored, or republished by third parties.</p>
+<p>The <code>robots.txt</code> file is retrieved from the web root directory of the web server. For example, to retrieve the <code>robots.txt</code> from <code>www.google.com</code> using <code>wget</code> or <code>curl</code>:</p>
+<pre><code class="language-bash">$ curl -O -Ss https://www.google.com/robots.txt &amp;&amp; head -n5 robots.txt
+User-agent: *
+Disallow: /search
+Allow: /search/about
+Allow: /search/static
+Allow: /search/howsearchworks
+...
+</code></pre>
+<h4 id="ai-crawlers">AI Crawlers</h4>
+<p>Many AI crawlers, used by AI companies to collect training data, have been observed ignoring <code>robots.txt</code> directives. Developers and site owners have explored countermeasures to protect their content; as described in <a href="https://techcrunch.com/2025/03/27/open-source-devs-are-fighting-ai-crawlers-with-cleverness-and-vengeance/">a 2025 TechCrunch article</a>, the open-source community has responded with tactics such as generating endless fake content to consume crawler resources, or serving misleading data to degrade the quality of AI training sets. The <a href="https://www.fsf.org/blogs/sysadmin/our-small-team-vs-millions-of-bots">Free Software Foundation</a> has also documented the operational burden that large volumes of AI crawlers impose on small teams, highlighting how even well-intentioned <code>robots.txt</code> rules are routinely disregarded.</p>
+<p>From a testing perspective, <code>robots.txt</code> entries intended to block AI crawlers (for example, <code>User-Agent: GPTBot</code>, <code>User-Agent: ClaudeBot</code>) may be ineffective and sensitive paths listed in <code>robots.txt</code> remain discoverable by any crawler that ignores the protocol.</p>
+<h4 id="analyze-robotstxt-using-google-search-console">Analyze robots.txt Using Google Search Console</h4>
+<p>Site owners (or testers granted access to a verified property) can use <a href="https://search.google.com/search-console/about">Google Search Console</a> to see how Google processes the <code>robots.txt</code> file. The former "robots.txt Tester" was retired in 2023 and replaced by the robots.txt report. The procedure is as follows:</p>
+<ol>
+<li>Sign into Google Search Console with a Google account that has access to the property.</li>
+<li>Open <strong>Settings</strong>, then under <strong>Crawling</strong> open the <strong>robots.txt</strong> report to see the files Google found, when they were last fetched, and any parsing errors or warnings.</li>
+<li>Use the <strong>URL Inspection</strong> tool on specific URLs to confirm whether they are blocked by <code>robots.txt</code>.</li>
+</ol>
+<p>For testing without Search Console access, open-source parsers such as <a href="https://github.com/google/robotstxt">Google's robotstxt library</a> can be used to evaluate rules against specific paths.</p>
+<h3 id="meta-tags">META Tags</h3>
+<p><code>&lt;META&gt;</code> tags are located within the <code>HEAD</code> section of each HTML document and should be consistent across a site in the event that the robot/spider/crawler start point does not begin from a document link other than webroot, such as a <a href="https://en.wikipedia.org/wiki/Deep_linking">deep link</a>. The Robots directive can also be specified using a specific <a href="https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag">META tag</a>.</p>
+<h4 id="robots-meta-tag">Robots META Tag</h4>
+<p>If there is no <code>&lt;META NAME="ROBOTS" ... &gt;</code> entry, then the "Robots Exclusion Protocol" defaults to <code>INDEX,FOLLOW</code> respectively. Therefore, the other two valid entries defined by the "Robots Exclusion Protocol" are prefixed with <code>NO...</code> i.e. <code>NOINDEX</code> and <code>NOFOLLOW</code>.</p>
+<p>Based on the Disallow directive(s) listed within the <code>robots.txt</code> file in webroot, a regular expression search for <code>&lt;META NAME="ROBOTS"</code> is undertaken within each web page. The result is then compared to the robots.txt file in the webroot.</p>
+<h4 id="miscellaneous-meta-information-tags">Miscellaneous META Information Tags</h4>
+<p>Organizations often embed informational META tags in web content to support various technologies such as screen readers, social networking previews, and search engine indexing. Such meta-information can be of value to testers in identifying technologies used, and additional paths/functionality to explore and test. The following meta information was retrieved from <code>www.whitehouse.gov</code> via View Page Source on 2026 Sept 13:</p>
+<pre><code class="language-html">...
+&lt;meta name=&quot;description&quot; content=&quot;President Donald J. Trump and Vice President JD Vance are committed to lowering costs for all Americans, securing our borders, unleashing American energy dominance, restoring peace through strength, and making all Americans safe and secure once again.&quot; /&gt;
+&lt;link rel=&quot;canonical&quot; href=&quot;https://www.whitehouse.gov/&quot; /&gt;
+&lt;meta property=&quot;og:locale&quot; content=&quot;en_US&quot; /&gt;
+&lt;meta property=&quot;og:type&quot; content=&quot;website&quot; /&gt;
+&lt;meta property=&quot;og:title&quot; content=&quot;The White House&quot; /&gt;
+&lt;meta property=&quot;og:description&quot; content=&quot;President Donald J. Trump and Vice President JD Vance are committed to lowering costs for all Americans, securing our borders, unleashing American energy dominance, restoring peace through strength, and making all Americans safe and secure once again.&quot; /&gt;
+&lt;meta property=&quot;og:url&quot; content=&quot;https://www.whitehouse.gov/&quot; /&gt;
+&lt;meta property=&quot;og:site_name&quot; content=&quot;The White House&quot; /&gt;
+&lt;meta property=&quot;article:publisher&quot; content=&quot;https://www.facebook.com/WhiteHouse/&quot; /&gt;
+&lt;meta property=&quot;article:modified_time&quot; content=&quot;2026-07-22T13:21:31+00:00&quot; /&gt;
+&lt;meta property=&quot;og:image&quot; content=&quot;https://www.whitehouse.gov/wp-content/uploads/2025/03/WH47-Social-Share-Card.jpg&quot; /&gt;
+...
+&lt;meta property=&quot;og:image:type&quot; content=&quot;image/jpeg&quot; /&gt;
+&lt;meta name=&quot;twitter:card&quot; content=&quot;summary_large_image&quot; /&gt;
+&lt;meta name=&quot;twitter:title&quot; content=&quot;The White House&quot; /&gt;
+...
+&lt;meta name=&quot;twitter:image&quot; content=&quot;https://www.whitehouse.gov/wp-content/uploads/2025/03/WH47-Social-Share-Card.jpg&quot; /&gt;
+&lt;meta name=&quot;twitter:site&quot; content=&quot;@whitehouse&quot; /&gt;
+...
+</code></pre>
+<h3 id="sitemaps">Sitemaps</h3>
+<p>A sitemap is a file where a developer or organization can provide information about the pages, videos, and other files offered by the site or application, and the relationship between them. Search engines can use this file to navigate your site more efficiently. Likewise, testers can utilize 'sitemap.xml' files to gain deeper insights into the site or application under investigation.</p>
+<p>The following excerpt is from Google's primary sitemap retrieved 2026 Dec 15.</p>
+<pre><code class="language-bash">$ curl -s https://www.google.com/sitemap.xml | head -n 8
+&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;sitemapindex xmlns=&quot;http://www.google.com/schemas/sitemap/0.84&quot;&gt;
+  &lt;sitemap&gt;
+    &lt;loc&gt;https://www.google.com/gmail/sitemap.xml&lt;/loc&gt;
+  &lt;/sitemap&gt;
+  &lt;sitemap&gt;
+    &lt;loc&gt;https://www.google.com/forms/sitemaps.xml&lt;/loc&gt;
+  &lt;/sitemap&gt;
+...
+</code></pre>
+<p>Exploring from there a tester may wish to retrieve the gmail sitemap <code>https://www.google.com/gmail/sitemap.xml</code>:</p>
+<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;urlset xmlns=&quot;http://www.sitemaps.org/schemas/sitemap/0.9&quot; xmlns:xhtml=&quot;http://www.w3.org/1999/xhtml&quot;&gt;
+  &lt;url&gt;
+    &lt;loc&gt;https://www.google.com/intl/am/gmail/about/&lt;/loc&gt;
+    &lt;xhtml:link href=&quot;https://www.google.com/gmail/about/&quot; hreflang=&quot;x-default&quot; rel=&quot;alternate&quot;/&gt;
+    &lt;xhtml:link href=&quot;https://www.google.com/intl/el/gmail/about/&quot; hreflang=&quot;el&quot; rel=&quot;alternate&quot;/&gt;
+    &lt;xhtml:link href=&quot;https://www.google.com/intl/it/gmail/about/&quot; hreflang=&quot;it&quot; rel=&quot;alternate&quot;/&gt;
+    &lt;xhtml:link href=&quot;https://www.google.com/intl/ar/gmail/about/&quot; hreflang=&quot;ar&quot; rel=&quot;alternate&quot;/&gt;
+...
+</code></pre>
+<h3 id="security-txt">Security TXT</h3>
+<p><a href="https://securitytxt.org">security.txt</a> was ratified by the IETF as <a href="https://www.rfc-editor.org/rfc/rfc9116.html">RFC 9116 - A File Format to Aid in Security Vulnerability Disclosure</a> which allows sites to define security policies and contact details. There are multiple reasons why this might be of interest in testing scenarios, which include, but are not limited to:</p>
+<ul>
+<li>Identifying further paths or resources to include in discovery/analysis.</li>
+<li>Open Source intelligence gathering.</li>
+<li>Finding information on Bug Bounties.</li>
+<li>Social Engineering.</li>
+</ul>
+<p>RFC 9116 requires the file to be served from the <code>.well-known/</code> directory. A copy or a redirect in the root of the webserver is allowed only for legacy compatibility, and when both exist the one under <code>.well-known/</code> takes precedence. Check both locations:</p>
+<ul>
+<li><code>https://example.com/.well-known/security.txt</code></li>
+<li><code>https://example.com/security.txt</code></li>
+</ul>
+<p>The RFC makes two fields mandatory: <code>Contact</code> and <code>Expires</code>. Treat a file as stale when its <code>Expires</code> date has passed, when the field is missing, or when the file still declares conformance to one of the earlier Internet-Drafts. Verify the contact details of a stale file before relying on them.</p>
+<p>Here is a real world example retrieved from Google 2026 Dec 12:</p>
+<pre><code class="language-bash">$ wget --no-verbose https://www.google.com/.well-known/security.txt &amp;&amp; cat security.txt
+Contact: https://g.co/vulnz
+Contact: mailto:security@google.com
+Encryption: https://services.google.com/corporate/publickey.txt
+Acknowledgments: https://bughunters.google.com/
+Policy: https://g.co/vrp
+Hiring: https://g.co/SecurityPrivacyEngJobs
+Expires: 2030-04-01T00:00:00z
+</code></pre>
+<p>OpenPGP Public Keys contain some metadata that can provide information about the key itself. Here are some common metadata elements that can be extracted from an OpenPGP Public Key:</p>
+<ul>
+<li>Key ID: The Key ID is a short identifier derived from the public key material. It helps identify the key and is often displayed as an eight-character hexadecimal value.</li>
+<li>Key Fingerprint: The Key Fingerprint is a longer and more unique identifier derived from the key material. It is often displayed as a 40-character hexadecimal value. Key fingerprints are commonly used to verify the integrity and authenticity of a public key.</li>
+<li>Key Algorithm: The Key Algorithm represents the cryptographic algorithm used by the public key. OpenPGP supports various algorithms such as RSA, DSA, and ECC (Elliptic Curve Cryptography).</li>
+<li>Key Size: The Key Size refers to the length or size of the cryptographic key in bits. It indicates the strength of the key and determines the level of security provided by the key.</li>
+<li>Key Creation Date: The Key Creation Date indicates when the key was generated or created.</li>
+<li>Key Expiration Date: OpenPGP Public Keys can have an expiration date set, after which they are considered invalid. The Key Expiration Date specifies when the key is no longer valid.</li>
+<li>User IDs: Public keys can have one or more associated User IDs that identify the owner or entity associated with the key. User IDs typically include information such as the name, email address, and optional comments of the key owner.</li>
+</ul>
+<h3 id="humans-txt">Humans TXT</h3>
+<p><code>humans.txt</code> is an initiative for knowing the people behind a site. It takes the form of a text file that contains information about the different people who have contributed to building the site. This file often (but not always) contains information related to career or job sites/paths.</p>
+<p>The following example was retrieved from Google 2026 Dec 15:</p>
+<pre><code class="language-bash">$ curl -s https://www.google.com/humans.txt
+Google is built by a large team of engineers, designers, researchers, robots, and others in many different sites across the globe. It is updated continuously, and built with more tools and technologies than we can shake a stick at. If you'd like to help us out, see careers.google.com.
+</code></pre>
+<h3 id="other-well-known-information-sources">Other .well-known Information Sources</h3>
+<p>There are other RFCs and internet drafts which suggest standardized uses of files within the <code>.well-known/</code> directory. Lists of these can be found <a href="https://en.wikipedia.org/wiki/List_of_/.well-known/_services_offered_by_webservers">here on WikiPedia</a> or <a href="https://www.iana.org/assignments/well-known-uris/well-known-uris.xhtml">here via IANA</a>.</p>
+<p>It would be fairly simple for a tester to review the RFC/drafts and create a list to be supplied to a crawler or fuzzer, in order to verify the existence or content of such files.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Browser (View Source or Dev Tools functionality)</li>
+<li>curl</li>
+<li>wget</li>
+<li>Burp Suite</li>
+<li>ZAP</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

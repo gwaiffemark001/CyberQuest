@@ -1,0 +1,344 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="error-handling-cheat-sheet">Error Handling Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Error handling is a part of the overall security of an application. Except in movies, an attack always begins with a <strong>Reconnaissance</strong> phase in which the attacker will try to gather as much technical information (often <em>name</em> and <em>version</em> properties) as possible about the target, such as the application server, frameworks, libraries, etc.</p>
+<p>Unhandled errors can assist an attacker in this initial phase, which is very important for the rest of the attack.</p>
+<p>The OWASP Web Security Testing Guide explains <a href="https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/08-Testing_for_Error_Handling/01-Testing_For_Improper_Error_Handling/">how error messages can expose application details</a>.</p>
+<h2 id="context">Context</h2>
+<p>Issues at the error handling level can reveal a lot of information about the target and can also be used to identify injection points in the target's features.</p>
+<p>Below is an example of the disclosure of a technology stack, here the Struts2 and Tomcat versions, via an exception rendered to the user:</p>
+<pre><code class="language-text">HTTP Status 500 - For input string: &quot;null&quot;
+
+type Exception report
+
+message For input string: &quot;null&quot;
+
+description The server encountered an internal error that prevented it from fulfilling this request.
+
+exception
+
+java.lang.NumberFormatException: For input string: &quot;null&quot;
+    java.lang.NumberFormatException.forInputString(NumberFormatException.java:65)
+    java.lang.Integer.parseInt(Integer.java:492)
+    java.lang.Integer.parseInt(Integer.java:527)
+    sun.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+    sun.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:57)
+    sun.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+    java.lang.reflect.Method.invoke(Method.java:606)
+    com.opensymphony.xwork2.DefaultActionInvocation.invokeAction(DefaultActionInvocation.java:450)
+    com.opensymphony.xwork2.DefaultActionInvocation.invokeActionOnly(DefaultActionInvocation.java:289)
+    com.opensymphony.xwork2.DefaultActionInvocation.invoke(DefaultActionInvocation.java:252)
+    org.apache.struts2.interceptor.debugging.DebuggingInterceptor.intercept(DebuggingInterceptor.java:256)
+    com.opensymphony.xwork2.DefaultActionInvocation.invoke(DefaultActionInvocation.java:246)
+    ...
+
+note: The full stack trace of the root cause is available in the Apache Tomcat/7.0.56 logs.
+</code></pre>
+<p>Below is an example of disclosure of a SQL query error, along with the site installation path, that can be used to identify an injection point:</p>
+<pre><code class="language-text">Warning: odbc_fetch_array() expects parameter /1 to be resource, boolean given
+in D:\app\index_new.php on line 188
+</code></pre>
+<p>The <a href="https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/01-Information_Gathering/">OWASP Testing Guide</a> provides different techniques to obtain technical information from an application.</p>
+<h2 id="objective">Objective</h2>
+<p>The article shows how to configure a global error handler as part of your application's runtime configuration. In some cases, it may be more efficient to define this error handler as part of your code. The outcome being that when an unexpected error occurs then a generic response is returned by the application but the error details are logged server side for investigation, and not returned to the user.</p>
+<p>The following schema shows the target approach:</p>
+<p></p>
+<p>As most recent application topologies are <em>API based</em>, we assume in this article that the backend exposes only a REST API and does not contain any user interface content. The application should try and exhaustively cover all possible failure modes and use 5xx errors only to indicate responses to requests that it cannot fulfill, but not provide any content as part of the response that would reveal implementation details. For that, <a href="https://www.rfc-editor.org/rfc/rfc7807">RFC 7807 - Problem Details for HTTP APIs</a> defines a document format.<br />
+For the error logging operation itself, the <a href="Logging_Cheat_Sheet.html">logging cheat sheet</a> should be used. This article focuses on the error handling part.</p>
+<h2 id="proposition">Proposition</h2>
+<p>For each technology stack, the following configuration options are proposed:</p>
+<h3 id="standard-java-web-application">Standard Java Web Application</h3>
+<p>For this kind of application, a global error handler can be configured at the <strong>web.xml</strong> deployment descriptor level.</p>
+<p>We propose here a configuration that can be used from Servlet specification <em>version 2.5</em> and above.</p>
+<p>With this configuration, any unexpected error will cause a redirection to the page <strong>error.jsp</strong> in which the error will be traced and a generic response will be returned.</p>
+<p>Configuration of the redirection into the <strong>web.xml</strong> file:</p>
+<pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;web-app xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot; ns=&quot;http://java.sun.com/xml/ns/javaee&quot;
+xsi:schemaLocation=&quot;http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-app_3_0.xsd&quot;
+version=&quot;3.0&quot;&gt;
+...
+    &lt;error-page&gt;
+        &lt;exception-type&gt;java.lang.Exception&lt;/exception-type&gt;
+        &lt;location&gt;/error.jsp&lt;/location&gt;
+    &lt;/error-page&gt;
+...
+&lt;/web-app&gt;
+</code></pre>
+<p>Content of the <strong>error.jsp</strong> file:</p>
+<pre><code class="language-java">&lt;%@ page language=&quot;java&quot; isErrorPage=&quot;true&quot; contentType=&quot;application/json; charset=UTF-8&quot;
+    pageEncoding=&quot;UTF-8&quot;%&gt;
+&lt;%
+String errorMessage = exception.getMessage();
+//Log the exception via the content of the implicit variable named &quot;exception&quot;
+//...
+//We build a generic response with a JSON format because we are in a REST API app context
+//We also add an HTTP response header to indicate to the client app that the response is an error
+response.setHeader(&quot;X-ERROR&quot;, &quot;true&quot;);
+//Note that we're using an internal server error response
+//In some cases it may be prudent to return 4xx error codes, when we have misbehaving clients
+response.setStatus(500);
+%&gt;
+{&quot;message&quot;:&quot;An error occur, please retry&quot;}
+</code></pre>
+<h3 id="java-springmvcspringboot-web-application">Java SpringMVC/SpringBoot web application</h3>
+<p>With <a href="https://docs.spring.io/spring/docs/current/spring-framework-reference/web.html">SpringMVC</a> or <a href="https://spring.io/projects/spring-boot">SpringBoot</a>, you can define a global error handler by implementing the following class in your project. Spring Framework 6 introduced <a href="https://github.com/spring-projects/spring-framework/issues/27052">the problem details based on RFC 7807</a>.</p>
+<p>We indicate to the handler, via the annotation <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/bind/annotation/ExceptionHandler.html">@ExceptionHandler</a>, to act when any exception extending the class <em>java.lang.Exception</em> is thrown by the application. We also use the <a href="https://docs.spring.io/spring-framework/docs/6.0.0/javadoc-api/org/springframework/http/ProblemDetail.html">ProblemDetail class</a> to create the response object.</p>
+<pre><code class="language-java">import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * Global error handler in charge of returning a generic response in case of unexpected error situation.
+ */
+@RestControllerAdvice
+public class RestResponseEntityExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler(value = {Exception.class})
+    public ProblemDetail handleGlobalError(Exception exception, WebRequest request) {
+        //Log the exception via the content of the parameter named &quot;exception&quot;
+        //...
+        //Note that we're using an internal server error response
+        //In some cases it may be prudent to return 4xx error codes, if we have misbehaving clients
+        //By specification, the content-type can be &quot;application/problem+json&quot; or &quot;application/problem+xml&quot;
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, &quot;An error occur, please retry&quot;);
+    }
+}
+</code></pre>
+<p>References:</p>
+<ul>
+<li><a href="https://www.baeldung.com/exception-handling-for-rest-with-spring">Exception handling with Spring</a></li>
+<li><a href="https://www.toptal.com/java/spring-boot-rest-api-error-handling">Exception handling with SpringBoot</a></li>
+</ul>
+<h3 id="asp-net-core-web-application">ASP NET Core web application</h3>
+<p>With <a href="https://docs.microsoft.com/en-us/aspnet/core/?view=aspnetcore-2.2">ASP.NET Core</a>, you can define a global error handler by indicating that the exception handler is a dedicated API Controller.</p>
+<p>Content of the API Controller dedicated to the error handling:</p>
+<pre><code class="language-csharp">using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Collections.Generic;
+using System.Net;
+
+namespace MyProject.Controllers
+{
+    /// &lt;summary&gt;
+    /// API Controller used to intercept and handle all unexpected exception
+    /// &lt;/summary&gt;
+    [Route(&quot;api/[controller]&quot;)]
+    [ApiController]
+    [AllowAnonymous]
+    public class ErrorController : ControllerBase
+    {
+        /// &lt;summary&gt;
+        /// Action that will be invoked for any call to this Controller in order to handle the current error
+        /// &lt;/summary&gt;
+        /// &lt;returns&gt;A generic error formatted as JSON because we are in a REST API app context&lt;/returns&gt;
+        [HttpGet]
+        [HttpPost]
+        [HttpHead]
+        [HttpDelete]
+        [HttpPut]
+        [HttpOptions]
+        [HttpPatch]
+        public JsonResult Handle()
+        {
+            //Get the exception that has implied the call to this controller
+            Exception exception = HttpContext.Features.Get&lt;IExceptionHandlerFeature&gt;()?.Error;
+            //Log the exception via the content of the variable named &quot;exception&quot; if it is not NULL
+            //...
+            //We build a generic response with a JSON format because we are in a REST API app context
+            //We also add an HTTP response header to indicate to the client app that the response
+            //is an error
+            var responseBody = new Dictionary&lt;String, String&gt;{ {
+                &quot;message&quot;, &quot;An error occur, please retry&quot;
+            } };
+            JsonResult response = new JsonResult(responseBody);
+            //Note that we're using an internal server error response
+            //In some cases it may be prudent to return 4xx error codes, if we have misbehaving clients
+            response.StatusCode = (int)HttpStatusCode.InternalServerError;
+            Request.HttpContext.Response.Headers.Remove(&quot;X-ERROR&quot;);
+            Request.HttpContext.Response.Headers.Add(&quot;X-ERROR&quot;, &quot;true&quot;);
+            return response;
+        }
+    }
+}
+</code></pre>
+<p>Definition in the application <strong>Startup.cs</strong> file of the mapping of the exception handler to the dedicated error handling API controller:</p>
+<pre><code class="language-csharp">using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MyProject
+{
+    public class Startup
+    {
+...
+        public void Configure(IApplicationBuilder app, IHostingEnvironment env)
+        {
+            //First we configure the error handler middleware!
+            //We enable the global error handler in others environments than DEV
+            //because debug page are useful during implementation
+            if (env.IsDevelopment())
+            {
+                app.UseDeveloperExceptionPage();
+            }
+            else
+            {
+                //Our global handler is defined on &quot;/api/error&quot; URL so we indicate to the
+                //exception handler to call this API controller
+                //on any unexpected exception raised by the application
+                app.UseExceptionHandler(&quot;/api/error&quot;);
+
+                //To customize the response content type and text, use the overload of
+                //UseStatusCodePages that takes a content type and format string.
+                app.UseStatusCodePages(&quot;text/plain&quot;, &quot;Status code page, status code: {0}&quot;);
+            }
+
+            //We configure others middlewares, remember that the declaration order is important...
+            app.UseMvc();
+            //...
+        }
+    }
+}
+</code></pre>
+<p>References:</p>
+<ul>
+<li><a href="https://docs.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-2.1">Exception handling with ASP.Net Core</a></li>
+</ul>
+<h3 id="asp-net-web-api-web-application">ASP NET Web API web application</h3>
+<p>With <a href="https://www.asp.net/web-api">ASP.NET Web API</a> (from the standard .NET framework and not from the .NET Core framework), you can define and register handlers in order to trace and handle any error that occurs in the application.</p>
+<p>Definition of the handler for the tracing of the error details:</p>
+<pre><code class="language-csharp">using System;
+using System.Web.Http.ExceptionHandling;
+
+namespace MyProject.Security
+{
+    /// &lt;summary&gt;
+    /// Global logger used to trace any error that occurs at application wide level
+    /// &lt;/summary&gt;
+    public class GlobalErrorLogger : ExceptionLogger
+    {
+        /// &lt;summary&gt;
+        /// Method in charge of the management of the error from a tracing point of view
+        /// &lt;/summary&gt;
+        /// &lt;param name=&quot;context&quot;&gt;Context containing the error details&lt;/param&gt;
+        public override void Log(ExceptionLoggerContext context)
+        {
+            //Get the exception
+            Exception exception = context.Exception;
+            //Log the exception via the content of the variable named &quot;exception&quot; if it is not NULL
+            //...
+        }
+    }
+}
+</code></pre>
+<p>Definition of the handler for the management of the error in order to return a generic response:</p>
+<pre><code class="language-csharp">using Newtonsoft.Json;
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Http;
+using System.Web.Http.ExceptionHandling;
+
+namespace MyProject.Security
+{
+    /// &lt;summary&gt;
+    /// Global handler used to handle any error that occurs at application wide level
+    /// &lt;/summary&gt;
+    public class GlobalErrorHandler : ExceptionHandler
+    {
+        /// &lt;summary&gt;
+        /// Method in charge of handle the generic response send in case of error
+        /// &lt;/summary&gt;
+        /// &lt;param name=&quot;context&quot;&gt;Error context&lt;/param&gt;
+        public override void Handle(ExceptionHandlerContext context)
+        {
+            context.Result = new GenericResult();
+        }
+
+        /// &lt;summary&gt;
+        /// Class used to represent the generic response send
+        /// &lt;/summary&gt;
+        private class GenericResult : IHttpActionResult
+        {
+            /// &lt;summary&gt;
+            /// Method in charge of creating the generic response
+            /// &lt;/summary&gt;
+            /// &lt;param name=&quot;cancellationToken&quot;&gt;Object to cancel the task&lt;/param&gt;
+            /// &lt;returns&gt;A task in charge of sending the generic response&lt;/returns&gt;
+            public Task&lt;HttpResponseMessage&gt; ExecuteAsync(CancellationToken cancellationToken)
+            {
+                //We build a generic response with a JSON format because we are in a REST API app context
+                //We also add an HTTP response header to indicate to the client app that the response
+                //is an error
+                var responseBody = new Dictionary&lt;String, String&gt;{ {
+                    &quot;message&quot;, &quot;An error occur, please retry&quot;
+                } };
+                // Note that we're using an internal server error response
+                // In some cases it may be prudent to return 4xx error codes, if we have misbehaving clients 
+                HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                response.Headers.Add(&quot;X-ERROR&quot;, &quot;true&quot;);
+                response.Content = new StringContent(JsonConvert.SerializeObject(responseBody),
+                                                     Encoding.UTF8, &quot;application/json&quot;);
+                return Task.FromResult(response);
+            }
+        }
+    }
+}
+</code></pre>
+<p>Registration of the both handlers in the application <strong>WebApiConfig.cs</strong> file:</p>
+<pre><code class="language-csharp">using MyProject.Security;
+using System.Web.Http;
+using System.Web.Http.ExceptionHandling;
+
+namespace MyProject
+{
+    public static class WebApiConfig
+    {
+        public static void Register(HttpConfiguration config)
+        {
+            //Register global error logging and handling handlers in first
+            config.Services.Replace(typeof(IExceptionLogger), new GlobalErrorLogger());
+            config.Services.Replace(typeof(IExceptionHandler), new GlobalErrorHandler());
+            //Rest of the configuration
+            //...
+        }
+    }
+}
+</code></pre>
+<p>Setting customErrors section to the <strong>Web.config</strong> file within the <code>csharp &lt;system.web&gt;</code> node as follows.</p>
+<pre><code class="language-csharp">&lt;configuration&gt;
+    ...
+    &lt;system.web&gt;
+        &lt;customErrors mode=&quot;RemoteOnly&quot;
+                      defaultRedirect=&quot;~/ErrorPages/Oops.aspx&quot; /&gt;
+        ...
+    &lt;/system.web&gt;
+&lt;/configuration&gt;
+</code></pre>
+<p>References:</p>
+<ul>
+<li>
+<p><a href="https://exceptionnotfound.net/the-asp-net-web-api-exception-handling-pipeline-a-guided-tour/">Exception handling with ASP.Net Web API</a></p>
+</li>
+<li>
+<p><a href="https://docs.microsoft.com/en-us/aspnet/web-forms/overview/getting-started/getting-started-with-aspnet-45-web-forms/aspnet-error-handling">ASP.NET Error Handling</a></p>
+</li>
+</ul>
+<h2 id="sources-of-the-prototype">Sources of the prototype</h2>
+<p>The source code of all the sandbox projects created to find the right setup to use is stored in this <a href="https://github.com/righettod/poc-error-handling">GitHub repository</a>.</p>
+<h2 id="appendix-http-errors">Appendix HTTP Errors</h2>
+<p>A reference for HTTP errors can be found here <a href="https://www.rfc-editor.org/rfc/rfc9110#section-15">RFC 9110, Section 15</a>. Using error messages that do not provide implementation details is important to avoid information leakage. In general, consider using 4xx error codes for requests that are due to an error on the part of the HTTP client (e.g. unauthorized access, request body too large) and use 5xx to indicate errors that are triggered on server side, due to an unforeseen bug. Ensure that applications are monitored for 5xx errors which are a good indication of the application failing for some sets of inputs.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/08-Testing_for_Error_Handling/01-Testing_For_Improper_Error_Handling/">OWASP WSTG: Testing for Improper Error Handling</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457: Problem Details for HTTP APIs</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

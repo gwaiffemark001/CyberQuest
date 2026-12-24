@@ -1,0 +1,11 @@
+[
+  {"timestamp":"2026-10-14T09:12:03Z","username":"j.smith","event_type":"signin_failure","source_ip":"192.0.2.44","result":"bad_password"},
+  {"timestamp":"2026-10-14T09:12:18Z","username":"j.smith","event_type":"signin_failure","source_ip":"192.0.2.44","result":"bad_password"},
+  {"timestamp":"2026-10-14T09:12:34Z","username":"j.smith","event_type":"signin_failure","source_ip":"192.0.2.44","result":"bad_password"},
+  {"timestamp":"2026-10-14T09:13:01Z","username":"backup-admin","event_type":"signin_failure","source_ip":"192.0.2.44","result":"account_locked"},
+  {"timestamp":"2026-10-14T09:14:12Z","username":"j.smith","event_type":"signin_failure","source_ip":"192.0.2.44","result":"bad_password"},
+  {"timestamp":"2026-10-14T09:15:09Z","username":"j.smith","event_type":"signin_success","source_ip":"198.51.100.23","result":"success"},
+  {"timestamp":"2026-10-14T09:16:27Z","username":"k.lee","event_type":"signin_success","source_ip":"198.51.100.23","result":"success"},
+  {"timestamp":"2026-10-14T09:18:50Z","username":"backup-admin","event_type":"signin_failure","source_ip":"192.0.2.44","result":"account_locked"},
+  {"timestamp":"2026-10-14T09:22:41Z","username":"svc-backup","event_type":"signin_success","source_ip":"198.51.100.42","result":"success"}
+]

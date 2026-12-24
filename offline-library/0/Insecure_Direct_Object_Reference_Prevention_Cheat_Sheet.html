@@ -1,0 +1,92 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="insecure-direct-object-reference-prevention-cheat-sheet">Insecure Direct Object Reference Prevention Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Insecure Direct Object Reference (IDOR) is a vulnerability that arises when attackers can access or modify objects by manipulating identifiers used in a web application's URLs or parameters. It occurs due to missing access control checks, which fail to verify whether a user should be allowed to access specific data.</p>
+<p>There are three ingredients to an IDOR:</p>
+<ol>
+<li>An <strong>object</strong> such as an account, document, support ticket, transaction or partner profile.</li>
+<li>A <strong>reference</strong> to that object in the form of an ID, UUID, account number, token or slug.</li>
+<li>A <strong>missing object-level authorization check</strong> that allows a user to access or manipulate an object they should not be able to access.</li>
+</ol>
+<h2 id="examples">Examples</h2>
+<p>For instance, when a user accesses their profile, the application might generate a URL like this:</p>
+<pre><code class="language-text">https://example.org/users/123
+</code></pre>
+<p>The 123 in the URL is a direct reference to the user's record in the database, often represented by the primary key. If an attacker changes this number to 124 and gains access to another user's information, the application is vulnerable to Insecure Direct Object Reference. This happens because the app didn't properly check if the user had permission to view data for user 124 before displaying it.</p>
+<p>In some cases, the identifier may not be in the URL, but rather in the POST body, as shown in the following example:</p>
+<pre><code class="language-html">&lt;form action=&quot;/update_profile&quot; method=&quot;post&quot;&gt;
+  &lt;!-- Other fields for updating name, email, etc. --&gt;
+  &lt;input type=&quot;hidden&quot; name=&quot;user_id&quot; value=&quot;12345&quot;&gt;
+  &lt;button type=&quot;submit&quot;&gt;Update Profile&lt;/button&gt;
+&lt;/form&gt;
+</code></pre>
+<p>In this example, the application allows users to update their profiles by submitting a form with the user ID in a hidden field. If the app doesn't perform proper access control on the server-side, attackers can manipulate the "user_id" field to modify profiles of other users without authorization.</p>
+<p>IDORs however are not limited to user profiles and sequential IDs. For instance:</p>
+<pre><code class="language-http">GET /documents/annual-report.pdf
+</code></pre>
+<p>In this example, the filename acts as the object reference. If an attacker modifies the filename to another valid document, such as:</p>
+<pre><code class="language-http">GET /documents/financial-statement.pdf
+</code></pre>
+<p>and gains access to a document belonging to another user, the application is vulnerable to IDOR. Object references are not limited to numeric identifiers and may include filenames, account numbers, tokens, or other values.</p>
+<h2 id="identifier-complexity">Identifier complexity</h2>
+<p>In some cases, using more complex identifiers like GUIDs can make it practically impossible for attackers to guess valid values. However, even with complex identifiers, access control checks are essential. If attackers obtain URLs for unauthorized objects, the application should still block their access attempts.</p>
+<h2 id="verifying-access-controls">Verifying access controls</h2>
+<p>When testing for IDOR vulnerabilities, it is useful to create multiple user accounts with different authorization scopes. This allows developers and testers to verify that object-level authorization checks are consistently enforced.</p>
+<p>For example:</p>
+<ol>
+<li>Create User A and User B.</li>
+<li>Create objects owned by each user (documents, support tickets, invoices, etc.).</li>
+<li>Authenticate as User A and attempt to access User B's objects by modifying object references in requests.</li>
+<li>Verify that the application denies unauthorized access regardless of whether the object identifier is predictable or unguessable.</li>
+</ol>
+<p>This verification should be performed for all operations involving object references, including read, create, update, delete, export, and administrative actions.</p>
+<h2 id="mitigation">Mitigation</h2>
+<p>To mitigate IDOR, implement access control checks for each object that users try to access. Web frameworks often provide ways to facilitate this. Additionally, use complex identifiers as a defense-in-depth measure, but remember that access control is crucial even with these identifiers.</p>
+<p>Avoid exposing identifiers in URLs and POST bodies if possible. Instead, determine the currently authenticated user from session information. When using multi-step flows, pass identifiers in the session to prevent tampering.</p>
+<p>When looking up objects based on primary keys, use datasets that users have access to. For example, in Ruby on Rails:</p>
+<pre><code class="language-ruby"># vulnerable, searches all projects
+@project = Project.find(params[:id])
+
+# secure, searches projects related to the current user
+@project = @current_user.projects.find(params[:id])
+</code></pre>
+<p>Verify the user's permission every time an access attempt is made. Implement this structurally using the recommended approach for your web framework.</p>
+<p>As an additional defense-in-depth measure, replace enumerable numeric identifiers with more complex, random identifiers. You can achieve this by adding a column with random strings in the database table and using those strings in the URLs instead of numeric primary keys. Another option is to use UUIDs or other long random values as primary keys. Avoid encrypting identifiers as it can be challenging to do so securely.</p>
+<h2 id="java-and-spring-boot-example">Java and Spring Boot example</h2>
+<p>These illustrative examples assume authenticated requests and a policy that only owners can read documents. <code>currentUser()</code> represents an application helper that obtains the user from the trusted authentication context. Consider a Spring Boot endpoint that returns a document by its identifier:</p>
+<pre><code class="language-java">@GetMapping(&quot;/documents/{id}&quot;)
+public Document getDocument(@PathVariable Long id) {
+    return documentRepository.findById(id).orElseThrow();
+}
+</code></pre>
+<p>The <code>{id}</code> path variable is controlled by the requester and flows directly into <code>findById()</code>. Nothing verifies that the returned document belongs to the currently authenticated user, so any user who can guess or obtain a valid identifier can read another user's document.</p>
+<h3 id="fixing-the-code">Fixing the code</h3>
+<p>Prefer a lookup limited to documents owned by the current user. This mirrors the scoped-query approach shown for Ruby on Rails above:</p>
+<pre><code class="language-java">@GetMapping(&quot;/documents/{id}&quot;)
+public Document getDocument(@PathVariable Long id) {
+    return documentRepository.findByIdAndOwnerId(id, currentUser().getId())
+        .orElseThrow();
+}
+</code></pre>
+<p>Alternatively, verify ownership explicitly after fetching the object:</p>
+<pre><code class="language-java">@GetMapping(&quot;/documents/{id}&quot;)
+public Document getDocument(@PathVariable Long id) {
+    Document document = documentRepository.findById(id).orElseThrow();
+    if (!document.getOwnerId().equals(currentUser().getId())) {
+        throw new AccessDeniedException(&quot;Not allowed&quot;);
+    }
+    return document;
+}
+</code></pre>
+<p>The post-fetch check can distinguish a missing object from one the caller cannot access. If the resource's existence is sensitive, use the scoped lookup and map both cases to the same public response, such as a <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.4">404 (Not Found) response</a>. For example, <code>GET /user/john@example.com</code> should not reveal whether an account exists to a caller who is not allowed to know.</p>
+<p>To use Spring Security's <a href="https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html">@PreAuthorize</a> alternative, first enable method security with <code>@EnableMethodSecurity</code> on a Spring <code>@Configuration</code> class; Spring Boot's security starter does not enable it by default. The following example applies to a Spring-managed component and assumes an application-provided <code>documentAuthorizationService</code> that checks ownership:</p>
+<pre><code class="language-java">@PreAuthorize(&quot;@documentAuthorizationService.isOwner(#id, authentication.name)&quot;)
+@GetMapping(&quot;/documents/{id}&quot;)
+public Document getDocument(@PathVariable Long id) {
+    return documentRepository.findById(id).orElseThrow();
+}
+</code></pre>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cwe.mitre.org/data/definitions/639.html">CWE-639: Authorization Bypass Through User-Controlled Key</a></li>
+<li><a href="https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/05-Authorization_Testing/04-Testing_for_Insecure_Direct_Object_References/">OWASP WSTG: Testing for Insecure Direct Object References</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

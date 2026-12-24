@@ -1,0 +1,180 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="unicode-normalization-and-case-mapping">Unicode Normalization and Case Mapping</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-17</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Many Unicode characters have an equivalent that is written differently. Applications often turn input into one standard representation before they use it, either through Unicode normalization or through case mapping:</p>
+<ul>
+<li><a href="https://www.unicode.org/reports/tr15/">Unicode normalization</a> has four forms. The composition forms combine a letter and its accents into a single character where one exists, and the decomposition forms split them apart. NFC (Normalization Form C, canonical composition) and NFD (Normalization Form D, canonical decomposition) only change characters that are canonically equivalent, mostly combining accents and a few signs such as the Kelvin sign <code>K</code> (U+212A), which becomes <code>K</code>. The compatibility forms NFKC and NFKD (the K stands for compatibility) also replace characters with their plain equivalents. For example, they turn the fullwidth <code>＜</code> (U+FF1C) into <code>&lt;</code>, <code>＇</code> (U+FF07) into <code>'</code>, <code>．．／</code> into <code>../</code>, and the ligature <code>ﬁ</code> (U+FB01) into <code>fi</code>.</li>
+<li>Case mapping is not a one-to-one mapping of letters. Uppercasing turns <code>ß</code> into <code>SS</code>, <code>ﬁ</code> into <code>FI</code>, the dotless <code>ı</code> (U+0131) into <code>I</code> and the long <code>ſ</code> (U+017F) into <code>S</code>. Lowercasing turns the Kelvin sign <code>K</code> (U+212A) into <code>k</code>, and <code>İ</code> (U+0130) into <code>i</code> followed by a combining dot, which is two code points. Some functions also depend on the server's locale: in Java, <code>"FILE".toLowerCase()</code> returns <code>fıle</code> when the default locale is Turkish.</li>
+</ul>
+<p>These transformations are a problem when they run after a security check. A filter that blocks <code>&lt;</code>, <code>'</code> or <code>../</code> sees only the harmless-looking equivalents and lets them through, and the code that runs later receives the characters the filter was meant to block. This is known as validating before canonicalizing (<a href="https://cwe.mitre.org/data/definitions/180.html">CWE-180</a>), and it can turn a filter bypass into Cross Site Scripting, SQL injection, path traversal or another injection. Normalization and case mapping can also make a value longer after its length was checked: NFKC turns the single character <code>ﷺ</code> (U+FDFA) into 18 characters.</p>
+<p>The same problem appears when two components transform input differently, for example a web application firewall that does not normalize in front of an application that does, or a front end and a back end that use different normalization forms.</p>
+<p>When different identifiers, such as usernames or email addresses, become the same value after normalization or case mapping, the risk is account collision and takeover. That is covered in <a href="../07-Identity_Management/04-Account_Enumeration_and_Guessable_User_Account.html">Account Enumeration and Guessable User Account</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify where the application normalizes or changes the case of input.</li>
+<li>Determine whether validation, filtering or length checks run before that transformation.</li>
+<li>Assess whether the transformation can be used to bypass filters for injection, path traversal or length limits.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Send non-ASCII characters as UTF-8 and percent-encode them in URLs and form bodies. For example, <code>＜</code> is sent as <code>%EF%BC%9C</code>. Browsers and intercepting proxies do this automatically when the character is typed or pasted.</p>
+<h3 id="detect-normalization-and-case-mapping">Detect Normalization and Case Mapping</h3>
+<p>Submit harmless probe characters wherever input is reflected, stored and displayed again, or used to look up data, and compare what comes back with what was sent:</p>
+<table>
+<thead>
+<tr>
+<th>Probe</th>
+<th>Code point</th>
+<th>Encoded</th>
+<th>Comes back as</th>
+<th>Indicates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ﬁ</code></td>
+<td>U+FB01</td>
+<td><code>%EF%AC%81</code></td>
+<td><code>fi</code></td>
+<td>NFKC or NFKD</td>
+</tr>
+<tr>
+<td><code>Ａ</code></td>
+<td>U+FF21</td>
+<td><code>%EF%BC%A1</code></td>
+<td><code>A</code></td>
+<td>NFKC or NFKD</td>
+</tr>
+<tr>
+<td><code>²</code></td>
+<td>U+00B2</td>
+<td><code>%C2%B2</code></td>
+<td><code>2</code></td>
+<td>NFKC or NFKD</td>
+</tr>
+<tr>
+<td><code>ß</code></td>
+<td>U+00DF</td>
+<td><code>%C3%9F</code></td>
+<td><code>SS</code> or <code>ss</code></td>
+<td>Uppercasing or case folding</td>
+</tr>
+<tr>
+<td><code>ı</code></td>
+<td>U+0131</td>
+<td><code>%C4%B1</code></td>
+<td><code>I</code></td>
+<td>Uppercasing</td>
+</tr>
+<tr>
+<td><code>K</code></td>
+<td>U+212A</td>
+<td><code>%E2%84%AA</code></td>
+<td><code>k</code>, or <code>K</code></td>
+<td>Lowercasing, or any normalization form</td>
+</tr>
+</tbody>
+</table>
+<p>An ASCII result does not always mean Unicode normalization. On Windows, converting text to an ANSI code page applies best-fit mapping, which also turns characters such as <code>＂</code> (U+FF02) into their ASCII look-alikes. Test the same probes against each component that handles the input before deciding which transformation is responsible.</p>
+<p>If the probe is not reflected, look for its effect instead. For example, check whether a search for <code>ﬁle</code> returns the same results as a search for <code>file</code>, or whether a file uploaded as <code>ﬁle.txt</code> is listed as <code>file.txt</code>.</p>
+<p>When the source code is available, search for normalization and case conversion functions, such as <code>unicodedata.normalize</code> and <code>str.casefold</code> in Python, <code>String.prototype.normalize</code> in JavaScript, <code>java.text.Normalizer</code> and <code>String.toLowerCase()</code> without a <code>Locale</code> argument in Java, and <code>String.Normalize</code> in .NET. Note where they are called relative to validation, sanitization and encoding.</p>
+<h3 id="determine-the-order-of-validation-and-transformation">Determine the Order of Validation and Transformation</h3>
+<p>Find an input where a character is blocked, and confirm that sending the character itself is rejected. Then send a compatibility equivalent of the same character. If the request is accepted and the plain character reaches the output or the sink, the application validates before it normalizes.</p>
+<p>The following equivalents become the plain characters under NFKC and NFKD:</p>
+<table>
+<thead>
+<tr>
+<th>Blocked</th>
+<th>Equivalent</th>
+<th>Code points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;</code> <code>&gt;</code></td>
+<td><code>＜</code> <code>＞</code></td>
+<td>U+FF1C, U+FF1E</td>
+</tr>
+<tr>
+<td><code>'</code></td>
+<td><code>＇</code></td>
+<td>U+FF07</td>
+</tr>
+<tr>
+<td><code>"</code></td>
+<td><code>＂</code></td>
+<td>U+FF02</td>
+</tr>
+<tr>
+<td><code>/</code> <code>\</code></td>
+<td><code>／</code> <code>＼</code></td>
+<td>U+FF0F, U+FF3C</td>
+</tr>
+<tr>
+<td><code>..</code></td>
+<td><code>．．</code> or <code>‥</code></td>
+<td>U+FF0E, or U+2025 (two dot leader)</td>
+</tr>
+<tr>
+<td><code>;</code></td>
+<td><code>；</code></td>
+<td>U+FF1B</td>
+</tr>
+</tbody>
+</table>
+<p>For example, an application that rejects <code>&lt;</code> and <code>&gt;</code> in a name, and normalizes the name before including it in a page, accepts this request:</p>
+<pre><code class="language-http">GET /greet?name=%EF%BC%9Cimg%20src%3Dx%20onerror%3Dalert(document.domain)%EF%BC%9E HTTP/1.1
+Host: www.example.com
+</code></pre>
+<p>The response then contains the markup the filter was meant to block:</p>
+<pre><code class="language-html">&lt;p&gt;Hello &lt;img src=x onerror=alert(document.domain)&gt;&lt;/p&gt;
+</code></pre>
+<p>In the same way, an application that rejects <code>..</code>, <code>/</code> and <code>\</code> in a filename, and normalizes the name before opening the file, opens <code>../secret.txt</code> when it receives <code>‥／secret.txt</code> (<code>%E2%80%A5%EF%BC%8Fsecret.txt</code>).</p>
+<p>A single character can also combine both kinds of transformation. The long <code>ſ</code> is not changed by lowercasing, so a filter that lowercases the input and looks for <code>script</code> does not match <code>&lt;ſcript&gt;</code>, but NFKC turns the long <code>ſ</code> into <code>s</code> and the value into <code>&lt;script&gt;</code>.</p>
+<p><a href="https://github.com/0xacb/recollapse">REcollapse</a> generates variants of a payload with normalization and case mapping equivalents at chosen positions, which helps when the blocked characters are not known.</p>
+<h3 id="test-case-insensitive-comparisons">Test Case-Insensitive Comparisons</h3>
+<p>Check the inputs that are compared with keywords or allow lists without regard to case:</p>
+<ul>
+<li>Send keywords that contain characters that become ASCII letters when the case changes, and check whether they are treated as the ASCII keyword. The result depends on the conversion: uppercasing turns <code>ſ</code> into <code>S</code>, <code>ı</code> into <code>I</code>, and the ligatures <code>ﬁ</code> and <code>ﬂ</code> into <code>FI</code> and <code>FL</code>; lowercasing changes only the Kelvin sign <code>K</code> into <code>k</code> and leaves the others unchanged; and full case folding, such as <code>str.casefold()</code> in Python, turns <code>ſ</code> into <code>s</code>, <code>ﬁ</code> into <code>fi</code> and the Kelvin sign into <code>k</code>, but leaves <code>ı</code> unchanged. NFKC also turns <code>ſ</code>, <code>ﬁ</code> and <code>ﬂ</code> into ASCII, so a match can come from normalization rather than from the case conversion.</li>
+<li>Send keywords that contain <code>I</code> and <code>i</code>. On a server whose locale is Turkish or Azerbaijani, locale-dependent functions turn <code>I</code> into <code>ı</code> when lowercasing and <code>i</code> into <code>İ</code> when uppercasing, so a check such as <code>value.toLowerCase().equals("file")</code> in Java no longer matches <code>FILE</code>.</li>
+</ul>
+<h3 id="test-length-checks">Test Length Checks</h3>
+<p>Find inputs with a maximum length, and submit values within the limit that become longer after normalization or case mapping, such as <code>ﷺ</code> (18 characters after NFKC), <code>ﬃ</code> (3 characters) or <code>ß</code> (2 characters when uppercased). For example, if <code>ﷺﷺ</code> is accepted where the limit is five characters, and it is later stored or processed as 36 characters, the length check runs too early. Look for truncated values that cut an escape sequence or a closing quote in half, for database errors, and for limits on payload size that no longer apply.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../15-Client-side/01.1-Reflected_Cross_Site_Scripting.html">Reflected Cross Site Scripting</a></li>
+<li><a href="../15-Client-side/01.2-Stored_Cross_Site_Scripting.html">Stored Cross Site Scripting</a></li>
+<li><a href="01-SQL_Injection.html">SQL Injection</a></li>
+<li><a href="../09-Authorization/01-Directory_Traversal_File_Include.html">Directory Traversal and File Include</a></li>
+<li><a href="../07-Identity_Management/04-Account_Enumeration_and_Guessable_User_Account.html">Account Enumeration and Guessable User Account</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Normalize and change case first, then validate. Validate the exact value that the rest of the application uses, and do not transform it again after validation.</li>
+<li>Use one normalization form and one case policy in every component that handles the value, including web application firewalls, front ends, back ends and databases.</li>
+<li>Use locale-independent case conversion, such as <code>toLowerCase(Locale.ROOT)</code> in Java or <code>ToUpperInvariant()</code> in .NET, and use case folding (for example <code>str.casefold()</code> in Python) for case-insensitive comparisons.</li>
+<li>Check length after normalization and case mapping, and limit the size of input in bytes as well as in characters.</li>
+<li>Rely on context-aware output encoding and parameterized queries rather than on blocking characters. A filter can be bypassed with an equivalent character, while encoding at the point of use is not affected by how the value was written.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/0xacb/recollapse">REcollapse</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.unicode.org/reports/tr15/">Unicode Standard Annex #15: Unicode Normalization Forms</a></li>
+<li><a href="https://www.unicode.org/reports/tr36/">Unicode Technical Report #36: Unicode Security Considerations</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/180.html">CWE-180: Incorrect Behavior Order: Validate Before Canonicalize</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/176.html">CWE-176: Improper Handling of Unicode Encoding</a></li>
+<li><a href="https://blog.orange.tw/posts/2025-01-worstfit-unveiling-hidden-transformers-in-windows-ansi/">Orange Tsai: WorstFit: Unveiling Hidden Transformers in Windows ANSI</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

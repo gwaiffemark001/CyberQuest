@@ -1,0 +1,208 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="api-reconnaissance">API Reconnaissance</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-APIT-01</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Reconnaissance is an important step in any pentesting engagement. This includes API pentesting. Reconnaissance significantly enhances the effectiveness of the testing process by gathering information about the API and developing an understanding of the target. This phase not only increases the likelihood of discovering critical security issues but also ensures a comprehensive evaluation of the APIs' security posture.</p>
+<p>This guide has a section on <a href="../05-Information_Gathering/README.html">Information Gathering</a> which can apply when auditing APIs. However, there are some differences. Security researchers often focus on specific areas, and searching this guide for the sections that apply can be time consuming. To ensure the researcher has a single location to focus on APIs this section concentrates on those items that apply to APIs and provides references to supporting content elsewhere in the guide.</p>
+<h3 id="api-types">API Types</h3>
+<p>APIs can be public or private.</p>
+<h4 id="public-apis">Public APIs</h4>
+<p>Public APIs typically have their details published in a Swagger/OpenAPI document. Gaining access to this document is important to understand the attack surface. Equally important is finding older versions of this document that might show deprecated but still functional code that may have security vulnerabilities.</p>
+<p>Keep in mind that this document, however well intentioned, may not be accurate, and also may not disclose the complete API.</p>
+<p>Public APIs may also be documented on shared libraries or directories of APIs.</p>
+<h4 id="private-apis">Private APIs</h4>
+<p>The visibility of private APIs depends on who the intended consumer is. An API can be private, but only accessible to subscribed clients (also known as <code>partners</code>) or only accessible to internal clients, such as other departments within the same company. Finding private APIs using reconnaissance techniques is also important. These APIs can be discovered using a number of techniques, which are discussed below.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Find all API endpoints supported by the back-end server code, documented or undocumented.</li>
+<li>Find all parameters for each endpoint supported by the back-end server, documented or undocumented.</li>
+<li>Discover interesting data related to APIs in HTML and JavaScript sent to clients.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="find-the-documentation">Find the Documentation</h3>
+<p>In both public and private cases, the API documentation will be useful based on its level of quality and accuracy. Public API documentation is typically shared with everyone whereas private API documentation is only shared with the intended client. However, in both cases finding documentation, accidentally leaked or otherwise will be helpful in your investigation.</p>
+<p>Regardless of the visibility of the API, searching for API documentation can find older, not-yet-published, or accidentally leaked API documentation. This documentation will be very helpful in understanding what attack surface the API exposes.</p>
+<p>For time-boxed engagements, request machine-readable API artifacts from the customer as early as possible so testing tools can import or process them directly. Ask for OpenAPI definitions, legacy Swagger 2.0 specifications, and up-to-date request collections (for example <a href="https://www.postman.com/">Postman</a> or <a href="https://www.usebruno.com/">Bruno</a>). For non-REST APIs in scope (for example GraphQL), request schemas or exported schemas when introspection is disabled. Request replay definitions (for example <a href="https://hurl.dev/">Hurl</a>) are also useful. If the API is older, WSDL or WADL files can appear as legacy artifacts in some environments. This is especially useful for private, internal, or newly deployed APIs where public documentation may not exist.</p>
+<h3 id="api-directories">API Directories</h3>
+<p>Alternative sources of API documentation can include API Directories, such as:</p>
+<ul>
+<li>GitHub in general</li>
+<li><a href="https://github.com/public-apis/public-apis">GitHub Public APIs Repository</a></li>
+<li><a href="https://apis.guru">APIs.guru</a></li>
+<li><a href="https://rapidapi.com/">RapidAPI</a></li>
+<li><a href="https://publicapis.dev/">PublicAPIs</a> and <a href="https://publicapis.io/">PublicAPIs</a></li>
+<li><a href="https://www.postman.com/explore">Postman API Network</a></li>
+</ul>
+<h3 id="looking-in-well-known-places">Looking in Well Known Places</h3>
+<p>If documentation is not readily apparent, then you can actively search the target for documentation based on a few obvious names or paths. These include:</p>
+<ul>
+<li>/api-docs</li>
+<li>/doc</li>
+<li>/swagger</li>
+<li>/swagger.json</li>
+<li>/openapi.json</li>
+<li>/.well-known/schema-discovery</li>
+</ul>
+<h3 id="robotstxt">Robots.txt</h3>
+<p><code>robots.txt</code> is a text file that site owners create to instruct web crawlers (such as search engine bots) on how to crawl and index their site. It is part of the Robots Exclusion Protocol (REP), which regulates how bots interact with sites.</p>
+<p>This file may provide additional clues to path structure or API endpoints.</p>
+<p>The <a href="../05-Information_Gathering/README.html">Information Gathering</a> section refers to robots.txt in several cases including WSTG-INFO-01, WSTG-INFO-03, WSTG-INFO-05, and WSTG-INFO-08.</p>
+<h3 id="gitdorking">GitDorking</h3>
+<p>If the application uses GitHub, GitLab, or other public-facing Git-based repositories, then also search them for any clues or sensitive content (also known as <code>GitDorking</code>). This information can include passwords, API keys, configuration files, and other confidential data that developers may accidentally or inadvertently commit to their repositories. Organizations can accidentally share sensitive code, sample, or test code that may provide clues to implementation details. The personal GitHub accounts of the target's employees may also accidentally release information that can provide clues.</p>
+<h3 id="browsing-and-spidering-the-application">Browsing and Spidering the Application</h3>
+<p>Even if you have the API documentation browsing the application is a good idea. Documentation can be outdated, inaccurate, or incomplete.</p>
+<p>Browsing the application with an intercepting proxy such as ZAP or Burp Suite records endpoints for later inspection. In addition, using their built-in spidering functionality, intercepting proxies can help generate a comprehensive list of endpoints. From the spidered URLs look for links with obvious API URL naming schemes. These include:</p>
+<ul>
+<li><code>https://example.com/api/v1</code> (or <code>v2</code>, <code>v3</code>)  </li>
+<li><code>https://example.com/graphql</code></li>
+</ul>
+<p>Or subdomains the applications may consume or depend upon:</p>
+<ul>
+<li><code>https://api.example.com/api/v1</code></li>
+</ul>
+<p>It is important that the pentester attempts to exercise as much functionality in the application as possible. This is not only to generate a comprehensive list of endpoints but also to avoid issues with lazy loading and code splitting. In addition, your pentest engagement should include sample accounts at different privilege levels so that your browser and spidering can access and expose endpoints for as much functionality as possible.</p>
+<p>Once completed, the endpoint information obtained from browsing and spidering of the application can help the pentester compose API documentation and collections using tools such as <a href="https://www.postman.com/">Postman</a> and <a href="https://www.usebruno.com/">Bruno</a>. Request replay tools such as <a href="https://hurl.dev/">Hurl</a> can then use that information to automate repeatable test flows. Some clients, such as Postman and Bruno, can also use pre-request and post-request scripts, which can help replay realistic flows when testing stateful APIs.</p>
+<h3 id="analyze-intercepted-requests">Analyze Intercepted Requests</h3>
+<p>When auditing REST APIs, use an interception proxy to collect full HTTP requests. REST services utilize more than just URL parameters, so capturing the complete request body and headers is critical.</p>
+<p>Analyze the collected requests to identify non-standard or hidden parameters:</p>
+<ul>
+<li>Identify HTTP headers that influence application behavior or resource selection.</li>
+<li>Determine if a URL segment has a repeating pattern across multiple URLs. Patterns containing dates, numbers, or identifier values may indicate a URL-embedded parameter. For example, in the URL <code>https://api.example.com/user/2026-10-03/profile</code>, the date segment may represent a parameter value.</li>
+<li>Identify structured parameter values formatted in JSON, XML, or other custom structures.</li>
+<li>Examine the final element of a URL. If it lacks a file extension, it may be a parameter.</li>
+<li>Look for highly varying URL segments. If a single segment changes frequently across hundreds of requests, it is more likely to represent a parameter value than a static path component.</li>
+<li>Verify suspected variable URL segments by setting them to an obviously invalid value. This applies to intermediate segments that look dynamic as well as terminal segments without file extensions. A routing-level <code>404</code> before application processing can indicate a static path segment. Application-generated <code>404</code> responses are not enough on their own to make that distinction. If the request reaches application logic and returns a resource-not-found or validation error, the segment may be application-routed and parameterized. Treat this as a heuristic and correlate the response source with observed routing behavior.</li>
+</ul>
+<h3 id="google-dorking">Google Dorking</h3>
+<p>Using passive reconnaissance techniques such as Google Dorking with directives such as <code>site</code> and <code>inurl</code> allows you to tailor a search for common API keywords that the Google indexer may have found. Review <a href="../05-Information_Gathering/01-Conduct_Search_Engine_Reconnaissance_for_Information_Leakage.html">Conduct Search Engine Reconnaissance for Information Leakage</a> for additional information.</p>
+<p>Here are a few API specific examples:</p>
+<p><code>site:"mytargetsite.com" inurl:"/api"</code></p>
+<p><code>inurl:apikey filetype:env</code></p>
+<p>Other keywords can include <code>"v1"</code>, <code>"api"</code>, <code>"graphql"</code>.</p>
+<p>Extend the Google Dorking to include subdomains of the target.</p>
+<p>Wordlists are helpful here for a comprehensive list of common words used in APIs.</p>
+<h3 id="look-back-way-back">Look Back, Way Back</h3>
+<p>In general APIs change over time. But deprecated or older version may still be operational either on purpose or by misconfiguration. These should also be tested as there is a good chance that they will contain vulnerabilities that newer versions have fixed. In addition, changes to APIs show newer features which may be less robust and therefore a good candidate for testing.</p>
+<p>To discover older versions, use the <code>Wayback Machine</code> to help find older endpoints. A helpful tool known as TomNomNom's <a href="https://github.com/tomnomnom/waybackurls">WayBackUrls</a> fetches all the URLs that the Wayback Machine knows about for a domain.</p>
+<ul>
+<li><a href="https://github.com/tomnomnom/waybackurls">WayBackUrls</a>. Fetch all the URLs that the Wayback Machine knows about for a domain.</li>
+<li><a href="https://github.com/xnl-h4ck3r/waymore">waymore</a>. Find way more from the Wayback Machine, Common Crawl, Alien Vault OTX, URLScan &amp; VirusTotal.</li>
+<li><a href="https://github.com/lc/gau">gau</a>. Fetch known URLs from AlienVault's Open Threat Exchange, the Wayback Machine, and Common Crawl.</li>
+</ul>
+<h3 id="the-client-side-application">The Client-Side Application</h3>
+<p>An excellent source of API and other information is the HTML and JavaScript that the server sends to the client. Sometimes, the client application leaks sensitive information including APIs and secrets. The <a href="../05-Information_Gathering/05-Review_Web_Page_Content_for_Information_Leakage.html">Review Web Page Content for Information Leakage</a> section has some general information for reviewing web content for leakage. This section focuses on reviewing the JavaScript content for API-related secrets.</p>
+<p>There are a variety of tools that help extract sensitive information from JavaScript transmitted to the browser. These tools are typically based on one of two approaches: Regular Expressions or Abstract Syntax Trees (AST). Then there are generalized tools that help organize or manage JS files for investigation by AST and Regular Expression tools.</p>
+<p>Regular expression is more straightforward by searching JS or HTML content for known patterns. However, this approach can miss content not explicitly identified in the Regular Expression. Given the structure of some JS this approach can miss a lot. ASTs on the other hand are tree-like structures that represent the syntax of source code. Each node in the tree corresponds to a part of the code. For JavaScript, an AST breaks the code into basic components, allowing tools and compilers to understand and modify the code easily.</p>
+<h4 id="general-tools">General Tools</h4>
+<ol>
+<li><a href="https://www.zaproxy.org/docs/desktop/addons/openapi-support/">OpenAPI Support</a>. This ZAP add-on allows you to spider and import OpenAPI (Swagger) definitions, including Swagger 2.0 and OpenAPI 3.x.</li>
+<li><a href="https://portswigger.net/burp/documentation/desktop/running-scans/api-scans">Burp Suite API scanning</a>. Burp Suite Professional can import an OpenAPI definition, SOAP WSDL, or Postman collection and scan the endpoints it describes.</li>
+<li><a href="https://github.com/projectdiscovery/katana">katana</a>. A crawler that can drive a headless browser and parse endpoints from JavaScript files and their source maps (<code>-jc</code>).</li>
+</ol>
+<h4 id="regular-expression-tools">Regular Expression Tools</h4>
+<ol>
+<li><a href="https://github.com/xnl-h4ck3r/xnLinkFinder">xnLinkFinder</a>. A Python tool that discovers endpoints and potential parameters, and builds a target-specific wordlist.</li>
+<li><a href="https://github.com/xnl-h4ck3r/GAP-Burp-Extension">GAP</a>. A Burp Suite extension that finds potential endpoints and parameters in the responses Burp has seen, and generates a custom target wordlist.</li>
+</ol>
+<h4 id="ast-tools">AST Tools</h4>
+<ol>
+<li><a href="https://github.com/BishopFox/jsluice">JSLuice</a>. A command-line tool that extracts URLs, paths, secrets, and other interesting data from JavaScript source code.</li>
+</ol>
+<h3 id="other-recon-tools">Other Recon Tools</h3>
+<ol>
+<li><a href="https://github.com/portswigger/param-miner">Param Miner</a>. A Burp Suite extension that identifies hidden, unlinked parameters.</li>
+<li><a href="https://github.com/s0md3v/Arjun">Arjun</a>. A command-line tool that discovers hidden HTTP parameters, including in JSON request bodies.</li>
+</ol>
+<h3 id="server-side-source-code">Server-Side Source Code</h3>
+<p>If you have access to the server-side source code, extract the endpoints from it. <a href="https://owasp.org/projects/noir">OWASP Noir</a> parses the routing code of many web frameworks and lists every endpoint with its methods and parameters, including internal or deprecated APIs that no current client calls. See <a href="../05-Information_Gathering/06-Identify_Application_Entry_Points.html#owasp-noir">Identify Application Entry Points</a> for a walkthrough of the tool.</p>
+<p>For API testing, export the results as OpenAPI. This command writes an OpenAPI 3.0 document for every endpoint in the <a href="https://github.com/OWASP/railsgoat">OWASP RailsGoat</a> source code:</p>
+<pre><code class="language-bash">noir scan railsgoat -f oas3 -o railsgoat-openapi.json
+</code></pre>
+<p>The generated file begins as follows:</p>
+<pre><code class="language-json">{
+  &quot;openapi&quot;: &quot;3.0.3&quot;,
+  &quot;info&quot;: {
+    &quot;title&quot;: &quot;Generated by Noir&quot;,
+    &quot;version&quot;: &quot;1.0.0&quot;
+  },
+  &quot;servers&quot;: [
+    {
+      &quot;url&quot;: &quot;http://localhost&quot;
+    }
+  ],
+  &quot;paths&quot;: {
+    &quot;/api/v1/mobile/1&quot;: {
+      &quot;get&quot;: {
+        &quot;responses&quot;: {
+          &quot;200&quot;: {
+            &quot;description&quot;: &quot;Successful response&quot;,
+            &quot;content&quot;: {
+              &quot;application/json&quot;: {
+                &quot;schema&quot;: {
+                  &quot;type&quot;: &quot;object&quot;
+                }
+              }
+            }
+          }
+        },
+        &quot;parameters&quot;: [
+          {
+            &quot;name&quot;: &quot;class&quot;,
+            &quot;in&quot;: &quot;query&quot;,
+            &quot;required&quot;: false,
+            &quot;schema&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            }
+          }
+        ],
+        &quot;x-noir-unmapped-path-params&quot;: [
+          &quot;id&quot;
+        ]
+      }
+    },
+</code></pre>
+<p>Import the document with the ZAP <a href="https://www.zaproxy.org/docs/desktop/addons/openapi-support/">OpenAPI Support</a> add-on or Burp Suite's API scanning (see <a href="#general-tools">General Tools</a>). The proxy adds every endpoint to its site tree, so you can run the tests in this section against them. Noir replaces each path parameter with a sample value, so a route with an <code>:id</code> placeholder appears as <code>/api/v1/mobile/1</code>, and keeps the original names under <code>x-noir-unmapped-path-params</code>. Use these when testing for <a href="02-Broken_Object_Level_Authorization.html">API Broken Object Level Authorization</a>.</p>
+<h3 id="port-scanning">Port Scanning</h3>
+<p>API servers are often deployed on non-standard ports, or alongside other exposed services (internal admin panels, gRPC or WebSocket listeners, debug/metrics endpoints) that a documentation-only review would miss. <a href="https://github.com/projectdiscovery/naabu">naabu</a> is a fast port scanner that can quickly enumerate open ports across the identified hosts, and can pipe its results directly into Nmap for service detection on just the ports found open:</p>
+<pre><code class="language-bash">naabu -p - -rate 2000 -c 50 -retries 2 -warm-up-time 1 -silent -host api.example.com -nmap-cli 'nmap -sV -oX scan.xml'
+</code></pre>
+<p>Running this scan first, and Nmap's slower full service-detection scan only against the ports naabu reports as open, considerably reduces total scan time compared to a direct full-range Nmap scan. See <a href="https://danaepp.com/improving-port-scans-against-api-servers">Improving Port Scans Against API Servers</a> for further tuning guidance specific to API targets, including why CONNECT scans can outperform SYN scans under high concurrency, and how to avoid missing services due to rate-limiting or firewalling.</p>
+<p>Also see <a href="../05-Information_Gathering/04-Attack_Surface_Identification.html">Attack Surface Identification</a> for further discussion of non-standard port discovery.</p>
+<h3 id="active-fuzzing">Active Fuzzing</h3>
+<p>Active Fuzzing involves using tools with wordlists and filtering requests results to bruteforce endpoint discovery.</p>
+<p>After endpoint and parameter discovery, use collected request values to optimize value-level fuzzing:</p>
+<ul>
+<li>Compare observed values to identify likely valid versus invalid ranges and formats.</li>
+<li>Start with marginal invalid values (for example <code>0</code> for fields that are always positive integers).</li>
+<li>Look for sequences so you can test values outside the range currently allocated to the authenticated user.</li>
+</ul>
+<h4 id="ffuf-gobuster-and-feroxbuster">ffuf, Gobuster, and feroxbuster</h4>
+<p><a href="https://github.com/ffuf/ffuf">ffuf</a>, <a href="https://github.com/OJ/gobuster">Gobuster</a>, and <a href="https://github.com/epi052/feroxbuster">feroxbuster</a> are designed to discover hidden paths and files on web servers through brute-forcing techniques. All three use customizable wordlists to generate requests to the target web server, attempting to identify valid directories and files. All three support multi-threaded or highly efficient processing to speed up the brute-forcing process.</p>
+<p>Some common wordlist files for APIs include: <a href="https://github.com/danielmiessler/SecLists">SecLists</a> in the Discovery/Web-Content/API section, <a href="https://github.com/Escape-Technologies/graphql-wordlist">GraphQL Wordlist</a>, and <a href="https://wordlists.assetnote.io/">Assetnote</a>.</p>
+<p>For APIs, match all status codes and filter out the ones that mean "not found", since an API often answers unknown routes with <code>400</code>, <code>401</code>, or <code>405</code> rather than <code>404</code>. For example, with ffuf:</p>
+<pre><code class="language-console">ffuf -u https://example.com/api/FUZZ -w SecLists/Discovery/Web-Content/api/api-endpoints.txt -mc all -fc 404
+</code></pre>
+<p>Gobuster example:</p>
+<p><code>gobuster dir -u &lt;target url&gt; -w &lt;wordlist file&gt;</code></p>
+<h4 id="authenticated-fuzzing">Authenticated Fuzzing</h4>
+<p>When fuzzing authenticated APIs, replay the same authentication and session handling that the target expects. Include custom tokens, non-standard authorization headers, signed request metadata, or cookies as required, otherwise tools may produce false negatives by never reaching the application logic. If the mechanism uses dynamic fields (for example timestamps, nonces, or body-bound signatures), recompute those values for each mutated request, typically through pre-request scripting or proxy/request interceptors.</p>
+<h2 id="references">References</h2>
+<h3 id="owasp-resources">OWASP Resources</h3>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/REST_Assessment_Cheat_Sheet.html">REST Assessment Cheat Sheet</a></li>
+</ul>
+<h3 id="books">Books</h3>
+<ul>
+<li>Corey J. Ball - "Hacking APIs : breaking web application programming interfaces", No Starch, 2022 - ISBN-13: 978-1-7185-0244-4</li>
+<li>Confidence Staveley - "API Security for White Hat Hackers, Packt, 2024 - ISBN 978-1-80056-080-2  </li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

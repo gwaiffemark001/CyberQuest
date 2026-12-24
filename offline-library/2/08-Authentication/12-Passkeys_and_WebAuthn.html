@@ -1,0 +1,114 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="passkeys-and-webauthn">Passkeys and WebAuthn</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-12</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p><a href="https://www.w3.org/TR/webauthn-3/">Web Authentication (WebAuthn)</a> is a browser standard that lets a website sign users in with public-key cryptography instead of, or in addition to, a password. A passkey is a WebAuthn credential that the user can use across devices, usually synced by the platform or kept on a security key.</p>
+<p>During registration, the user's authenticator creates a key pair for the website and the website (the relying party, RP) stores the public key. During authentication, the RP sends a random challenge, the authenticator signs it, and the RP checks the signature. The private key never leaves the authenticator, and the credential is bound to the RP ID (normally the site's domain), so it cannot be used on a look-alike site.</p>
+<p>These properties remove most password attacks. The weaknesses that remain are in how the RP implements the checks, and in the paths around passkeys, such as account recovery and fallback to weaker methods. An attacker who cannot defeat a passkey will use those paths instead.</p>
+<p>This page covers what is specific to WebAuthn. For second-factor use of other methods, see <a href="10-Multi-Factor_Authentication.html">Multi-Factor Authentication (MFA)</a>. For recovery flows, see <a href="08-Weak_Password_Change_or_Reset_Functionalities.html">Weak Password Change or Reset Functionalities</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Determine whether the RP verifies the challenge, origin and RP ID on registration and authentication.</li>
+<li>Assess whether recovery and fallback paths weaken the protection that passkeys provide.</li>
+<li>Determine whether adding, listing and removing credentials is protected.</li>
+<li>Assess how the RP handles user identification and the data it stores for credentials.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="observe-the-registration-and-authentication-calls">Observe the Registration and Authentication Calls</h3>
+<p>Use the browser developer tools and an intercepting proxy to follow a registration and a login. The browser calls <code>navigator.credentials.create()</code> and <code>navigator.credentials.get()</code>; the application usually exchanges the options and results with its server as JSON or binary data. Chromium-based browsers have a WebAuthn panel in the developer tools that can create a virtual authenticator, which makes the flows repeatable without hardware.</p>
+<p>Note the following in the options the server sends:</p>
+<ul>
+<li><code>challenge</code>: a new random value on each ceremony.</li>
+<li><code>rpId</code> (or <code>rp.id</code>): the RP ID, which should be the application's domain or a registrable suffix of it.</li>
+<li><code>userVerification</code>: <code>required</code>, <code>preferred</code> or <code>discouraged</code>.</li>
+<li><code>allowCredentials</code>: whether the server lists the credentials of the account being signed in.</li>
+<li><code>user.id</code> (registration): an opaque, stable handle for the user.</li>
+<li><code>mediation</code> (login): whether the login uses <code>conditional</code> mediation (autofill). It needs an empty <code>allowCredentials</code>, so apply the <code>userHandle</code> checks under Test Assertion Checks.</li>
+</ul>
+<h3 id="test-challenge-handling">Test Challenge Handling</h3>
+<p>Send the login response again after the login has completed, or with a response from a previous ceremony. The server should reject each of the following:</p>
+<ul>
+<li>A response replayed after it has been used once.</li>
+<li>A response that signs a challenge issued earlier, or for a different session.</li>
+<li>A response with the <code>challenge</code> in <code>clientDataJSON</code> changed. For authentication the signature covers this value, so see the note under Test Origin and RP ID Validation about what a rejection proves.</li>
+</ul>
+<p>Check that the challenge is generated on the server, is unpredictable, is tied to the session or user that started the ceremony, and expires quickly.</p>
+<h3 id="test-origin-and-rp-id-validation">Test Origin and RP ID Validation</h3>
+<p>In the <code>clientDataJSON</code> of a response, change the <code>origin</code> or the <code>type</code> (for example <code>webauthn.create</code> instead of <code>webauthn.get</code>) and send it. Also change the RP ID hash at the start of <code>authenticatorData</code>. The server should reject each change. If any is accepted, the RP does not validate the data that binds a credential to its site.</p>
+<p>What a rejected change shows depends on the ceremony:</p>
+<ul>
+<li>For registration with <code>attestation: "none"</code>, the usual setting for passkeys, the response is not signed at all, so editing these values tests the RP's own checks directly.</li>
+<li>For authentication, the signature covers these values, so a rejected edit only shows that the signature is verified, not that the <code>origin</code> is checked. To test the origin check on its own, create a validly signed response with a different origin, using a virtual authenticator or a test harness that holds the key.</li>
+</ul>
+<p>Two more inputs affect which origins the RP accepts:</p>
+<ul>
+<li>Cross-origin iframes: a page on another origin can call WebAuthn from an iframe if it is allowed by the <code>publickey-credentials-get</code> (login) or <code>publickey-credentials-create</code> (registration) permissions policy. The browser then sets <code>crossOrigin</code> to <code>true</code> in <code>clientDataJSON</code> and, in newer browsers, adds the <code>topOrigin</code>. Check whether the RP accepts such responses, and if it does, whether it is meant to be embedded by those origins.</li>
+<li>Related origins: an RP can let other origins use its RP ID by listing them in a JSON file at <code>https://&lt;rp-id&gt;/.well-known/webauthn</code>. If the file exists, check that every origin in it belongs to the organization, and that the server accepts only those origins in <code>clientDataJSON</code>.</li>
+</ul>
+<h3 id="test-assertion-checks">Test Assertion Checks</h3>
+<ul>
+<li>User presence and verification: if the application requires user verification (PIN or biometric), check that a response with the user-verified flag not set is rejected.</li>
+<li>Signature counter: if the authenticator reports a counter, check how the server handles a counter that does not increase. Many authenticators, such as synced passkeys, always report zero, so the server should not reject a stored and reported counter that are both zero. If either value is non-zero and the reported counter is less than or equal to the stored one, which includes a counter that is unchanged as well as one that goes backwards, the authenticator may be cloned, so the server should log or act on it. This is a signal and not proof, because a malfunctioning authenticator or concurrent authentications processed out of order can cause it too, so check how the server decides between logging, step-up and blocking.</li>
+<li>Credential ID: send a response for a credential that belongs to a different account and check that the server matches the credential to the account it is signing in.</li>
+<li>User handle: for a login without <code>allowCredentials</code>, the server finds the account from the <code>userHandle</code> in the response. Check that it matches the account that owns the credential ID, and that changing it does not sign in to another account.</li>
+<li>Backup flags: the <code>authenticatorData</code> flags include backup eligibility (BE) and backup state (BS), which show whether a passkey is synced. If the RP treats synced and device-bound passkeys differently, check that it reads these flags and that a credential cannot change from device-bound to synced without the RP noticing.</li>
+<li>Authenticator type: some RPs only allow certain authenticator models, which they identify by the AAGUID in the registration data. With <code>attestation: "none"</code> the AAGUID is not signed, so change it during registration and check whether the restriction can be bypassed. An RP that relies on the model must request attestation and verify it, for example against the <a href="https://fidoalliance.org/metadata/">FIDO Metadata Service</a>.</li>
+</ul>
+<h3 id="test-fallback-and-recovery-paths">Test Fallback and Recovery Paths</h3>
+<p>A passkey protects an account only if the other ways in are as strong.</p>
+<ul>
+<li>Check whether the login page offers a password, SMS code, email link or security questions in addition to the passkey, and whether an attacker can choose the weaker method for an account that has a passkey.</li>
+<li>Check whether the recovery flow for a lost passkey asks for less proof than the passkey provides (for example an email link only). See <a href="08-Weak_Password_Change_or_Reset_Functionalities.html">Weak Password Change or Reset Functionalities</a> and <a href="07-Weak_Security_Question_Answer.html">Weak Security Question Answer</a>.</li>
+<li>Check whether registering a passkey is possible during recovery, without the old credentials being cancelled, and whether the user is told.</li>
+<li>Check that the account lock-out and rate limits apply to the fallback methods. See <a href="02-Weak_Lock_Out_Mechanism.html">Weak Lock Out Mechanism</a>.</li>
+</ul>
+<h3 id="test-credential-management">Test Credential Management</h3>
+<ul>
+<li>Registering a new passkey should require a recent authentication or another proof from the user, and the user should be notified.</li>
+<li>Listing and removing credentials should be limited to the account owner. Try identifiers belonging to another account.</li>
+<li>Removing the last passkey should not leave the account without a safe way in, and should not silently fall back to a weaker method.</li>
+<li>Check that the same credential ID cannot be registered against two accounts.</li>
+<li>Check whether registration options include the account's existing credentials in <code>excludeCredentials</code>, and that the server also rejects a credential ID that is already registered, since the client-side exclusion can be bypassed.</li>
+</ul>
+<h3 id="test-user-identification">Test User Identification</h3>
+<ul>
+<li>Check that <code>user.id</code> is an opaque value that does not contain personal data such as an email address.</li>
+<li>Check that registering a credential cannot overwrite the <code>user.id</code> or credential of another user, for example by sending a modified <code>user</code> object in the registration request.</li>
+<li>Check whether the login with <code>allowCredentials</code> reveals which accounts exist or which have passkeys (user enumeration). See <a href="../07-Identity_Management/04-Account_Enumeration_and_Guessable_User_Account.html">Account Enumeration and Guessable User Account</a>.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Generate a new random challenge on the server for each ceremony, bind it to the session, and accept it once.</li>
+<li>Verify the origin, RP ID hash, ceremony type, signature and credential on every response, using a maintained WebAuthn library.</li>
+<li>Require user verification for sensitive actions, and decide explicitly how the signature counter is handled, treating a non-increasing counter as a clone signal and not as proof.</li>
+<li>Make recovery and fallback methods at least as strong as the passkey, or limit what an account recovered with a weaker method can do.</li>
+<li>Require recent authentication to add or remove credentials, and notify the user of changes.</li>
+<li>Use opaque, random user handles, and give the same response for accounts with and without passkeys.</li>
+<li>Reject cross-origin responses unless the RP is meant to be embedded, and list only origins the organization controls in <code>/.well-known/webauthn</code>.</li>
+<li>Only rely on the authenticator model when attestation is requested and verified.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Chromium DevTools WebAuthn panel (virtual authenticators)</li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+<li><a href="https://webauthn.io/">webauthn.io</a> (a demo RP for comparing behavior)</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.w3.org/TR/webauthn-3/">W3C: Web Authentication Level 3</a></li>
+<li><a href="https://fidoalliance.org/passkeys/">FIDO Alliance: Passkeys</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API">MDN: Web Authentication API</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html">OWASP: Authentication Cheat Sheet</a></li>
+<li><a href="https://passkeys.dev/docs/advanced/related-origins/">passkeys.dev: Related Origin Requests</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

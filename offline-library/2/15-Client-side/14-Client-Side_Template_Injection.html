@@ -1,0 +1,140 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="client-side-template-injection">Client-side Template Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-14</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Client-Side Template Injection (CSTI), also known as DOM-based Template Injection, arises when applications using client-side frameworks (such as Angular, Vue.js, or Alpine.js) dynamically embed user input into the web page's DOM. If this input is embedded into a template expression or interpreted by the framework's template engine, an attacker can inject malicious directives.</p>
+<p>Unlike <a href="../11-Injection/07-Server-side_Template_Injection.html">Server-Side Template Injection (SSTI)</a>, where the template is rendered on the server, CSTI occurs entirely within the user's browser. When the framework scans the DOM for dynamic content, it may execute the injected template expressions. This often leads to Cross-Site Scripting (XSS), but the method of injection and exploitation differs from standard XSS because the payload must follow the specific syntax of the template engine (e.g., {% raw %}<code>{{ 7*7 }}</code>{% endraw %}).</p>
+<p>This vulnerability is particularly common in Single Page Applications (SPAs) where developers might rely on client-side rendering without strict context separation.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify the client-side framework and its version used by the application.</li>
+<li>Detect injection points where user input is reflected into the DOM and processed by the template engine.</li>
+<li>Assess if the injection allows for arbitrary JavaScript execution (XSS) via the template syntax.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="black-box-testing">Black-Box Testing</h3>
+<h4 id="framework-identification">Framework Identification</h4>
+<p>The first step is to identify if a client-side framework is in use. Testers should look for specific attributes in the HTML source code or specific HTTP response headers.</p>
+<ul>
+<li>AngularJS (1.x): look for attributes like <code>ng-app</code>, <code>ng-model</code>, or <code>ng-bind</code>. AngularJS reached end of life in January 2022, but is still found in legacy applications.</li>
+<li>Angular (2+): look for <code>ng-version</code> on the root element and <code>&lt;app-root&gt;</code>-style component tags. Modern Angular does not scan the DOM for user-supplied templates, so CSTI there generally requires runtime (JIT) compilation of attacker-influenced template strings.</li>
+<li>Vue.js: look for attributes starting with <code>v-</code>, such as <code>v-if</code>, <code>v-for</code>, or the presence of the Vue global object in the console.</li>
+<li>Alpine.js: look for <code>x-data</code>, <code>x-html</code>.</li>
+</ul>
+<h4 id="injection-detection">Injection Detection</h4>
+<p>To detect CSTI, testers should inject characters that are syntactically significant to the template engine. The most common syntax for interpolation in many frameworks is double curly braces {% raw %}<code>{{ }}</code>{% endraw %}.</p>
+<p>A simple arithmetic operation is the standard probe. If the application evaluates the math, it is vulnerable.</p>
+<h5 id="generic-probe">Generic Probe</h5>
+<p>{% raw %}</p>
+<pre><code class="language-txt">Inject the string: {{ 7*7 }}
+</code></pre>
+<p>{% endraw %}</p>
+<ul>
+<li>If the application renders <code>49</code>, CSTI is present.</li>
+<li>If the application renders {% raw %}<code>{{ 7*7 }}</code>{% endraw %}, it is likely not vulnerable or strict contextual escaping is in place.</li>
+</ul>
+<h4 id="angularjs-1x">AngularJS (1.x)</h4>
+<p>AngularJS acts on the DOM. If an attacker can inject a string containing Angular expressions into the DOM before Angular bootstraps or compiles it, the expression will be executed.</p>
+<h5 id="payloads-for-detection">Payloads for Detection</h5>
+<p>{% raw %}</p>
+<ul>
+<li><code>{{ 7*7 }}</code></li>
+<li><code>{{ constructor.constructor('alert(1)')() }}</code></li>
+</ul>
+<p>{% endraw %}</p>
+<p>AngularJS versions before 1.6 evaluate expressions in a sandbox, and exploitation requires breaking out of it. The complexity of the payload depends heavily on the specific version, and the example below only works on AngularJS 1.5.0 to 1.5.8. The sandbox was removed in AngularJS 1.6, so on 1.6 and later the plain probe above (for example <code>constructor.constructor('alert(1)')()</code>) is sufficient.</p>
+<h5 id="example-payload-angularjs-150-158-sandbox-bypass">Example Payload (AngularJS 1.5.0-1.5.8 Sandbox Bypass)</h5>
+<p>{% raw %}</p>
+<pre><code class="language-javascript">{{x={'y':''.constructor.prototype};x['y'].charAt=[].join;$eval('x=alert(1)');}}
+</code></pre>
+<p>{% endraw %}</p>
+<h4 id="angular-2">Angular (2+)</h4>
+<p>Modern Angular compiles templates ahead of time and sanitizes bound values by default, so the AngularJS-style expression injection above does not apply. Testers should instead look for:</p>
+<ul>
+<li>Runtime compilation of attacker-influenced template strings (for example, a component whose <code>template</code> is built from user input and compiled with the JIT compiler).</li>
+<li>Calls to <code>DomSanitizer.bypassSecurityTrustHtml()</code> (and the other <code>bypassSecurityTrust*</code> methods) on untrusted data, or <code>[innerHTML]</code> bindings fed by such data.</li>
+</ul>
+<h4 id="vuejs">Vue.js</h4>
+<p>Vue.js is also susceptible if developers use the <code>v-html</code> directive with user input, if they compile templates at runtime from user-controlled strings (for example, the <code>template</code> option or <code>compile()</code> from the full build), or if they mount a Vue instance on a DOM element that already contains user-controlled HTML.</p>
+<h5 id="payloads-for-detection_1">Payloads for Detection</h5>
+<p>{% raw %}</p>
+<ul>
+<li><code>{{ 7*7 }}</code></li>
+</ul>
+<p>{% endraw %}</p>
+<h5 id="example-payload-vuejs-2x-end-of-life-since-31-december-2023">Example Payload (Vue.js 2.x, End of Life Since 31 December 2023)</h5>
+<p>{% raw %}</p>
+<pre><code class="language-javascript">{{_v.constructor('alert(1)')()}}
+</code></pre>
+<p>{% endraw %}</p>
+<h4 id="alpinejs">Alpine.js</h4>
+<p>Alpine.js relies heavily on DOM attributes. If an attacker can control an attribute name or inject into a directive, they can execute code.</p>
+<h5 id="example-payload">Example Payload</h5>
+<pre><code class="language-html">&lt;div x-data=&quot;&quot; x-html=&quot;'&lt;img src=x onerror=alert(1)&gt;'&quot;&gt;&lt;/div&gt;
+</code></pre>
+<h3 id="gray-box-testing">Gray-Box Testing</h3>
+<h4 id="code-review">Code Review</h4>
+<p>In a gray-box scenario, testers verify how user input is handled in the front-end code. The key is to identify where "sinks" that interpret HTML or Template Syntax are used with "tainted" sources (user input).</p>
+<h5 id="angular-sinks">Angular Sinks</h5>
+<p>For AngularJS (1.x), search for usages of <code>$compile</code> or <code>ng-bind-html</code>.
+If <code>ng-bind-html</code> is used, check if <code>$sce</code> (Strict Contextual Escaping) is properly configured or if <code>$sce.trustAsHtml()</code> is used on untrusted data.</p>
+<pre><code class="language-javascript">// Vulnerable example in AngularJS
+$scope.htmlSnippet = $sce.trustAsHtml(userInput);
+</code></pre>
+<p>For Angular (2+), search for <code>bypassSecurityTrust*</code> calls and runtime template compilation.</p>
+<pre><code class="language-typescript">// Vulnerable example in Angular
+this.html = this.sanitizer.bypassSecurityTrustHtml(userInput);
+</code></pre>
+<h5 id="vuejs-sinks">Vue.js Sinks</h5>
+<p>Search for the <code>v-html</code> directive. Using <code>v-html</code> on user-provided content is a primary cause of CSTI/XSS in Vue.</p>
+<pre><code class="language-html">&lt;div v-html=&quot;userProvidedComment&quot;&gt;&lt;/div&gt;
+</code></pre>
+<h5 id="react-sinks">React Sinks</h5>
+<p>While React is generally safer regarding template injection because it does not scan the DOM for templates (JSX is compiled), improper use of <code>dangerouslySetInnerHTML</code> allows for DOM-based XSS, which is the React equivalent of the risk profile discussed here.</p>
+<p>{% raw %}</p>
+<pre><code class="language-javascript">// Vulnerable example in React
+&lt;div dangerouslySetInnerHTML={{__html: userContent}} /&gt;
+</code></pre>
+<p>{% endraw %}</p>
+<h4 id="configuration-review">Configuration Review</h4>
+<p>Check specifically for Content Security Policy (CSP) headers. A strong CSP can mitigate the impact of CSTI by restricting where scripts can be loaded from or preventing the execution of inline scripts (including those generated by template engines).</p>
+<p>Look for <code>unsafe-eval</code> in the CSP. Many template engines (especially older ones) require <code>unsafe-eval</code> to compile templates dynamically. If <code>unsafe-eval</code> is present, CSTI attacks are significantly easier to exploit.</p>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Avoid Rendering User Input as HTML: whenever possible, use safe directives that treat input as text only.<ul>
+<li>AngularJS: Use <code>ng-bind</code> instead of <code>ng-bind-html</code>.</li>
+<li>Angular: Bind with <code>{{ }}</code> or <code>[textContent]</code> instead of <code>[innerHTML]</code>, and avoid <code>bypassSecurityTrust*</code>.</li>
+<li>Vue: Use <code>v-text</code> or curly braces {% raw %}<code>{{ }}</code>{% endraw %} (which auto-escape HTML) instead of <code>v-html</code>.</li>
+<li>React: Avoid <code>dangerouslySetInnerHTML</code>.</li>
+</ul>
+</li>
+<li>Sanitization: if HTML rendering is required, use a dedicated sanitization library (like DOMPurify) to strip dangerous tags and attributes before passing the data to the framework.</li>
+<li>Content Security Policy (CSP): implement a strict CSP that disables <code>unsafe-eval</code> and restricts script sources.</li>
+<li>Migrate off End-of-Life Frameworks: AngularJS (1.x) and Vue 2 no longer receive security fixes. Plan migration to supported versions.</li>
+<li>Use Offline Compilation: for frameworks like Vue or React, prefer using build steps (webpack, vite) that compile templates ahead of time rather than using the runtime compiler that parses DOM content.</li>
+</ul>
+<h3 id="tools">Tools</h3>
+<ul>
+<li><a href="https://github.com/cure53/DOMPurify">DOMPurify</a>: A DOM-only, super-fast, uber-tolerant XSS sanitizer for HTML, MathML, and SVG.</li>
+<li><a href="https://github.com/RetireJS/retire.js">Retire.js</a>: Identifies JavaScript libraries with known vulnerabilities, such as outdated AngularJS versions.</li>
+<li><a href="https://portswigger.net/burp/documentation/desktop/tools/dominvader">DOM Invader</a>: Burp Suite browser extension that helps find where user input reaches the page.</li>
+</ul>
+<h2 id="references">References</h2>
+<h3 id="whitepapers-and-articles">Whitepapers and Articles</h3>
+<ul>
+<li><a href="https://portswigger.net/research/server-side-template-injection">PortSwigger: Server-Side Template Injection (includes client-side template injection)</a></li>
+<li><a href="https://portswigger.net/research/dom-based-angularjs-sandbox-escapes">Gareth Heyes: Angular Sandbox Bypasses</a></li>
+<li><a href="https://vuejs.org/guide/best-practices/security.html">Vue.js Security Guide</a></li>
+<li><a href="https://angular.dev/best-practices/security">Angular Security Guide</a></li>
+<li><a href="https://ieeexplore.ieee.org/document/11352459">{% raw %}{{alert(’CSTI’)}}{% endraw %}: Large-Scale Detection of Client-Side Template Injection</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

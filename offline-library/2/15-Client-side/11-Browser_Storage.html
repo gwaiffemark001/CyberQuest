@@ -1,0 +1,156 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="browser-storage">Browser Storage</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-11</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Browsers provide the following client-side storage mechanisms for developers to store and retrieve data:</p>
+<ul>
+<li>LocalStorage</li>
+<li>SessionStorage</li>
+<li>IndexedDB</li>
+<li>Cookies</li>
+</ul>
+<p>These storage mechanisms can be viewed and edited using the browser's developer tools, such as <a href="https://developer.chrome.com/docs/devtools/storage/localstorage">Google Chrome DevTools</a> or <a href="https://firefox-source-docs.mozilla.org/devtools-user/storage_inspector/index.html">Firefox's Storage Inspector</a>.</p>
+<blockquote>
+<p>Note: While cache is also a form of storage it is covered in a <a href="../08-Authentication/05-Browser_Cache_Weaknesses.html">separate section</a> covering its own peculiarities and concerns.</p>
+</blockquote>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Determine whether the site is storing sensitive data in client-side storage.</li>
+<li>The code handling of the storage objects should be examined for possibilities of injection attacks, such as utilizing unvalidated input or vulnerable libraries.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="localstorage">LocalStorage</h3>
+<p><code>window.localStorage</code> is a global property that implements the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API">Web Storage API</a> and provides persistent key-value storage in the browser.</p>
+<p>Both the keys and values can only be strings, so any non-string values must be converted to strings first before storing them, usually done via <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify">JSON.stringify</a>.</p>
+<p>Entries to <code>localStorage</code> persist even when the browser window closes, with the exception of windows in Private/Incognito mode.</p>
+<p>The maximum storage capacity of <code>localStorage</code> varies between browsers.</p>
+<h4 id="list-all-key-value-entries">List All Key-Value Entries</h4>
+<pre><code class="language-javascript">for (let i = 0; i &lt; localStorage.length; i++) {
+  const key = localStorage.key(i);
+  const value = localStorage.getItem(key);
+  console.log(`${key}: ${value}`);
+}
+</code></pre>
+<h3 id="sessionstorage">SessionStorage</h3>
+<p><code>window.sessionStorage</code> is a global property that implements the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API">Web Storage API</a> and provides ephemeral key-value storage in the browser.</p>
+<p>Both the keys and values can only be strings, so any non-string values must be converted to strings first before storing them, usually done via <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify">JSON.stringify</a>.</p>
+<p>Entries to <code>sessionStorage</code> are ephemeral because they are cleared when the browser tab/window is closed.</p>
+<p>The maximum storage capacity of <code>sessionStorage</code> varies between browsers.</p>
+<h4 id="list-all-key-value-entries_1">List All Key-Value Entries</h4>
+<pre><code class="language-javascript">for (let i = 0; i &lt; sessionStorage.length; i++) {
+  const key = sessionStorage.key(i);
+  const value = sessionStorage.getItem(key);
+  console.log(`${key}: ${value}`);
+}
+</code></pre>
+<h3 id="indexeddb">IndexedDB</h3>
+<p>IndexedDB is a transactional, object-oriented database intended for structured data. An IndexedDB database can have multiple object stores and each object store can have multiple objects.</p>
+<p>In contrast to localStorage and sessionStorage, IndexedDB can store more than just strings. Any objects supported by the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm">structured clone algorithm</a> can be stored in IndexedDB.</p>
+<p>An example of a complex JavaScript object that can be stored in IndexedDB, but not in localStorage/sessionStorage are <a href="https://developer.mozilla.org/en-US/docs/Web/API/CryptoKey">CryptoKeys</a>.</p>
+<p>W3C recommendation on <a href="https://www.w3.org/TR/WebCryptoAPI/">Web Crypto API</a> <a href="https://www.w3.org/TR/WebCryptoAPI/#concepts-key-storage">recommends</a> that CryptoKeys that need to be persisted in the browser, to be stored in IndexedDB. When testing a web page, look for any CryptoKeys in IndexedDB and check if they are set as <code>extractable: true</code> when they should have been set to <code>extractable: false</code> (i.e. ensure the underlying private key material is never exposed during cryptographic operations.)</p>
+<h4 id="print-all-the-contents-of-indexeddb">Print All the Contents of IndexedDB</h4>
+<pre><code class="language-javascript">const dumpIndexedDB = dbName =&gt; {
+  const DB_VERSION = 1;
+  const req = indexedDB.open(dbName, DB_VERSION);
+  req.onsuccess = function() {
+    const db = req.result;
+    const objectStoreNames = db.objectStoreNames || [];
+
+    console.log(`[*] Database: ${dbName}`);
+
+    Array.from(objectStoreNames).forEach(storeName =&gt; {
+      const txn = db.transaction(storeName, 'readonly');
+      const objectStore = txn.objectStore(storeName);
+
+      console.log(`\t[+] ObjectStore: ${storeName}`);
+
+      // Print all entries in objectStore with name `storeName`
+      objectStore.getAll().onsuccess = event =&gt; {
+        const items = event.target.result || [];
+        items.forEach(item =&gt; console.log(`\t\t[-] `, item));
+      };
+    });
+  };
+};
+
+indexedDB.databases().then(dbs =&gt; dbs.forEach(db =&gt; dumpIndexedDB(db.name)));
+</code></pre>
+<h3 id="cookies">Cookies</h3>
+<p>Cookies are a key-value storage mechanism that is primarily used for session management but web developers can still use it to store arbitrary string data.</p>
+<p>Cookies are covered extensively in the <a href="../10-Session_Management/02-Cookies_Attributes.html">testing for Cookies attributes</a> scenario.</p>
+<h4 id="list-all-cookies">List All Cookies</h4>
+<pre><code class="language-javascript">console.log(window.document.cookie);
+</code></pre>
+<h3 id="global-window-object">Global Window Object</h3>
+<p>Sometimes web developers initialize and maintain global state that is available only during the runtime life of the page by assigning custom attributes to the global <code>window</code> object. For example:</p>
+<pre><code class="language-javascript">window.MY_STATE = {
+  counter: 0,
+  flag: false,
+};
+</code></pre>
+<p>Any data attached on the <code>window</code> object will be lost when the page is refreshed or closed.</p>
+<h4 id="list-all-entries-on-the-window-object">List All Entries on the Window Object</h4>
+<pre><code class="language-javascript">(() =&gt; {
+  // create an iframe and append to body to load a clean window object
+  const iframe = document.createElement('iframe');
+  iframe.style.display = 'none';
+  document.body.appendChild(iframe);
+
+  // get the current list of properties on window
+  const currentWindow = Object.getOwnPropertyNames(window);
+
+  // filter the list against the properties that exist in the clean window
+  const results = currentWindow.filter(
+    prop =&gt; !iframe.contentWindow.hasOwnProperty(prop)
+  );
+
+  // remove iframe
+  document.body.removeChild(iframe);
+
+  // log key-value entries that are different
+  results.forEach(key =&gt; console.log(`${key}: ${window[key]}`));
+})();
+</code></pre>
+<p><em>(Modified version of this <a href="https://stackoverflow.com/a/17246535/3099132">snippet</a>)</em></p>
+<h3 id="security-implications">Security Implications</h3>
+<p>When reviewing browser storage mechanisms, testers should evaluate whether sensitive data is unnecessarily exposed on the client-side. Modern applications, especially SPAs, frequently store authentication tokens or application state in browser storage, which may introduce security risks.</p>
+<p>Common concerns include:</p>
+<ul>
+<li>Authentication tokens (e.g., JWTs) stored in <code>localStorage</code> or <code>sessionStorage</code>, which are accessible via JavaScript and may be exposed through XSS.</li>
+<li>Tokens or session identifiers persisting after logout.</li>
+<li>Sensitive business data stored in IndexedDB or localStorage without a clear requirement.</li>
+<li>Cryptographic material stored as extractable when it should be protected.</li>
+</ul>
+<p>Improper client-side storage may increase the impact of client-side attacks such as DOM-based XSS.</p>
+<h3 id="general-testing-guidance">General Testing Guidance</h3>
+<p>In addition to enumerating storage entries, testers should:</p>
+<ul>
+<li>Inspect browser storage using developer tools (Application/Storage tab).</li>
+<li>Identify authentication tokens, session identifiers, or sensitive business data.</li>
+<li>Attempt to access stored values via the JavaScript console.</li>
+<li>Verify whether storage entries are cleared after logout or session expiration.</li>
+<li>Assess whether stored data could be leveraged in a client-side attack chain.</li>
+</ul>
+<h3 id="attack-chain">Attack Chain</h3>
+<p>Following the identification of any of the above attack vectors, an attack chain can be formed with different types of client-side attacks, such as <a href="01.3-DOM-based_Cross_Site_Scripting.html">DOM based XSS</a> attacks.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Applications should be storing sensitive data on the server-side, and not on the client-side, in a secured manner following best practices.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage">LocalStorage</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage">SessionStorage</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API">IndexedDB</a></li>
+<li><a href="https://www.w3.org/TR/WebCryptoAPI/#concepts-key-storage">Web Crypto API: Key Storage</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies">Cookies</a></li>
+</ul>
+<p>For more OWASP resources on the HTML5 Web Storage API, see the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#html5-web-storage-api">Session Management Cheat Sheet</a>.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

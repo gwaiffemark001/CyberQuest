@@ -1,0 +1,109 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="weaker-authentication-in-alternative-channel">Weaker Authentication in Alternative Channel</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-09</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Even if the primary authentication mechanisms do not include any vulnerabilities, it may be that vulnerabilities exist in alternative legitimate authentication user channels for the same user accounts. Tests should be undertaken to identify alternative channels and, subject to test scoping, identify vulnerabilities.</p>
+<p>The alternative user interaction channels could be utilized to circumvent the primary channel, or expose information that can then be used to assist an attack against the primary channel. Some of these channels may themselves be separate web applications using different hostnames or paths. For example:</p>
+<ul>
+<li>Standard website</li>
+<li>Mobile, or specific device, optimized website</li>
+<li>Accessibility optimized website</li>
+<li>Alternative country and language websites</li>
+<li>Parallel websites that utilize the same user accounts (for example, another website offering different functionally of the same organization, a partner website with which user accounts are shared)</li>
+<li>Development, test, UAT and staging versions of the standard website</li>
+</ul>
+<p>But they could also be other types of application or business processes:</p>
+<ul>
+<li>Mobile device app</li>
+<li>Desktop application</li>
+<li>Call center operators</li>
+<li>Interactive voice response or phone tree systems</li>
+</ul>
+<p>Bear in mind the focus of this test is on alternative channels; some authentication alternatives might appear as different content delivered via the same website and would almost certainly be in scope for testing. These are not discussed further here, and should have been identified during information gathering and primary authentication testing. For example:</p>
+<ul>
+<li>Progressive enrichment and graceful degradation that change functionality</li>
+<li>Site use without cookies</li>
+<li>Site use without JavaScript</li>
+</ul>
+<p>Even if the scope of the test does not allow the alternative channels to be tested, their existence should be documented. These may undermine the degree of assurance in the authentication mechanisms and may be a precursor to additional testing.</p>
+<h2 id="example">Example</h2>
+<p>The primary website is <code>https://www.example.com</code> and authentication functions always take place on pages using TLS <code>https://www.example.com/myaccount/</code>.</p>
+<p>However, a separate mobile-optimized website exists that does not use TLS at all, and has a weaker password recovery mechanism <code>https://m.example.com/myaccount/</code>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify alternative authentication channels.</li>
+<li>Assess the security measures used and if any bypasses exists on the alternative channels.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="understand-the-primary-mechanism">Understand the Primary Mechanism</h3>
+<p>Fully test the website's primary authentication functions. This should identify how accounts are issued, created or changed and how passwords are recovered, reset, or changed. Additionally knowledge of any elevated privilege authentication and authentication protection measures should be known. These precursors are necessary to be able to compare with any alternative channels.</p>
+<h3 id="identify-other-channels">Identify Other Channels</h3>
+<p>Other channels can be found by using the following methods:</p>
+<ul>
+<li>Reading site content, especially the home page, contact us, help pages, support articles and FAQs, T&amp;Cs, privacy notices, the robots.txt file and any sitemap.xml files.</li>
+<li>Searching HTTP proxy logs, recorded during previous information gathering and testing, for strings such as "mobile", "Android", blackberry", "ipad", "iphone", "mobile app", "e-reader", "wireless", "auth", "sso", "single sign on" in URL paths and body content.</li>
+<li>Use search engines to find different websites from the same organization, or using the same domain name, that have similar home page content or which also have authentication mechanisms.</li>
+</ul>
+<p>For each possible channel confirm whether user accounts are shared across these, or provide access to the same or similar functionality.</p>
+<h3 id="enumerate-authentication-functionality">Enumerate Authentication Functionality</h3>
+<p>For each alternative channel where user accounts or functionality are shared, identify if all the authentication functions of the primary channel are available, and if anything extra exists. It may be useful to create a grid like the one below:</p>
+<table>
+<thead>
+<tr>
+<th>Primary</th>
+<th>Mobile</th>
+<th>Call Center</th>
+<th>Partner Website</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Register</td>
+<td>Yes</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Log in</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes(SSO)</td>
+</tr>
+<tr>
+<td>Log out</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Password reset</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>-</td>
+</tr>
+<tr>
+<td>-</td>
+<td>Change password</td>
+<td>-</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>In this example, mobile has an extra function "change password" but does not offer "log out". A limited number of tasks are also possible by phoning the call center. Call centers can be interesting, because their identity confirmation checks might be weaker than the website's, allowing this channel to be used to aid an attack against a user's account.</p>
+<p>While enumerating these it is worth taking note of how session management is undertaken, in case there is overlap across any channels (for example, cookies scoped to the same parent domain name, concurrent sessions allowed across channels, but not on the same channel).</p>
+<h3 id="review-and-test">Review and Test</h3>
+<p>Alternative channels should be mentioned in the testing report, even if they are marked as "information only" or "out of scope". In some cases the test scope might include the alternative channel (for example, because it is just another path on the target hostname), or may be added to the scope after discussion with the owners of all the channels. If testing is permitted and authorized, all the other authentication tests in this guide should then be performed, and compared against the primary channel.</p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<p>The test cases for all the other authentication tests should be utilized.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Ensure a consistent authentication policy is applied across all channels so that they are equally secure.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

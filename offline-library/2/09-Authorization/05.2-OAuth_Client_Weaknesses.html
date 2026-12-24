@@ -1,0 +1,90 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="oauth-client-weaknesses">OAuth Client Weaknesses</h1>
+<h2 id="summary">Summary</h2>
+<p>OAuth grants access rights on resources to clients. This allows them to act on behalf of the resource owner. The client receives the authorization code and refresh token in the token exchange and stores them.</p>
+<p>Failure to protect the token exchange and credentials may result in unauthorized resource access and the elevation of privileges.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify weaknesses in the OAuth client.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>In order to test for client weaknesses, you will aim to:</p>
+<ol>
+<li>Retrieve credentials used for authorization.</li>
+<li>Grant yourself access to arbitrary resources through forced browsing.</li>
+<li>Bypass the authorization.</li>
+</ol>
+<h3 id="exposed-client-secret">Exposed Client Secret</h3>
+<p>The client secret is used to authenticate the client against the Authorization Server (AS) in order to prove that the client is a trusted origin.</p>
+<p>Public clients are generally not able to store the client secret securely.</p>
+<p>To identify the client secret in client-side code, conduct reconnaissance on the client-side code.</p>
+<ol>
+<li>Browse to the application.</li>
+<li>Open the browser's developer tools.</li>
+<li>Navigate to the Debugger Tab.</li>
+<li>Press Ctrl+Shift+F to open the search.</li>
+<li>Search for terms similar to <code>client-secret</code> and determine if any are found.</li>
+</ol>
+<p>If this is not successful, you can also:</p>
+<ol>
+<li>Step through the authorization process with an HTTP intercepting proxy like ZAP.</li>
+<li>Retrieve the client secret from the URI in the parameter <code>client-secret</code>.</li>
+<li>Replace the search term in the above search with the value of the client secret and determine if it is exposed.</li>
+</ol>
+<h3 id="improper-token-storage">Improper Token Storage</h3>
+<p>The client receives access tokens and ideally stores them in a location where those tokens can be protected from attackers.</p>
+<p>Confidential clients should store tokens in volatile memory to prevent access through other attacks such as local file inclusion, attackers who are able to access the environment, or SQL Injection attacks.</p>
+<p>Public clients, such as single-page applications, do not have the possibility of storing tokens securely. For example, a cross-site scripting attack allows attackers to access credentials stored in the browser.</p>
+<p>Public clients may store tokens in the browsers session storage or in a cookie, but not in the local storage. To determine if tokens are improperly stored:</p>
+<ol>
+<li>Browse to the application.</li>
+<li>Retrieve an access token.</li>
+<li>Open the browser's developer tools.</li>
+<li>Navigate to the Application Tab.</li>
+<li>Locate the Local Storage and view stored data.</li>
+<li>Locate the Session Storage and view stored data.</li>
+<li>Locate the Cookie Store and view stored data.</li>
+</ol>
+<h3 id="access-token-injection">Access Token Injection</h3>
+<p>This attack is only possible when the client uses a response type that directly issues an access token to the client. This occurs with the grant types Implicit Flows, Resource Owner Password Credential, and machine-to-machine flows. See <a href="05-OAuth_Weaknesses.html">OAuth Weaknesses</a> for further description.</p>
+<p>Access token injection is successful when an access token is leaked to an attacker and then used to authenticate with the legitimate client.</p>
+<p>To test for access token injection, follow the steps below. In this example, the authorization token (<code>ZXhhbXBsZQo=</code>) was leaked.</p>
+<ol>
+<li>Intercept the traffic between the client and the authorization server.</li>
+<li>Start an OAuth flow with a client using the Implicit Flow grant type.</li>
+<li>Inject the stolen access token:<ul>
+<li>Send a forged authorization response with the stolen access token (<code>ZXhhbXBsZQo=</code>) to the client.</li>
+<li>Intercept a valid authorization response and replace the access token (<code>dGVzdGluZwo=</code>) with the leaked one (<code>ZXhhbXBsZQo=</code>).</li>
+</ul>
+</li>
+</ol>
+<p>\
+<em>Figure 9.5.2-1: Access Token Injection Flow</em></p>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../10-Session_Management/05-Cross_Site_Request_Forgery.html">Cross Site Request Forgery</a></li>
+<li><a href="../15-Client-side/04-Client-side_URL_Redirect.html">Client-side URL Redirect</a></li>
+<li><a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a></li>
+<li><a href="../15-Client-side/08-Clickjacking.html">Clickjacking</a></li>
+<li><a href="../15-Client-side/07-Cross_Origin_Resource_Sharing.html">Cross Origin Resource Sharing</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Use a client secret only if the client has the ability to store it securely.</li>
+<li>Follow best practices to store tokens securely. Treat them with the same security considerations as other credentials.</li>
+<li>Avoid deprecated OAuth grant types. See <a href="05-OAuth_Weaknesses.html">OAuth Weaknesses</a> for further description.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/releases">BurpSuite</a></li>
+<li><a href="https://github.com/akabe1/OAUTHScan">OAUTHScan</a>, a Burp Suite extension with passive and active checks for OAuth and OpenID Connect flows</li>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://oauth.net/articles/authentication/">User Authentication with OAuth 2.0</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6749">The OAuth 2.0 Authorization Framework</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6750">The OAuth 2.0 Authorization Framework: Bearer Token Usage</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6819">OAuth 2.0 Threat Model and Security Considerations</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9700">OAuth 2.0 Security Best Current Practice</a></li>
+<li><a href="https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce">Authorization Code Flow with Proof Key for Code Exchange</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

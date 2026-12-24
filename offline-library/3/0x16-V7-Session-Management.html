@@ -1,0 +1,196 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="v7-session-management">V7 Session Management</h1>
+<h2 id="control-objective">Control Objective</h2>
+<p>Session management mechanisms allow applications to correlate user and device interactions over time, even when using stateless communication protocols (such as HTTP). Modern applications may use multiple session tokens with distinct characteristics and purposes. A secure session management system is one that prevents attackers from obtaining, utilizing, or otherwise abusing a victim's session. Applications maintaining sessions must ensure that the following high-level session management requirements are met:</p>
+<ul>
+<li>Sessions are unique to each individual and cannot be guessed or shared.</li>
+<li>Sessions are invalidated when no longer required and are timed out during periods of inactivity.</li>
+</ul>
+<p>Many of the requirements in this chapter relate to selected <a href="https://pages.nist.gov/800-63-4/">NIST SP 800-63 Digital Identity Guidelines</a> controls, focusing on common threats and commonly exploited authentication weaknesses.</p>
+<p>Note that requirements for specific implementation details of certain session management mechanisms can be found elsewhere:</p>
+<ul>
+<li>HTTP Cookies are a common mechanism for securing session tokens. Specific security requirements for cookies can be found in the "Web Frontend Security" chapter.</li>
+<li>Self-contained tokens are frequently used as a way of maintaining sessions. Specific security requirements can be found in the "Self-contained Tokens" chapter.</li>
+</ul>
+<h2 id="v71-session-management-documentation">V7.1 Session Management Documentation</h2>
+<p>There is no single pattern that suits all applications. Therefore, it is not feasible to define universal boundaries and limits that suit all cases. A risk analysis with documented security decisions related to session handling must be conducted as a prerequisite to implementation and testing. This ensures that the session management system is tailored to the specific requirements of the application.</p>
+<p>Regardless of whether a stateful or "stateless" session mechanism is chosen, the analysis must be complete and documented to demonstrate that the selected solution is capable of satisfying all relevant security requirements. Interaction with any Single Sign-on (SSO) mechanisms in use should also be considered.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>7.1.1</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that the user's session inactivity timeout and absolute maximum session lifetime are documented, are appropriate in combination with other controls, and that the documentation includes justification for any deviations from NIST SP 800-63B reauthentication requirements.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.1.2</strong></td>
+<td style="text-align: left;">Verify that the documentation defines how many concurrent (parallel) sessions are allowed for one account as well as the intended behaviors and actions to be taken when the maximum number of active sessions is reached.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.1.3</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that all systems that create and manage user sessions as part of a federated identity management ecosystem (such as SSO systems) are documented along with controls to coordinate session lifetimes, termination, and any other conditions that require reauthentication.</td>
+<td style="text-align: center;">2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v72-fundamental-session-management-security">V7.2 Fundamental Session Management Security</h2>
+<p>This section satisfies the essential requirements of secure sessions by verifying that session tokens are securely generated and validated.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>7.2.1</strong></td>
+<td style="text-align: left;">Verify that the application performs all session token verification using a trusted, backend service.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.2.2</strong></td>
+<td style="text-align: left;">Verify that the application uses either self-contained or reference tokens that are dynamically generated for session management, i.e. not using static API secrets and keys.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.2.3</strong></td>
+<td style="text-align: left;">Verify that if reference tokens are used to represent user sessions, they are unique and generated using a cryptographically secure pseudo-random number generator (CSPRNG) and possess at least 128 bits of entropy.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.2.4</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that the application generates a new session token on user authentication, including reauthentication, and terminates the current session token.</td>
+<td style="text-align: center;">1</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v73-session-timeout">V7.3 Session Timeout</h2>
+<p>Session timeout mechanisms serve to minimize the window of opportunity for session hijacking and other forms of session abuse. Timeouts must satisfy documented security decisions.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>7.3.1</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that there is an inactivity timeout such that reauthentication is enforced according to risk analysis and documented security decisions.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.3.2</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that there is an absolute maximum session lifetime such that reauthentication is enforced according to risk analysis and documented security decisions.</td>
+<td style="text-align: center;">2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v74-session-termination">V7.4 Session Termination</h2>
+<p>Session termination may be handled either by the application itself or by the SSO provider if the SSO provider is handling session management instead of the application. It may be necessary to decide whether the SSO provider is in scope when considering the requirements in this section as some may be controlled by the provider.</p>
+<p>Session termination should result in requiring reauthentication and be effective across the application, federated login (if present), and any relying parties.</p>
+<p>For stateful session mechanisms, termination typically involves invalidating the session on the backend. In the case of self-contained tokens, additional measures are required to revoke or block these tokens, as they may otherwise remain valid until expiration.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>7.4.1</strong></td>
+<td style="text-align: left;">Verify that when session termination is triggered (such as logout or expiration), the application disallows any further use of the session. For reference tokens or stateful sessions, this means invalidating the session data at the application backend. Applications using self-contained tokens will need a solution such as maintaining a list of terminated tokens, disallowing tokens produced before a per-user date and time or rotating a per-user signing key.</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.4.2</strong></td>
+<td style="text-align: left;">Verify that the application terminates all active sessions when a user account is disabled or deleted (such as an employee leaving the company).</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.4.3</strong></td>
+<td style="text-align: left;">Verify that the application gives the option to terminate all other active sessions after a successful change or removal of any authentication factor (including password change via reset or recovery and, if present, an MFA settings update).</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.4.4</strong></td>
+<td style="text-align: left;">Verify that all pages that require authentication have easy and visible access to logout functionality.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.4.5</strong></td>
+<td style="text-align: left;">Verify that application administrators are able to terminate active sessions for an individual user or for all users.</td>
+<td style="text-align: center;">2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v75-defenses-against-session-abuse">V7.5 Defenses Against Session Abuse</h2>
+<p>This section provides requirements to mitigate the risk posed by active sessions that are either hijacked or abused through vectors that rely on the existence and capabilities of active user sessions. For example, using malicious content execution to force an authenticated victim browser to perform an action using the victim's session.</p>
+<p>Note that the level-specific guidance in the "Authentication" chapter should be taken into account when considering requirements in this section.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>7.5.1</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that the application requires full reauthentication before allowing modifications to sensitive account attributes which may affect authentication such as email address, phone number, MFA configuration, or other information used in account recovery.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.5.2</strong></td>
+<td style="text-align: left;">Verify that users are able to view and (having authenticated again with at least one factor) terminate any or all currently active sessions.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.5.3</strong></td>
+<td style="text-align: left;">Verify that the application requires further authentication with at least one factor or secondary verification before performing highly sensitive transactions or operations.</td>
+<td style="text-align: center;">3</td>
+</tr>
+</tbody>
+</table>
+<h2 id="v76-federated-reauthentication">V7.6 Federated Reauthentication</h2>
+<p>This section relates to those writing Relying Party (RP) or Identity Provider (IdP) code. These requirements are derived from the <a href="https://pages.nist.gov/800-63-4/sp800-63c.html">NIST SP 800-63C</a> for Federation &amp; Assertions.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">#</th>
+<th style="text-align: left;">Description</th>
+<th style="text-align: center;">Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>7.6.1</strong></td>
+<td style="text-align: left;">[P:GRAMMAR] Verify that session lifetime and termination between Relying Parties (RPs) and Identity Providers (IdPs) behave as documented, requiring reauthentication as necessary such as when the maximum time between IdP authentication events is reached.</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>7.6.2</strong></td>
+<td style="text-align: left;">Verify that creation of a session requires either the user's consent or an explicit action, preventing the creation of new application sessions without user interaction.</td>
+<td style="text-align: center;">2</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<p>For more information, see also:</p>
+<ul>
+<li><a href="https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/06-Session_Management_Testing">OWASP Web Security Testing Guide: Session Management Testing</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP Session Management Cheat Sheet</a></li>
+</ul><hr><small>From github.com/OWASP/ASVS, CC BY-SA 4.0. Converted to HTML; images removed.</small>

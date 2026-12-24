@@ -1,0 +1,252 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="graphql-cheat-sheet">GraphQL Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p><a href="https://graphql.org">GraphQL</a> is an open source query language originally developed by Facebook that can be used to build APIs as an alternative to REST and SOAP. It has gained popularity since its inception in 2012 because of the native flexibility it offers to those building and calling the API. There are GraphQL servers and clients implemented in various languages. <a href="https://graphql.org/community/foundation/members/">Many companies</a> use GraphQL including GitHub, Credit Karma, Intuit, and PayPal.</p>
+<p>This Cheat Sheet provides guidance on the various areas that need to be considered when working with GraphQL:</p>
+<ul>
+<li>Apply proper <a href="Input_Validation_Cheat_Sheet.html">input validation</a> checks on all incoming data.</li>
+<li>Expensive queries will lead to <a href="Denial_of_Service_Cheat_Sheet.html">Denial of Service (DoS)</a>, so add checks to limit or prevent queries that are too expensive.</li>
+<li>Ensure that the API has proper <a href="Access_Control_Cheat_Sheet.html">access control</a> checks.</li>
+<li>Disable insecure default configurations (<em>e.g.</em> excessive errors, introspection, GraphiQL, etc.).</li>
+</ul>
+<h2 id="common-attacks">Common Attacks</h2>
+<ul>
+<li><a href="https://github.com/OWASP/API-Security/blob/master/editions/2019/en/0xa8-injection.md">Injection</a> - this usually includes but is not limited to:<ul>
+<li><a href="https://owasp.org/www-community/attacks/SQL_Injection">SQL</a> and <a href="https://www.netsparker.com/blog/web-security/what-is-nosql-injection/">NoSQL</a> injection</li>
+<li><a href="https://owasp.org/www-community/attacks/Command_Injection">OS Command injection</a></li>
+<li><a href="https://portswigger.net/web-security/ssrf">SSRF</a> and <a href="https://owasp.org/www-community/vulnerabilities/CRLF_Injection">CRLF</a> <a href="https://www.acunetix.com/websitesecurity/crlf-injection/">injection</a>/<a href="https://portswigger.net/web-security/request-smuggling">Request</a> <a href="https://www.pentestpartners.com/security-blog/http-request-smuggling-a-how-to/">Smuggling</a></li>
+</ul>
+</li>
+<li><a href="https://owasp.org/www-community/attacks/Denial_of_Service">DoS</a> (<a href="https://www.cloudflare.com/learning/ddos/glossary/denial-of-service/">Denial of Service</a>)</li>
+<li>Abuse of broken authorization: either <a href="https://github.com/OWASP/API-Security/blob/master/editions/2019/en/0xa1-broken-object-level-authorization.md">improper</a> or <a href="https://github.com/OWASP/API-Security/blob/master/editions/2019/en/0xa3-excessive-data-exposure.md">excessive</a> access, including <a href="https://portswigger.net/web-security/access-control/idor">IDOR</a></li>
+<li>Batching Attacks, a GraphQL-specific method of brute force attack</li>
+<li>Abuse of insecure default configurations</li>
+</ul>
+<h2 id="best-practices-and-recommendations">Best Practices and Recommendations</h2>
+<p>For the original security analysis, see <a href="https://blog.doyensec.com/2018/05/17/graphql-security-overview.html">Doyensec's GraphQL security overview</a>.</p>
+<h3 id="input-validation">Input Validation</h3>
+<p>Adding strict input validation can help prevent against injection and DoS. The main design for GraphQL is that the user supplies one or more identifiers and the backend has a number of data fetchers making HTTP, DB, or other calls using the given identifiers. This means that user input will be included in HTTP requests, DB queries, or other requests/calls which provides opportunity for injection that could lead to various injection attacks or DoS.</p>
+<p>See the OWASP Cheat Sheets on <a href="Input_Validation_Cheat_Sheet.html">Input Validation</a> and general <a href="Injection_Prevention_Cheat_Sheet.html">injection prevention</a> for full details to best perform input validation and prevent injection.</p>
+<h4 id="general-practices">General Practices</h4>
+<p>Validate all incoming data to only allow valid values (i.e. allowlist).</p>
+<ul>
+<li>Use specific GraphQL <a href="https://graphql.org/learn/schema/#type-language">data types</a> such as <a href="https://graphql.org/learn/schema/#scalar-types">scalars</a> or <a href="https://graphql.org/learn/schema/#enumeration-types">enums</a>. Write custom GraphQL <a href="https://graphql.org/learn/validation/">validators</a> for more complex validations. <a href="https://itnext.io/custom-scalars-in-graphql-9c26f43133f3">Custom scalars</a> may also come in handy.</li>
+<li>Define <a href="https://graphql.org/learn/schema/#input-types">schemas for mutations input</a>.</li>
+<li><a href="Input_Validation_Cheat_Sheet.html#allowlist-vs-denylist">List allowed characters</a> - don't use a denylist<ul>
+<li>The stricter the list of allowed characters the better. A lot of times a good starting point is only allowing alphanumeric, non-unicode characters because it will disallow many attacks.</li>
+</ul>
+</li>
+<li>To properly handle unicode input, use a <a href="Input_Validation_Cheat_Sheet.html#validating-free-form-unicode-text">single internal character encoding</a></li>
+<li>Gracefully <a href="Error_Handling_Cheat_Sheet.html">reject invalid input</a>, being careful not to reveal excessive information about how the API and its validation works.</li>
+</ul>
+<h4 id="injection-prevention">Injection Prevention</h4>
+<p>When handling input meant to be passed to another interpreter (<em>e.g.</em> SQL/NoSQL/ORM, OS, LDAP, XML):</p>
+<ul>
+<li>Always choose libraries/modules/packages offering safe APIs, such as parameterized statements.<ul>
+<li>Ensure that you follow the documentation so you are properly using the tool</li>
+<li>Using ORMs and ODMs are a good option but they must be used properly to avoid flaws such as <a href="https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05.7-Testing_for_ORM_Injection">ORM injection</a>.</li>
+</ul>
+</li>
+<li>If such tools are not available, always escape/encode input data according to best practices of the target interpreter<ul>
+<li>Choose a well-documented and actively maintained escaping/encoding library. Many languages and frameworks have this functionality built-in.</li>
+</ul>
+</li>
+</ul>
+<p>For more information see the below pages:</p>
+<ul>
+<li><a href="SQL_Injection_Prevention_Cheat_Sheet.html">SQL Injection Prevention</a></li>
+<li><a href="https://www.netsparker.com/blog/web-security/what-is-nosql-injection/">NoSQL Injection Prevention</a></li>
+<li><a href="LDAP_Injection_Prevention_Cheat_Sheet.html">LDAP Injection Prevention</a></li>
+<li><a href="OS_Command_Injection_Defense_Cheat_Sheet.html">OS Command Injection Prevention</a></li>
+<li><a href="XML_Security_Cheat_Sheet.html">XML Security</a> and <a href="XML_External_Entity_Prevention_Cheat_Sheet.html">XXE Injection Prevention</a></li>
+</ul>
+<h4 id="process-validation">Process Validation</h4>
+<p>When using user input, even if sanitized and/or validated, it should not be used for certain purposes that would give a user control over data flow. For example, do not make an HTTP/resource request to a host that the user supplies (unless there is an absolute business need).</p>
+<h3 id="dos-prevention">DoS Prevention</h3>
+<p>DoS is an attack against the availability and stability of the API that can make it slow, unresponsive, or completely unavailable. This CS details several methods to limit the possibility of a DoS attack at the application level and other layers of the tech stack. There is also a CS dedicated to the topic of <a href="Denial_of_Service_Cheat_Sheet.html">DoS</a>.</p>
+<p>Here are recommendations specific to GraphQL to limit the potential for DoS:</p>
+<ul>
+<li>Add depth limiting to incoming queries</li>
+<li>Add amount limiting to incoming queries</li>
+<li>Add <a href="https://graphql.org/learn/pagination/">pagination</a> to limit the amount of data that can be returned in a single response</li>
+<li>Add reasonable timeouts at the application layer, infrastructure layer, or both</li>
+<li>Consider performing query cost analysis and enforcing a maximum allowed cost per query</li>
+<li>Enforce rate limiting on incoming requests per IP or user (or both) to prevent basic DoS attacks</li>
+<li>Implement the <a href="https://graphql.org/learn/best-practices/#server-side-batching-caching">batching and caching technique</a> on the server-side (Facebook's <a href="https://github.com/facebook/dataloader">DataLoader</a> can be used for this)</li>
+</ul>
+<h4 id="query-limiting-depth-amount">Query Limiting (Depth &amp; Amount)</h4>
+<p>In GraphQL each query has a depth (<em>e.g.</em> nested objects) and each object requested in a query can have an amount specified (<em>e.g.</em> 99999999 of an object). By default these can both be unlimited which may lead to a DoS. You should set limits on depth and amount to prevent DoS, but this usually requires a small custom implementation as it is not natively supported by GraphQL. See <a href="https://www.apollographql.com/blog/securing-your-graphql-api-from-malicious-queries">this</a> and <a href="https://www.howtographql.com/advanced/4-security/">this</a> page for more information about these attacks and how to add depth and amount limiting. Adding <a href="https://graphql.org/learn/pagination/">pagination</a> can also help performance.</p>
+<p>APIs using graphql-java can utilize the built-in <a href="https://github.com/graphql-java/graphql-java/blob/master/src/main/java/graphql/analysis/MaxQueryDepthInstrumentation.java">MaxQueryDepthInstrumentation</a> for depth limiting. APIs using JavaScript can use <a href="https://www.npmjs.com/package/graphql-depth-limit">graphql-depth-limit</a> to implement depth limiting and <a href="https://github.com/joonhocho/graphql-input-number">graphql-input-number</a> to implement amount limiting.</p>
+<p>Here is an example of a GraphQL query with depth N:</p>
+<pre><code class="language-javascript">query evil {            # Depth: 0
+  album(id: 42) {       # Depth: 1
+    songs {             # Depth: 2
+      album {           # Depth: 3
+        ...             # Depth: ...
+        album {id: N}   # Depth: N
+      }
+    }
+  }
+}
+</code></pre>
+<p>Here is an example of a GraphQL query requesting 99999999 of an object:</p>
+<pre><code class="language-javascript">query {
+  author(id: &quot;abc&quot;) {
+    posts(first: 99999999) {
+      title
+    }
+  }
+}
+</code></pre>
+<h4 id="timeouts">Timeouts</h4>
+<p>Adding timeouts can be a simple way to limit how many resources any single request can consume. But timeouts are not always effective since they may not activate until a malicious query has already consumed excessive resources. Timeout requirements will differ by API and data fetching mechanism; there isn't one timeout value that will work across the board.</p>
+<p>At the application level, timeouts can be added for queries and resolver functions. This option is usually more effective since the query/resolution can be stopped once the timeout is reached. GraphQL does not natively support query timeouts so custom code is required. See <a href="https://medium.com/workflowgen/graphql-query-timeout-and-complexity-management-fab4d7315d8d">this blog post</a> for more about using timeouts with GraphQL or the two examples below.</p>
+<p><em><strong>JavaScript Timeout Example</strong></em></p>
+<p>Code snippet from <a href="https://stackoverflow.com/a/53277955/1200388">this SO answer</a>:</p>
+<pre><code class="language-javascript">request.incrementResolverCount =  function () {
+    var runTime = Date.now() - startTime;
+    if (runTime &gt; 10000) {  // a timeout of 10 seconds
+      if (request.logTimeoutError) {
+        logger('ERROR', `Request ${request.uuid} query execution timeout`);
+      }
+      request.logTimeoutError = false;
+      throw 'Query execution has timeout. Field resolution aborted';
+    }
+    this.resolverCount++;
+  };
+</code></pre>
+<p><em><strong>Java Timeout Example using <a href="https://www.graphql-java.com/documentation/instrumentation">Instrumentation</a></strong></em></p>
+<pre><code class="language-java">public class TimeoutInstrumentation extends SimpleInstrumentation {
+    @Override
+    public DataFetcher&lt;?&gt; instrumentDataFetcher(
+            DataFetcher&lt;?&gt; dataFetcher, InstrumentationFieldFetchParameters parameters
+    ) {
+        return environment -&gt;
+            Observable.fromCallable(() -&gt; dataFetcher.get(environment))
+                .subscribeOn(Schedulers.computation())
+                .timeout(10, TimeUnit.SECONDS)  // timeout of 10 seconds
+                .blockingFirst();
+    }
+}
+</code></pre>
+<p><em><strong>Infrastructure Timeout</strong></em></p>
+<p>Another option to add a timeout that is usually easier is adding a timeout on an HTTP server (<a href="https://httpd.apache.org/docs/2.4/mod/core.html#timeout">Apache/httpd</a>, <a href="http://nginx.org/en/docs/http/ngx_http_core_module.html#send_timeout">nginx</a>), reverse proxy, or load balancer. However, infrastructure timeouts are often inaccurate and can be bypassed more easily than application-level ones.</p>
+<h4 id="query-cost-analysis">Query Cost Analysis</h4>
+<p>Query cost analysis involves assigning costs to the resolution of fields or types in incoming queries so that the server can reject queries that cost too much to run or will consume too many resources. This is not easy to implement and may not always be necessary but it is the most thorough approach to preventing DoS. See "Query Cost Analysis" in <a href="https://www.apollographql.com/blog/securing-your-graphql-api-from-malicious-queries">this blog post</a> for more details on implementing this control.</p>
+<p>Apollo recommends:</p>
+<blockquote>
+<p><strong>Before you go ahead and spend a ton of time implementing query cost analysis be certain you need it.</strong> Try to crash or slow down your staging API with a nasty query and see how far you get — maybe your API doesn’t have these kinds of nested relationships, or maybe it can handle fetching thousands of records at a time perfectly fine and doesn’t need query cost analysis!</p>
+</blockquote>
+<p>APIs using graphql-java can utilize the built-in <a href="https://github.com/graphql-java/graphql-java/blob/master/src/main/java/graphql/analysis/MaxQueryComplexityInstrumentation.java">MaxQueryComplexityInstrumentationto</a> to enforce max query complexity. APIs using JavaScript can utilize <a href="https://github.com/pa-bru/graphql-cost-analysis">graphql-cost-analysis</a> or <a href="https://github.com/4Catalyzer/graphql-validation-complexity">graphql-validation-complexity</a> to enforce max query cost.</p>
+<h4 id="rate-limiting">Rate Limiting</h4>
+<p>Limit incoming HTTP requests per client using a request-rate control, such as <a href="https://nginx.org/en/docs/http/ngx_http_limit_req_module.html">Nginx's <code>limit_req</code> module</a>. Apache's <a href="https://httpd.apache.org/docs/2.4/mod/mod_ratelimit.html"><code>mod_ratelimit</code></a> limits the transfer bandwidth of each response; it does not limit incoming request counts or aggregate traffic per client.</p>
+<p>HTTP request counts alone do not account for expensive queries or multiple operations in one request. Apply <a href="https://graphql.org/learn/security/#rate-limiting">GraphQL rate limits in the business logic layer</a>, together with <a href="#query-cost-analysis">query cost limits</a> and <a href="#mitigating-batching-attacks">batching limits</a>.</p>
+<h4 id="server-side-batching-and-caching">Server-side Batching and Caching</h4>
+<p>To increase efficiency of a GraphQL API and reduce its resource consumption, <a href="https://graphql.org/learn/best-practices/#server-side-batching-caching">the batching and caching technique</a> can be used to prevent making duplicate requests for pieces of data within a small time frame. Facebook's <a href="https://github.com/facebook/dataloader">DataLoader</a> tool is one way to implement this.</p>
+<h4 id="system-resource-management">System Resource Management</h4>
+<p>Not properly limiting the amount of resources your API can use (<em>e.g.</em> CPU or memory), may compromise your API responsiveness and availability, leaving it vulnerable to DoS attacks. Some limiting can be done at the operating system level.</p>
+<p>On Linux, a combination of <a href="https://en.wikipedia.org/wiki/Cgroups">Control Groups(cgroups)</a>, <a href="https://linuxhint.com/linux_ulimit_command/">User Limits (ulimits)</a>, and <a href="https://linuxcontainers.org/lxc/security/">Linux Containers (LXC)</a> can be used.</p>
+<p>However, containerization platforms tend to make this task much easier. See the resource limiting section in the <a href="Docker_Security_Cheat_Sheet.html#rule-7-limit-resources-memory-cpu-file-descriptors-processes-restarts">Docker Security Cheat Sheet</a> for how to prevent DoS when using containers.</p>
+<h3 id="access-control">Access Control</h3>
+<p>To ensure that a GraphQL API has proper access control, do the following:</p>
+<ul>
+<li>Always validate that the requester is authorized to view or mutate/modify the data they are requesting. This can be done with <a href="Authorization_Cheat_Sheet.html#prefer-attribute-and-relationship-based-access-control-over-rbac">RBAC</a> or other access control mechanisms.<ul>
+<li>This will prevent <a href="Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html">IDOR</a> issues, including both <a href="https://github.com/OWASP/API-Security/blob/master/editions/2019/en/0xa1-broken-object-level-authorization.md">BOLA</a> and <a href="https://github.com/OWASP/API-Security/blob/master/editions/2019/en/0xa5-broken-function-level-authorization.md">BFLA</a>.</li>
+</ul>
+</li>
+<li>Enforce authorization checks on both edges and nodes (see example <a href="https://hackerone.com/reports/489146">bug report</a> where nodes did not have authorization checks but edges did).</li>
+<li>Use <a href="https://graphql.org/learn/schema/#interfaces">Interfaces</a> and <a href="https://graphql.org/learn/schema/#union-types">Unions</a> to create structured, hierarchical data types which can be used to return more or fewer object properties, according to requester permissions.</li>
+<li>Query and Mutation <a href="https://graphql.org/learn/execution/#root-fields-resolvers">Resolvers</a> can be used to perform access control validation, possibly using some RBAC middleware.</li>
+<li><a href="https://graphql.org/learn/security/#introspection">Disable introspection queries</a> system-wide in any production or publicly accessible environments.</li>
+<li>Disable <a href="https://github.com/graphql/graphiql">GraphiQL</a> and other similar schema exploration tools in production or publicly accessible environments.</li>
+</ul>
+<h4 id="general-data-access">General Data Access</h4>
+<p>It's commonplace for GraphQL requests to include one or more direct IDs of objects in order to fetch or modify them. For example, a request for a certain picture may include the ID that is actually the primary key in the database for that picture. As with any request, the server must verify that the caller has access to the object they are requesting. But sometimes developers make the mistake of assuming that possession of the object's ID means the caller should have access. Failure to verify the requester's access in this case is called <a href="https://github.com/OWASP/API-Security/blob/master/editions/2019/en/0xa1-broken-object-level-authorization.md">Broken Object Level Authentication</a>, also known as <a href="Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html">IDOR</a>.</p>
+<p>It's possible for a GraphQL API to support access to objects using their ID even if that is not intended. Sometimes there are <code>node</code> or <code>nodes</code> or both fields in a query object, and these can be used to access objects directly by <code>ID</code>. You can check whether your schema has these fields by running this on the command-line (assuming that <code>schema.json</code> contains your GraphQL schema): <code>cat schema.json | jq ".data.__schema.types[] | select(.name==\"Query\") | .fields[] | .name" | grep node</code>. Removing these fields from the schema should disable the functionality, but you should always apply proper authorization checks to verify the caller has access to the object they are requesting.</p>
+<h4 id="query-access-data-fetching">Query Access (Data Fetching)</h4>
+<p><a href="https://labs.detectify.com/crowdsource-community/graphql-abuse-bypass-account-level-permissions-through-parameter-smuggling/">Detectify's New Relic disclosure</a> illustrates why field access must respect account permissions.</p>
+<p>As part of a GraphQL API there will be various data fields that can be returned. One thing to consider is if you want different levels of access around these fields. For example, you may only want certain consumers to be able to fetch certain data fields rather than allowing all consumers to be able to retrieve all available fields. This can be done by adding a check in the code to ensure that the requester should be able to read a field they are trying to fetch.</p>
+<h4 id="mutation-access-data-manipulation">Mutation Access (Data Manipulation)</h4>
+<p>For an original case study, see <a href="https://www.pentestpartners.com/security-blog/pwning-wordpress-graphql/">Pen Test Partners' WordPress GraphQL disclosure</a>.</p>
+<p>GraphQL supports mutation, or manipulation of data, in addition to its most common use case of data fetching. If an API implements/allows mutation then there may need to be access controls put in place to restrict which consumers, if any, can modify data through the API. Setups that require mutation access control would include APIs where only read access is intended for requesters or where only certain parties should be able to modify certain fields.</p>
+<h3 id="batching-attacks">Batching Attacks</h3>
+<p>GraphQL supports batching requests, also known as <a href="https://www.apollographql.com/blog/batching-client-graphql-queries">query batching</a>. This lets callers to either batch multiple queries or batch requests for multiple object instances in a single network call, which allows for what is called a <a href="https://lab.wallarm.com/graphql-batching-attack/">batching attack</a>. This is a form of brute force attack, specific to GraphQL, that usually allows for faster and less detectable exploits. Here is the most common way to do query batching:</p>
+<pre><code class="language-javascript">[
+  {
+    query: &lt; query 0 &gt;,
+    variables: &lt; variables for query 0 &gt;,
+  },
+  {
+    query: &lt; query 1 &gt;,
+    variables: &lt; variables for query 1 &gt;,
+  },
+  {
+    query: &lt; query n &gt;
+    variables: &lt; variables for query n &gt;,
+  }
+]
+</code></pre>
+<p>And here is an example query of a single batched GraphQL call requesting multiple different instances of the <code>droid</code> object:</p>
+<pre><code class="language-javascript">query {
+  droid(id: &quot;2000&quot;) {
+    name
+  }
+  second:droid(id: &quot;2001&quot;) {
+    name
+  }
+  third:droid(id: &quot;2002&quot;) {
+    name
+  }
+}
+</code></pre>
+<p>In this case it could be used to enumerate every possible <code>droid</code> object that is stored on the server in very few network requests as opposed to a standard REST API where the requester would need to submit a different network request for every different <code>droid</code> ID they want to request. This type of attack can lead to the following issues:</p>
+<ul>
+<li>Application-level DoS attacks - A high number of queries or object requests in a single network call could cause a database to hang or exhaust other available resources (<em>e.g.</em> memory, CPU, downstream services).</li>
+<li>Enumeration of objects on the server, such as users, emails, and user IDs.</li>
+<li>Brute forcing passwords, 2 factor authentication codes (OTPs), session tokens, or other sensitive values.</li>
+<li>WAFs, RASPs, IDS/IPS, SIEMs, or other security tooling will likely not detect these attacks since they only appear to be one single request rather than an a massive amount of network traffic.</li>
+<li>This attack will likely bypass existing rate limits in tools like Nginx or other proxies/gateways since they rely on looking at the raw number of requests.</li>
+</ul>
+<h4 id="mitigating-batching-attacks">Mitigating Batching Attacks</h4>
+<p>In order to mitigate this type of attack you should put limits on incoming requests at the code level so that they can be applied per request. There are 3 main options:</p>
+<ul>
+<li>Add object request rate limiting in code</li>
+<li>Prevent batching for sensitive objects</li>
+<li>Limit the number of queries that can run at one time</li>
+</ul>
+<p>One option is to create a code-level rate limit on how many objects that callers can request. This means the backend would track how many different object instances the caller has requested, so that they will be blocked after requesting too many objects even if they batch the object requests in a single network call. This replicates a network-level rate limit that a WAF or other tool would do.</p>
+<p>Another option is to prevent batching for sensitive objects that you don't want to be brute forced, such as usernames, emails, passwords, OTPs, session tokens, etc. This way an attacker is forced to attack the API like a REST API and make a different network call per object instance. This is not supported natively so it will require a custom solution. However once this control is put in place other standard controls will function normally to help prevent any brute forcing.</p>
+<p>Limiting the number of operations that can be batched and run at once is another option to mitigate GraphQL batching attacks leading to DoS. This is not a silver bullet though and should be used in conjunction with other methods.</p>
+<h3 id="secure-configurations">Secure Configurations</h3>
+<p>By default, most GraphQL implementations have some insecure default configurations which should be changed:</p>
+<ul>
+<li>Don't return excessive error messages (<em>e.g.</em> disable stack traces and debug mode).</li>
+<li>Disable or restrict Introspection and GraphiQL based on your needs.</li>
+<li>Suggestion of mis-typed fields if the introspection is disabled</li>
+</ul>
+<h4 id="introspection-graphiql">Introspection + GraphiQL</h4>
+<p>GraphQL Often comes by default with introspection and/or GraphiQL enabled and not requiring authentication. This allows the consumer of your API to learn everything about your API, schemas, mutations, deprecated fields and sometimes unwanted "private fields".</p>
+<p>This might be an intended configuration if your API is designed to be consumed by external clients, but can also be an issue if the API was designed to be used internally only. Although security by obscurity is not recommended, it might be a good idea to consider removing the Introspection to avoid any leak.
+If your API is publicly consumed, you might want to consider disabling it for not authenticated or unauthorized users.</p>
+<p>For internal API, the easiest approach is to just disable introspection system-wide. See <a href="https://www.apollographql.com/docs/apollo-server/api/apollo-server#introspection">Apollo Server's <code>introspection</code> option</a> or consult your GraphQL implementation's documentation to learn how to disable introspection altogether. If your implementation does not natively support disabling introspection or if you would like to allow some consumers/roles to have this access, you can build a filter in your service to only allow approved consumers to access the introspection system.</p>
+<p>Keep in mind that even if introspection is disabled, attackers can still guess fields by brute forcing them. Furthermore, GraphQL has a built-in feature to return a hint when a field name that the requester provides is similar (but incorrect) to an existing field (<em>e.g.</em> request has <code>usr</code> and the response will ask <code>Did you mean "user?"</code>). You should consider disabling this feature if you have disabled the introspection, to decrease the exposure, but not all implementations of GraphQL support doing so. <a href="https://github.com/szski/shapeshifter">Shapeshifter</a> is one tool that <a href="https://www.youtube.com/watch?v=NPDp7GHmMa0&amp;t=2580">should be able to do this</a>.</p>
+<p><em><strong>Disable Introspection - Java</strong></em></p>
+<pre><code class="language-Java">GraphQLSchema schema = GraphQLSchema.newSchema()
+    .query(StarWarsSchema.queryType)
+    .fieldVisibility( NoIntrospectionGraphqlFieldVisibility.NO_INTROSPECTION_FIELD_VISIBILITY )
+    .build();
+</code></pre>
+<p><em><strong>Disable Introspection &amp; GraphiQL - JavaScript</strong></em></p>
+<p>For existing applications using the <a href="https://github.com/graphql/express-graphql#this-library-is-deprecated">deprecated <code>express-graphql</code> middleware</a>, this illustration assumes <code>NoIntrospection</code> is an imported introspection-denying validation rule. Use a maintained server implementation for new applications.</p>
+<pre><code class="language-javascript">app.use('/graphql', graphqlHTTP({
+  schema: MySessionAwareGraphQLSchema,
+  validationRules: [NoIntrospection],
+  graphiql: process.env.NODE_ENV === 'development',
+}));
+</code></pre>
+<h4 id="dont-return-excessive-errors">Don't Return Excessive Errors</h4>
+<p>GraphQL APIs in production shouldn't return stack traces or be in debug mode. Doing this is implementation specific, but using middleware is one popular way to have better control over errors the server returns. To <a href="https://www.apollographql.com/docs/apollo-server/data/errors/">omit stack traces</a> with Apollo Server, pass <code>includeStacktraceInErrorResponses: false</code> to its constructor. When this option is unspecified, <code>NODE_ENV=production</code> or <code>NODE_ENV=test</code> suppresses stack traces by default; error messages still require separate masking. However, if you would like to log the stack trace internally without returning it to the user see <a href="https://www.apollographql.com/docs/apollo-server/data/errors/#masking-and-logging-errors">here</a> for how to mask and log errors so they are available to the developers but not callers of the API.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://graphql.org/learn/security/">GraphQL: Security</a></li>
+<li><a href="https://graphql.org/learn/authorization/">GraphQL: Authorization</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

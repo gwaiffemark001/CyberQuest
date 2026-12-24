@@ -1,0 +1,236 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="additional-browser-security-controls">Additional Browser Security Controls</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CONF-12</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Security headers play a vital role in protecting web applications from a wide range of attacks, including Cross-Site Scripting (XSS), Clickjacking, and data injection attacks. These headers instruct the browser on how to handle security-related aspects of a website’s communication, reducing exposure to known attack vectors. However, misconfigurations can lead to vulnerabilities, weakening the intended security protections or rendering them ineffective. This section outlines common security header misconfigurations, their risks, and how to properly test for them. It also covers Subresource Integrity (SRI), which protects the application from changes to scripts and style sheets loaded from third parties.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify improperly configured security headers.</li>
+<li>Assess the impact of misconfigured security headers.</li>
+<li>Validate the correct implementation of required security headers.</li>
+<li>Identify third-party scripts and style sheets and determine whether they are pinned with Subresource Integrity.</li>
+</ul>
+<h2 id="headers-covered-by-this-section">Headers Covered by This Section</h2>
+<p>Per the <a href="https://owasp.org/projects/secure-headers-project">OWASP Secure Headers Project</a>, this section covers the security headers not addressed elsewhere in this guide's other CONF tests:</p>
+<ul>
+<li>X-Frame-Options (and its successor, the <code>frame-ancestors</code> CSP directive): clickjacking protection.</li>
+<li>X-Content-Type-Options: prevents MIME-sniffing.</li>
+<li>Referrer-Policy: controls referrer leakage.</li>
+<li>Permissions-Policy: restricts browser feature/API access.</li>
+<li>Cross-Origin-Opener-Policy (COOP) and Cross-Origin-Embedder-Policy (COEP): process isolation, required for cross-origin isolation.</li>
+<li>Clear-Site-Data: clears browsing data (cache, cookies, storage) on logout/sensitive transitions.</li>
+<li>Integrity-Policy: requires integrity metadata for scripts and style sheets, see <a href="#subresource-integrity-and-third-party-resources">Subresource Integrity and Third-Party Resources</a>.</li>
+</ul>
+<p>Deprecated, do not recommend: <code>X-XSS-Protection</code> is deprecated and disabled or removed in modern browsers; it can itself introduce XSS in older browsers. Use CSP instead. Similarly, <code>Public-Key-Pins</code> (HPKP) is deprecated; see the Legacy/Deprecated Headers bullet below.</p>
+<h2 id="common-security-header-misconfigurations">Common Security Header Misconfigurations</h2>
+<ul>
+<li>Security Header with an Empty Value: Headers that are present but lack a value may be ignored by browsers, making them ineffective.</li>
+<li>Security Header with an Invalid Value or Name (Typos): Incorrect header names or misspellings result in headers not being recognized or enforced.</li>
+<li>Overpermissive Security Headers: Headers configured too broadly (e.g., using wildcard characters <code>*</code> or overly permissive directives) can leak information or allow access to resources beyond the intended scope.</li>
+<li>Duplicate Security Headers: Multiple occurrences of the same header with conflicting values can lead to unpredictable browser behavior, potentially disabling the security measures entirely.</li>
+<li>Legacy or Deprecated Headers: Inclusion of obsolete headers (e.g., HPKP, <code>X-XSS-Protection</code>) or directives (e.g., <code>ALLOW-FROM</code> in X-Frame-Options) that are no longer supported by modern browsers may create unnecessary risks.</li>
+<li>Invalid Placement of Security Headers: Some headers are only effective under specific conditions. For example, headers like HSTS must be delivered over HTTPS; if sent over HTTP, they become ineffective.</li>
+<li>META Tag Handling Mistakes: In cases where security policies such as Content-Security-Policy (CSP) are enforced via both HTTP headers and META tags (using <code>http-equiv</code>), there is a risk that the META tag value might override or conflict with the secure logic defined in the HTTP header. This can lead to a scenario where an insecure policy inadvertently takes precedence, weakening the overall security posture.</li>
+<li>Hop-by-Hop Header Injection: Occurs when intermediaries incorrectly process the <code>Connection</code> header, allowing attackers to list and "strip" sensitive internal security headers (like <code>X-Forwarded-For</code>) before the request reaches the back end.</li>
+</ul>
+<h2 id="risks-of-misconfigured-security-headers">Risks of Misconfigured Security Headers</h2>
+<ul>
+<li>Reduced Effectiveness: Misconfigured headers might not provide the intended protection, leaving the application vulnerable to attacks such as XSS, Clickjacking, or CORS-related exploits.</li>
+<li>Breakage of Security Measures: Duplicate headers or conflicting directives can result in browsers ignoring the HTTP security headers entirely, thereby disabling the intended protections.</li>
+<li>Introduction of New Attack Vectors: The use of legacy or deprecated headers may introduce risks rather than mitigate them if modern browsers no longer support the intended security measures.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="fetch-and-review-http-security-headers">Fetch and Review HTTP Security Headers</h3>
+<p>To inspect the security headers used by an application, employ the following methods:</p>
+<ul>
+<li>Intercepting Proxies: Use tools such as Burp Suite to analyze server responses.</li>
+<li>Command-line Tools: Execute a curl command to retrieve HTTP response headers: <code>curl -I https://example.com</code><ul>
+<li>Sometimes the web application will redirect to a new page, in order to follow redirect use the following command:<code>curl -L -I https://example.com</code></li>
+<li>Some Firewalls may block curl's default User-Agent and some TLS/SSL errors will also prevent it from returning the correct information, in this case you could try to use the following command:
+<code>curl -I -L -k --user-agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36" https://example.com</code></li>
+</ul>
+</li>
+<li>Browser Developer Tools: Open developer tools (F12), navigate to the <strong>Network</strong> tab, select a request, and view the <strong>Headers</strong> section.</li>
+</ul>
+<h3 id="check-individual-headers-against-recommended-values">Check Individual Headers Against Recommended Values</h3>
+<p>For each header, confirm it is present and its value matches current guidance (see <a href="https://owasp.org/projects/secure-headers-project">OWASP Secure Headers Project</a> for the authoritative reference table):</p>
+<pre><code class="language-http">X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=()
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Clear-Site-Data: &quot;cache&quot;,&quot;cookies&quot;,&quot;storage&quot;
+</code></pre>
+<ul>
+<li>Flag <code>X-XSS-Protection</code> if present - it is deprecated; confirm CSP is used instead for XSS mitigation.</li>
+<li>Flag <code>X-Frame-Options: ALLOW-FROM ...</code> - unsupported by modern browsers; recommend the CSP <code>frame-ancestors</code> directive.</li>
+<li>Confirm <code>Clear-Site-Data</code> is only sent where appropriate (e.g., logout endpoints), since it is destructive to client-side state.</li>
+</ul>
+<h3 id="check-for-overly-permissive-security-headers">Check for Overly Permissive Security Headers</h3>
+<ul>
+<li>Identify Risky Headers: Look for headers that could allow excessive access, such as:</li>
+<li>
+<p>Evaluate Directives: Verify whether strict directives are enforced. For example, an overpermissive setup might appear as:</p>
+<p><code>http
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Credentials: true
+X-Permitted-Cross-Domain-Policies: all
+Referrer-Policy: unsafe-url</code></p>
+<p>A safe configuration would look like:</p>
+<p><code>http
+Access-Control-Allow-Origin: {theallowedoriginurl}
+X-Permitted-Cross-Domain-Policies: none
+Referrer-Policy: no-referrer</code></p>
+<p>Note that <code>X-Permitted-Cross-Domain-Policies</code> only affects legacy Adobe clients (Flash, Acrobat/Reader) that load <code>crossdomain.xml</code> policy files. Browsers no longer support Flash, so <code>none</code> is a low-cost defense-in-depth setting rather than a primary control.</p>
+</li>
+<li>
+<p>Cross-Reference Documentation: Use resources such as the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers">Mozilla Developer Network: Security Headers</a> to review secure and insecure directives.</p>
+</li>
+</ul>
+<h3 id="check-for-duplicate-deprecated-obsolete-headers">Check for Duplicate, Deprecated / Obsolete Headers</h3>
+<ul>
+<li>Duplicate Headers: Ensure that the same header is not defined multiple times with conflicting values.</li>
+<li>Obsolete Headers: Identify and remove deprecated headers (e.g., HPKP) and outdated directives (e.g., <code>ALLOW-FROM</code> in X-Frame-Options). Refer to sources like <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options">Mozilla Developer Network: X-Frame-Options</a> for current standards.</li>
+</ul>
+<h3 id="confirm-proper-placement-of-security-headers">Confirm Proper Placement of Security Headers</h3>
+<ul>
+<li>Protocol-Specific Requirements: Validate that headers intended for secure contexts (e.g., HSTS) are delivered only under appropriate conditions (i.e., over HTTPS).</li>
+<li>Conditional Delivery: Some headers may only be effective under specific circumstances. Verify that these conditions are met for the header to function as intended.</li>
+</ul>
+<h3 id="evaluate-meta-tag-handling">Evaluate META Tag Handling</h3>
+<ul>
+<li>Dual Enforcement Checks: When a security policy like CSP is applied through both an HTTP header and a META tag using <code>http-equiv</code>, confirm that the HTTP header (which is generally considered more authoritative) is not inadvertently overridden by the META tag.</li>
+<li>Review Browser Behavior: Test the application in various browsers to see if any differences occur due to the presence of conflicting directives. Where possible, avoid using dual definitions to prevent unintended security lapses.</li>
+</ul>
+<h3 id="test-for-header-stripping-hop-by-hop-injection">Test for Header Stripping (Hop-by-Hop Injection)</h3>
+<p>Attackers can exploit this by listing sensitive security headers inside the <code>Connection</code> header. The proxy, following the standard, strips these headers before forwarding the request to the back end. This can lead to:</p>
+<ul>
+<li>Bypassing IP-based Access Control Lists (ACLs).</li>
+<li>Bypassing Identity/Authentication checks performed at the edge.</li>
+<li>Disabling security features enforced by intermediary headers.</li>
+</ul>
+<h4 id="identification-of-internalsensitive-headers-reconnaissance">Identification of Internal/Sensitive Headers (Reconnaissance)</h4>
+<p>To perform this test, you first need to identify which headers are used by the internal infrastructure. You can identify them by:</p>
+<ul>
+<li>Triggering Error Pages: Send malformed requests to trigger error pages (404, 500), which might leak internal headers in the response.</li>
+<li>Reflection Endpoints: Search for debugging or "Echo" pages (e.g., <code>/phpinfo</code>, <code>/debug</code>, <code>/env</code>) that display all headers received by the back end.</li>
+<li>Header Guessing: Common targets include <code>X-Forwarded-For</code>, <code>X-Real-IP</code>, <code>X-Forwarded-Proto</code>, and <code>X-Authenticated-User</code>.</li>
+</ul>
+<h4 id="execution-of-the-injection">Execution of the Injection</h4>
+<p>Attempt to "strip" a target header by adding it as a value to the <code>Connection</code> header.</p>
+<h5 id="scenario-a-bypassing-ip-based-restrictions">Scenario A: Bypassing IP-based Restrictions</h5>
+<pre><code class="language-http">GET /admin HTTP/1.1
+Host: example.com
+X-Forwarded-For: 203.0.113.10
+Connection: close, X-Forwarded-For
+</code></pre>
+<h5 id="scenario-b-stripping-authentication-context">Scenario B: Stripping Authentication Context</h5>
+<pre><code class="language-http">GET /api/user/profile HTTP/1.1
+Host: example.com
+X-Authenticated-User: victim_user
+Connection: close, X-Authenticated-User
+</code></pre>
+<h4 id="analyzing-the-response">Analyzing the Response</h4>
+<ul>
+<li>Vulnerable: The application behavior changes (e.g., access is granted, or a reflected IP disappears).</li>
+<li>Secure: The application behavior remains unchanged, or the proxy returns a <code>400 Bad Request</code>.</li>
+</ul>
+<h3 id="subresource-integrity-and-third-party-resources">Subresource Integrity and Third-Party Resources</h3>
+<p>Most applications load some scripts and style sheets from servers they do not control, such as content delivery networks (CDNs), analytics providers and widget vendors. A script loaded this way runs with the full privileges of the page that includes it. If the third-party server is compromised, or the resource is replaced for any other reason, the attacker's code runs in the application's origin and can read the page, steal session data and act as the user.</p>
+<p><a href="https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity">Subresource Integrity (SRI)</a> lets a page declare the cryptographic hash of the file it expects. The browser fetches the file, compares its hash, and refuses to run or apply it if the hash does not match:</p>
+<pre><code class="language-html">&lt;script src=&quot;https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js&quot;
+        integrity=&quot;sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV&quot;
+        crossorigin=&quot;anonymous&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>SRI is supported for <code>&lt;script&gt;</code> and <code>&lt;link rel="stylesheet"&gt;</code> elements. It is not applied automatically to resources that are added by other means, such as scripts that are created at runtime and the content a tag manager injects, unless the code that adds them sets the integrity value itself. Payment pages have an added requirement: requirement 6.4.3 of PCI DSS v4.0 asks for an inventory of every script loaded on the payment page, a reason for each, and a way to assure its integrity. SRI is one way to meet the last part.</p>
+<h4 id="identify-third-party-resources">Identify Third-Party Resources</h4>
+<p>List every external script and style sheet the application uses.</p>
+<ul>
+<li>Review the page source and the rendered DOM for <code>&lt;script src&gt;</code> and <code>&lt;link rel="stylesheet" href&gt;</code> elements whose host differs from the application's own origin.</li>
+<li>In the browser developer tools, open the <strong>Network</strong> tab, filter by <strong>JS</strong> and <strong>CSS</strong>, and look at the <strong>Domain</strong> column. Do this on each distinct page type, including the login page and pages shown after authentication, because they often load different resources.</li>
+<li>Note scripts that load further scripts. Tag managers and widget loaders can bring in resources that are not visible in the page source.</li>
+</ul>
+<p>The following snippet lists external scripts and style sheets that have no <code>integrity</code> attribute on the current page:</p>
+<pre><code class="language-javascript">document.querySelectorAll('script[src], link[rel=&quot;stylesheet&quot;][href]').forEach(el =&gt; {
+  const url = new URL(el.src || el.href, location.href);
+  if (url.origin !== location.origin &amp;&amp; !el.integrity) {
+    console.log(el.tagName, url.href);
+  }
+});
+</code></pre>
+<h4 id="check-integrity-attributes">Check Integrity Attributes</h4>
+<p>For each external resource that has an <code>integrity</code> attribute, check that:</p>
+<ul>
+<li>The hash algorithm is SHA-256, SHA-384 or SHA-512. Browsers ignore unsupported algorithms.</li>
+<li>The <code>crossorigin</code> attribute is set on cross-origin resources. For these, the integrity check needs the server to answer with CORS headers, and the request must be made in CORS mode (<code>crossorigin="anonymous"</code> is usual). Same-origin resources do not need it.</li>
+<li>The hash matches the file. To compute it, download the file and run:</li>
+</ul>
+<pre><code class="language-bash">curl -s https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js | openssl dgst -sha384 -binary | openssl base64 -A
+</code></pre>
+<p>Compare the result, with the <code>sha384-</code> prefix, to the attribute value. A mismatch makes the browser block the resource, which shows as a console error such as <code>Failed to find a valid digest in the 'integrity' attribute</code>.</p>
+<h4 id="check-how-the-resource-is-referenced">Check How the Resource Is Referenced</h4>
+<p>SRI works only when the file at the URL does not change. Look for references that can change:</p>
+<ul>
+<li>URLs without a version, or with floating versions such as <code>latest</code>, <code>@1</code> or <code>/v1/</code>. A pinned hash on such a URL breaks the page when the file changes, so sites often leave it out.</li>
+<li>Vendor-hosted scripts that are updated by the vendor without notice, such as analytics, chat and A/B-testing scripts. SRI can still be used, but every vendor change breaks the hash until it is updated, so in practice these are often left unpinned and the application relies on trust in the vendor.</li>
+<li>Hosts that have expired, are no longer in use or have a dangling DNS record. See <a href="08-Subdomain_Takeover.html">Subdomain Takeover</a>.</li>
+<li>Hosts whose owner has changed. In 2024 the <code>polyfill.io</code> domain was sold and started serving malicious code to the sites that still loaded it. Since that service returned different code for each browser, the sites could not have pinned it with SRI.</li>
+<li>Resources loaded over plain HTTP.</li>
+</ul>
+<h4 id="check-runtime-loaded-resources">Check Runtime-Loaded Resources</h4>
+<p>SRI attributes are not applied to resources that are added with script such as <code>document.createElement('script')</code>, unless the code sets the <code>integrity</code> property itself. Review the application's scripts and tag manager configuration for such resources, and note which pages load them and who can change the tag manager configuration.</p>
+<p>JavaScript modules need separate attention. The <code>integrity</code> attribute of a <code>&lt;script type="module"&gt;</code> element covers only that file, not the modules it loads with <code>import</code> or <code>import()</code>. Those can be pinned with the <code>integrity</code> field of an <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap">import map</a>. Check whether third-party modules are imported, and whether the page's import map lists a hash for each of them.</p>
+<h4 id="check-for-an-integrity-policy">Check for an Integrity Policy</h4>
+<p>The <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Integrity-Policy"><code>Integrity-Policy</code></a> response header makes the browser block scripts or style sheets that are loaded without integrity metadata, so a resource that someone forgets to pin fails instead of loading silently:</p>
+<pre><code class="language-http">Integrity-Policy: blocked-destinations=(script)
+</code></pre>
+<p>The <code>Integrity-Policy-Report-Only</code> header reports violations without blocking them. Check whether either header is sent, which destinations it covers, and whether reports are sent to an endpoint that someone reviews. The header is newer than SRI and not every browser supports it, so treat it as an extra layer.</p>
+<h4 id="check-the-interaction-with-csp">Check the Interaction with CSP</h4>
+<p>A <a href="10-Content_Security_Policy.html">Content Security Policy</a> can restrict the hosts scripts may come from, and can allow scripts by hash or nonce. Check whether the policy allows broad hosts (for example a whole CDN domain) that would let an attacker load a different file from the same host. SRI and CSP complement each other: CSP limits where code may come from, and SRI limits which file from that location is accepted. For attacks that read cross-origin data through script inclusion, see <a href="../15-Client-side/12-Cross_Site_Script_Inclusion.html">Cross Site Script Inclusion</a>.</p>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Correct Header Configuration: Ensure that headers are correctly implemented with proper values and no typos.</li>
+<li>Enforce Strict Directives: Configure headers with the most secure settings that still allow for required functionality. For example, avoid using <code>*</code> in CORS policies unless absolutely necessary.</li>
+<li>Remove Deprecated Headers: Replace legacy security headers with modern equivalents and remove any that are no longer supported.</li>
+<li>Avoid Conflicting Definitions: Prevent duplicate header definitions and ensure that META tags do not conflict with HTTP headers for security policies.</li>
+<li>Restrict Connection Header: Configure proxies to ignore client-supplied values in the <code>Connection</code> header that match sensitive internal headers.</li>
+<li>Zero Trust: Avoid relying solely on hop-by-hop headers for critical security decisions.</li>
+<li>Pin Third-Party Resources: Add <code>integrity</code> and <code>crossorigin</code> attributes to third-party scripts and style sheets that can be pinned, reference exact versions or host a copy on the application's own origin, and pin imported JavaScript modules with the <code>integrity</code> field of an import map.</li>
+<li>Review Third-Party Scripts: Remove resources that are no longer used, review each remaining third-party script and its vendor, and limit the scripts a tag manager can load and who can edit it.</li>
+<li>Require Integrity Metadata: Send an <code>Integrity-Policy</code> header, or start with <code>Integrity-Policy-Report-Only</code>, so that resources without integrity metadata are reported or blocked, and combine SRI with a restrictive Content Security Policy.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/observatory">Mozilla Observatory</a></li>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li>Browser Developer Tools (Chrome, Firefox, Edge)</li>
+<li><code>openssl</code> and <code>curl</code>, to compute SRI hashes</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://owasp.org/projects/secure-headers-project">OWASP Secure Headers Project</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers">Mozilla Developer Network: Security Headers</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6797">RFC 6797 - HTTP Strict Transport Security (HSTS)</a></li>
+<li><a href="https://web.dev/security-headers/">Google Web Security Guidelines</a></li>
+<li><a href="https://scotthelme.co.uk/hpkp-is-no-more/">HPKP is No More</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-7.6.1">RFC 9110 - HTTP Semantics: Connection Header</a></li>
+<li><a href="https://nathandavison.com/blog/abusing-http-hop-by-hop-request-headers">Abusing HTTP Hop-by-Hop Request Headers</a></li>
+<li><a href="https://www.w3.org/TR/SRI/">W3C: Subresource Integrity</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity">MDN: Subresource Integrity</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Integrity-Policy">MDN: Integrity-Policy</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap">MDN: Import maps</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Javascript_Management_Cheat_Sheet.html">OWASP: Third Party JavaScript Management Cheat Sheet</a></li>
+<li><a href="https://sansec.io/research/polyfill-supply-chain-attack">Sansec: Polyfill supply chain attack hits 100K+ sites</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

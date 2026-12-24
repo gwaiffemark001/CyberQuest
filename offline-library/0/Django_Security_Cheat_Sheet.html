@@ -1,0 +1,198 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="django-security-cheat-sheet">Django Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>The Django framework is a powerful Python web framework, and it comes with built-in security features that can be used out-of-the-box to prevent common web vulnerabilities. This cheat sheet lists actions and security tips developers can take to develop secure Django applications. It aims to cover common vulnerabilities to increase the security posture of your Django application. Each item has a brief explanation and relevant code samples that are specific to the Django environment.</p>
+<p>The Django framework provides some built-in security features that aim to be secure-by-default. These features are also flexible to empower a developer to re-use components for complex use-cases. This opens up scenarios where developers unfamiliar with the inner workings of the components can configure them in an insecure way. This cheat sheet aims to enumerate some such use cases.</p>
+<h2 id="general-recommendations">General Recommendations</h2>
+<ul>
+<li>Always keep Django and your application's dependencies up-to-date to keep up with security vulnerabilities.</li>
+<li>Ensure that the application is never in <code>DEBUG</code> mode in a production environment. Never run <code>DEBUG = True</code> in production.</li>
+<li>Make production values the defaults in <code>settings.py</code>, and loosen them only through explicit development overrides. Read values that each deployment must supply, such as <code>SECRET_KEY</code> and <code>ALLOWED_HOSTS</code>, from the environment without a fallback, as Django's <a href="https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/#secret-key">deployment checklist</a> shows for <code>SECRET_KEY</code>. A missing value then stops the application at startup:</li>
+</ul>
+<p><code>python
+  import os
+  SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+  ALLOWED_HOSTS = [host.strip() for host in os.environ["DJANGO_ALLOWED_HOSTS"].split(",") if host.strip()]
+  DEBUG = os.environ.get("DJANGO_DEBUG") == "True"  # enabled only by an explicit override</code></p>
+<ul>
+<li>Keep settings whose safety depends on the infrastructure out of these defaults, and enable them only in deployments that meet their conditions. This applies to <code>SECURE_PROXY_SSL_HEADER</code> (see <a href="#https">HTTPS</a>) and to HSTS <code>preload</code>, which is <a href="HTTP_Strict_Transport_Security_Cheat_Sheet.html#examples">hard to undo</a>.</li>
+<li>Use packages like <a href="https://django-ratelimit.readthedocs.io/en/stable/"><code>django_ratelimit</code></a> or <a href="https://django-axes.readthedocs.io/en/latest/index.html"><code>django-axes</code></a> to prevent brute-force attacks.</li>
+</ul>
+<h2 id="authentication">Authentication</h2>
+<ul>
+<li>Use <code>django.contrib.auth</code> app for views and forms for user authentication operations such as login, logout, password change, etc. Include the module and its dependencies <code>django.contrib.contenttypes</code> and <code>django.contrib.sessions</code> in the <code>INSTALLED_APPS</code> setting in the <code>settings.py</code> file.</li>
+</ul>
+<p><code>python
+  INSTALLED_APPS = [
+      # ...
+      'django.contrib.auth',
+      'django.contrib.contenttypes',
+      'django.contrib.sessions',
+      # ...
+  ]</code></p>
+<ul>
+<li>Use the <code>@login_required</code> decorator to ensure that only authenticated users can access a view. The sample code below illustrates usage of <code>@login_required</code>.</li>
+</ul>
+<p>```python
+  from django.contrib.auth.decorators import login_required</p>
+<p># User is redirected to default login page if not authenticated.
+  @login_required
+  def my_view(request):
+    # Your view logic</p>
+<p># User is redirected to custom '/login-page/' if not authenticated.
+  @login_required(login_url='/login-page/')
+  def my_view(request):
+    # Your view logic
+  ```</p>
+<ul>
+<li>Use password validators for enforcing password policies. Add or update the <code>AUTH_PASSWORD_VALIDATORS</code> setting in the <code>settings.py</code> file to include specific validators required by your application.</li>
+</ul>
+<p><code>python
+  AUTH_PASSWORD_VALIDATORS = [
+    {
+      # Checks the similarity between the password and a set of attributes of the user.
+      'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+      'OPTIONS': {
+        'user_attributes': ('username', 'email', 'first_name', 'last_name'),
+        'max_similarity': 0.7,
+      }
+    },
+    {
+      # Checks whether the password meets a minimum length.
+      'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+      'OPTIONS': {
+        'min_length': 8,
+      }
+    },
+    {
+      # Checks whether the password occurs in a list of common passwords
+      'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+    },
+    {
+      # Checks whether the password isn’t entirely numeric
+      'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    }
+  ]</code></p>
+<ul>
+<li>Store passwords using <code>make-password</code> utility function to hash a plain-text password.</li>
+</ul>
+<p><code>python
+  from django.contrib.auth.hashers import make_password
+  #...
+  hashed_pwd = make_password('plaintext_password')</code></p>
+<ul>
+<li>Check a plaintext password against a hashed password by using the  <code>check-password</code> utility function.</li>
+</ul>
+<p>```python
+  from django.contrib.auth.hashers import check_password
+  #...
+  plain_pwd = 'plaintext_password'
+  hashed_pwd = 'hashed_password_from_database'</p>
+<p>if check_password(plain_pwd, hashed_pwd):
+    print("The password is correct.")
+  else:
+    print("The password is incorrect.")
+  ```</p>
+<h2 id="key-management">Key Management</h2>
+<p>The <code>SECRET_KEY</code> parameter in settings.py is used for cryptographic signing and should be kept confidential. Consider the following recommendations:</p>
+<ul>
+<li>Generate a key at least 50 characters or more, containing a mix of letters, digits, and symbols.</li>
+<li>Ensure that the <code>SECRET_KEY</code> is generated using a strong random generator, such as <code>get_random_secret_key()</code> function in Django.</li>
+<li>Avoid hard coding the <code>SECRET_KEY</code> value in settings.py or any other location. Consider storing the key-value in environment variables or secrets managers.</li>
+</ul>
+<p><code>python
+  import os
+  SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]</code></p>
+<ul>
+<li>Regularly rotate the key, keeping in mind that this action can invalidate sessions, password reset tokens, etc. Rotate the key immediately it if it ever gets exposed.</li>
+</ul>
+<h2 id="headers">Headers</h2>
+<p>Include the <code>django.middleware.security.SecurityMiddleware</code> module in the <code>MIDDLEWARE</code> setting in your project's <code>settings.py</code> to add security-related headers to your responses. This module is used to set the following parameters:</p>
+<ul>
+<li><code>SECURE_CONTENT_TYPE_NOSNIFF</code>: Set this key to <code>True</code>. Protects against MIME type sniffing attacks by enabling the header <code>X-Content-Type-Options: nosniff</code>.</li>
+<li><code>SECURE_HSTS_SECONDS</code>: A positive value adds <a href="https://docs.djangoproject.com/en/5.2/ref/middleware/#http-strict-transport-security">HTTP Strict Transport Security (HSTS)</a> to HTTPS responses, instructing supporting browsers to use HTTPS for the specified period. It does not reject HTTP requests on the server or protect a browser's first connection before it knows the policy; <a href="https://www.rfc-editor.org/rfc/rfc6797.html#section-12.3">preloading addresses that initial-connection gap</a>.</li>
+<li><code>SECURE_REFERRER_POLICY</code>: Keep the <a href="https://docs.djangoproject.com/en/5.2/ref/settings/#secure-referrer-policy">default</a>, <code>same-origin</code>, which sends no referrer to other origins. It is stricter than the <code>strict-origin-when-cross-origin</code> baseline in the <a href="HTTP_Headers_Cheat_Sheet.html#referrer-policy">HTTP Headers Cheat Sheet</a>. Do not tighten it to <code>no-referrer</code>, which <a href="https://docs.djangoproject.com/en/5.2/ref/middleware/#referrer-policy">interferes with Django's CSRF protection</a>. Under that policy, browsers send form posts with <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy#effect_on_the_origin_header"><code>Origin: null</code></a>, which fails Django's origin check, and HTTPS requests without an <code>Origin</code> header lose the <code>Referer</code> header that <a href="https://docs.djangoproject.com/en/5.2/ref/csrf/#how-csrf-works">Django checks instead</a>.</li>
+<li><code>SECURE_CROSS_ORIGIN_OPENER_POLICY</code>: Keep the <a href="https://docs.djangoproject.com/en/5.2/ref/middleware/#cross-origin-opener-policy">default</a>, <code>same-origin</code>, which the <a href="HTTP_Headers_Cheat_Sheet.html#cross-origin-opener-policy-coop">HTTP Headers Cheat Sheet</a> also recommends. If your page opens a cross-origin popup that must reach back through <code>window.opener</code>, such as some sign-in flows, use <code>same-origin-allow-popups</code> instead of disabling the header.</li>
+</ul>
+<p>Include the <code>django.middleware.clickjacking.XFrameOptionsMiddleware</code> module in the <code>MIDDLEWARE</code> setting in your project's <code>settings.py</code> (This module should be listed after the <code>django.middleware.security.SecurityMiddleware</code> module as ordering is important). This module is used to set the following parameters:</p>
+<ul>
+<li><code>X_FRAME_OPTIONS</code>: Set this key to 'DENY' or 'SAMEORIGIN'. This setting adds the <code>X-Frame-Options</code> header to all HTTP responses. This protects against clickjacking attacks.</li>
+</ul>
+<h2 id="content-security-policy">Content Security Policy</h2>
+<p>Django 6.0 and later provide built-in Content Security Policy (CSP) support. Enable <code>django.middleware.csp.ContentSecurityPolicyMiddleware</code> and configure <code>SECURE_CSP</code> to enforce a policy, or <code>SECURE_CSP_REPORT_ONLY</code> to monitor violations without blocking content. Follow <a href="https://docs.djangoproject.com/en/6.1/howto/csp/">Django's CSP configuration guide</a>. Earlier versions require a third-party library such as <code>django-csp</code> or configuration of HTTP response headers.</p>
+<p>If the policy uses <a href="Content_Security_Policy_Cheat_Sheet.html#nonce-based">nonces</a> (<code>CSP.NONCE</code>):</p>
+<ul>
+<li>Add the <code>django.template.context_processors.csp</code> context processor, because <a href="https://docs.djangoproject.com/en/6.1/ref/csp/#nonce-usage">templates can only reach the nonce through it</a>. Django 6.1 and later <a href="https://docs.djangoproject.com/en/6.1/releases/6.1/#csp">warn when it is missing</a> with the <code>security.W027</code> system check.</li>
+<li>Put <code>nonce="{{ csp_nonce }}"</code> on inline <code>&lt;script&gt;</code> and <code>&lt;style&gt;</code> elements. In Django 6.1 and later, use the <code>{% csp_nonce_attr %}</code> tag for external <code>&lt;script&gt;</code> and <code>&lt;link&gt;</code> elements and for form media; the admin and other built-in templates <a href="https://docs.djangoproject.com/en/6.1/releases/6.1/#csp">add the nonce themselves</a> once the context processor is configured.</li>
+<li>Do not serve pages that carry a nonce from a full-page or CDN cache: <a href="https://docs.djangoproject.com/en/6.1/ref/csp/#nonce-generation-and-caching">a cached response reuses its nonce across users</a>, which defeats the nonce even though the page still appears to work.</li>
+</ul>
+<p>For more details:</p>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html">OWASP Content Security Policy Cheat Sheet</a></li>
+<li><a href="https://docs.djangoproject.com/en/stable/topics/security/">Django Security Documentation</a></li>
+</ul>
+<h2 id="cookies">Cookies</h2>
+<ul>
+<li><code>SESSION_COOKIE_SECURE</code>: Set this key to <code>True</code> in the <code>settings.py</code> file. This will send the session cookie over secure (HTTPS) connections only.</li>
+<li><code>CSRF_COOKIE_SECURE</code>: Set this key to <code>True</code> in the <code>settings.py</code> file. This will ensure that the CSRF cookie is sent over secure connections only.</li>
+<li>Prefix the session and CSRF cookie names with <a href="Session_Management_Cheat_Sheet.html#cookie-name-prefixes"><code>__Host-</code></a>, for example <code>SESSION_COOKIE_NAME = "__Host-sessionid"</code> and <code>CSRF_COOKIE_NAME = "__Host-csrftoken"</code>. A subdomain then cannot set these cookies for your host, which mitigates the <a href="https://docs.djangoproject.com/en/5.2/ref/csrf/#limitations">subdomain CSRF bypass</a> that Django documents. Browsers accept the prefix only on <code>Secure</code> cookies with <code>Path=/</code> and no <code>Domain</code>, so it requires the two settings above and the default <code>SESSION_COOKIE_PATH</code>, <code>SESSION_COOKIE_DOMAIN</code>, <code>CSRF_COOKIE_PATH</code> and <code>CSRF_COOKIE_DOMAIN</code>. Renaming the cookies logs out existing users and breaks JavaScript that reads the CSRF cookie by its old name.</li>
+<li>Whenever you set a custom cookie in a view using the <code>HttpResponse.set_cookie()</code> method, make sure to set its secure parameter to <code>True</code>.</li>
+</ul>
+<p><code>python
+  response = HttpResponse("Some response")
+  response.set_cookie('my_cookie', 'cookie_value', secure=True)</code></p>
+<h2 id="cross-site-request-forgery-csrf">Cross Site Request Forgery (CSRF)</h2>
+<ul>
+<li>Include the <code>django.middleware.csrf.CsrfViewMiddleware</code> module in the <code>MIDDLEWARE</code> setting in your project's <code>settings.py</code> to add CSRF related headers to your responses.</li>
+<li>In forms use the <code>{% csrf_token %}</code> template tag to include the CSRF token. A sample is shown below.</li>
+</ul>
+<p>```html
+<br />
+<form method="post">
+      {% csrf_token %}
+      <!-- Your form fields here -->
+  </form></p>
+<p>```</p>
+<ul>
+<li>For AJAX calls, the CSRF token for the request has to be extracted prior to being used in the AJAX call.  </li>
+<li>Additional recommendations and controls can be found at Django's <a href="https://docs.djangoproject.com/en/5.2/ref/csrf/">Cross Site Request Forgery protection</a> documentation.</li>
+</ul>
+<h2 id="cross-site-scripting-xss">Cross Site Scripting (XSS)</h2>
+<p>The recommendations in this section are in addition to XSS recommendations already mentioned previously.</p>
+<ul>
+<li>Use the built-in template system to render templates in Django. Refer to Django's <a href="https://docs.djangoproject.com/en/5.2/ref/templates/language/#automatic-html-escaping">Automatic HTML escaping</a> documentation to learn more.</li>
+<li>Try to avoid using the <code>safe</code> filter (or <code>mark_safe</code> function) to disable Django's automatic template escaping. If you do need to use it, make sure the input is from a trusted source. Extra caution is required when handling user-controlled inputs.</li>
+<li>Use the <a href="https://docs.djangoproject.com/en/5.2/ref/templates/builtins/#json-script"><code>json_script</code></a> template filter for passing data to JavaScript in Django templates.</li>
+<li>Refer to Django's <a href="https://docs.djangoproject.com/en/5.2/topics/security/#cross-site-scripting-xss-protection">Cross Site Scripting (XSS) protection</a> documentation to learn more.</li>
+</ul>
+<h2 id="https">HTTPS</h2>
+<ul>
+<li>Include the <code>django.middleware.security.SecurityMiddleware</code> module in the <code>MIDDLEWARE</code> setting in your project's <code>settings.py</code> if not already added.</li>
+<li>Set the <code>SECURE_SSL_REDIRECT = True</code> in the <code>settings.py</code> file to ensure that all communication is over HTTPS. This will redirect any HTTP requests automatically to HTTPS. This is also a 301 (permanent) redirect, so your browser will remember the redirect for subsequent requests.</li>
+<li>Configure <code>SECURE_PROXY_SSL_HEADER</code> only behind a trusted proxy that strips client-supplied copies of the chosen header and sets its HTTPS-indicating value only for requests originally received over HTTPS. Prevent clients from bypassing that proxy to supply the trusted header directly. If these conditions cannot be guaranteed, leave the setting at <code>None</code>; see <a href="https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header">Django's proxy-header security warning</a>.</li>
+</ul>
+<h2 id="admin-panel-url">Admin panel URL</h2>
+<p>It is advisable to modify the default URL leading to the admin panel (example.com/admin/), in order to slightly increase the difficulty for automated attacks. Here’s how to do it:</p>
+<p>In the default app folder within your project, locate the <code>urls.py</code> file managing the top-level URLs. Within the file, modify the <code>urlpatterns</code> variable, a list, so that the URL leading to <code>admin.site.urls</code> is different from "admin/". This approach adds an extra layer of security by obscuring the common endpoint used for administrative access.</p>
+<h2 id="djangos-built-in-command-check-deploy">Django's built-in command <code>check --deploy</code></h2>
+<p>Django has built-in command <a href="https://docs.djangoproject.com/en/stable/ref/django-admin/#cmdoption-check-deploy"><code>check --deploy</code></a> for security checks. Example:</p>
+<pre><code>$ ./manage.py check --deploy
+System check identified some issues:
+
+WARNINGS:
+?: (security.W004) You have not set a value for the SECURE_HSTS_SECONDS setting. If your entire site is served only over SSL, you may want to consider setting a value and enabling HTTP Strict Transport Security. Be sure to read the documentation first; enabling HSTS carelessly can cause serious, irreversible problems.
+?: (security.W008) Your SECURE_SSL_REDIRECT setting is not set to True. Unless your site should be available over both SSL and non-SSL connections, you may want to either set this setting True or configure a load balancer or reverse-proxy server to redirect all connections to HTTPS.
+?: (security.W009) Your SECRET_KEY has less than 50 characters, less than 5 unique characters, or it's prefixed with 'django-insecure-' indicating that it was generated automatically by Django. Please generate a long and random value, otherwise many of Django's security-critical features will be vulnerable to attack.
+?: (security.W012) SESSION_COOKIE_SECURE is not set to True. Using a secure-only session cookie makes it more difficult for network traffic sniffers to hijack user sessions.
+?: (security.W016) You have 'django.middleware.csrf.CsrfViewMiddleware' in your MIDDLEWARE, but you have not set CSRF_COOKIE_SECURE to True. Using a secure-only CSRF cookie makes it more difficult for network traffic sniffers to steal the CSRF token.
+?: (security.W018) You should not have DEBUG set to True in deployment.
+?: (security.W020) ALLOWED_HOSTS must not be empty in deployment.
+
+System check identified 7 issues (0 silenced).
+
+</code></pre>
+<p>You can harden your Django project by addressing the warnings generated by this command.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.djangoproject.com/en/5.2/topics/security/#clickjacking-protection">Django 5.2: Clickjacking Protection</a></li>
+<li><a href="https://docs.djangoproject.com/en/5.2/ref/middleware/#module-django.middleware.security">Django 5.2: Security Middleware</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

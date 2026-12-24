@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "CyberQuest exposes only its local sidecar status command to the packaged application.",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}

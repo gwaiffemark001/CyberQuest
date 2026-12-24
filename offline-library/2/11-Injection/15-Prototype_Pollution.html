@@ -1,0 +1,119 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="prototype-pollution">Prototype Pollution</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-15</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>JavaScript is a prototype-based language. Almost every object inherits from <code>Object.prototype</code>, and any property that is not found directly on an object is looked up through the prototype chain. Prototype pollution occurs when an application uses attacker-controlled input to set the <em>keys</em> of an object during a recursive merge, clone, or path-based assignment, allowing the attacker to reach <code>Object.prototype</code> through a special key such as <code>__proto__</code>, <code>constructor</code>, or <code>prototype</code>. Because that prototype is shared by every object in the runtime, the injected property silently becomes visible to unrelated parts of the application.</p>
+<blockquote>
+<p>Note: This is not the same as <a href="18-HTTP_Parameter_Pollution.html">HTTP Parameter Pollution</a>; despite the similar name, the two vulnerabilities are unrelated.</p>
+</blockquote>
+<p>Pollution on its own rarely causes harm directly. Its impact depends on a <em>gadget</em>: existing code that later reads a property the attacker managed to plant and then uses it in a sensitive way. The same root cause appears in two contexts:</p>
+<ul>
+<li>Server-side (Node.js): depending on the available gadget, impact ranges from denial of service and bypass of security logic to remote code execution. A well-known example is the Kibana RCE, <a href="https://nvd.nist.gov/vuln/detail/CVE-2019-7609">CVE-2019-7609</a>.</li>
+<li>Client-side (browser): combined with a suitable gadget it commonly leads to DOM-based <a href="../15-Client-side/01.1-Reflected_Cross_Site_Scripting.html">Cross-Site Scripting</a> and can be used to bypass client-side defenses.</li>
+</ul>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify functions and libraries that recursively merge, clone, or assign user-controlled properties.</li>
+<li>Determine whether user input can reach and modify <code>Object.prototype</code>.</li>
+<li>Identify gadgets that turn prototype pollution into a concrete impact.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>The following example illustrates the root cause. A naive recursive merge copies every key of an attacker-controlled object into a target:</p>
+<pre><code class="language-javascript">function merge(target, source) {
+    for (const key in source) {
+        if (typeof source[key] === &quot;object&quot; &amp;&amp; typeof target[key] === &quot;object&quot;) {
+            merge(target[key], source[key]);
+        } else {
+            target[key] = source[key];
+        }
+    }
+    return target;
+}
+</code></pre>
+<p>If the source is parsed from user input such as <code>{"__proto__": {"polluted": "yes"}}</code>, the assignment walks into <code>__proto__</code> and writes onto <code>Object.prototype</code>. Afterwards every object in the runtime inherits the planted property:</p>
+<pre><code class="language-javascript">merge({}, JSON.parse('{&quot;__proto__&quot;: {&quot;polluted&quot;: &quot;yes&quot;}}'));
+({}).polluted;   // &quot;yes&quot;  -&gt; Object.prototype was polluted
+</code></pre>
+<h3 id="black-box-testing">Black-Box Testing</h3>
+<h4 id="identify-the-sources">Identify the Sources</h4>
+<p>Prototype pollution is reachable through any input whose keys end up as object property names. Review the application for:</p>
+<ul>
+<li>URL query string and the URL fragment (hash), using bracket or dotted notation, e.g. <code>?__proto__[key]=value</code> or <code>?__proto__.key=value</code>.</li>
+<li>JSON request bodies that are deserialized and then merged or cloned (configuration, profile, or settings endpoints are common candidates).</li>
+<li>Other structured inputs parsed into nested objects, such as form data or cookies.</li>
+</ul>
+<h4 id="client-side-prototype-pollution">Client-Side Prototype Pollution</h4>
+<p>Submit a probe that attempts to set a uniquely-named property on the prototype through a candidate source. The two encodings below express the same intent:</p>
+<pre><code class="language-text">https://example.com/#__proto__[testpolluted]=reflected
+https://example.com/#constructor[prototype][testpolluted]=reflected
+</code></pre>
+<p>Then confirm in the browser developer console whether the property leaked onto the global prototype by reading it from a brand-new empty object:</p>
+<pre><code class="language-javascript">({}).testpolluted;
+// &quot;reflected&quot; -&gt; Object.prototype is polluted via this source
+// undefined   -&gt; not polluted through this source
+</code></pre>
+<p>If the value is returned, the source is exploitable and the next step is to find a gadget that turns the polluted property into DOM XSS (for example, a property a library reads when building markup or configuring script behavior). Browser tooling that scans for both sources and gadgets, such as DOM Invader (see Tools), significantly speeds up this phase.</p>
+<h4 id="server-side-prototype-pollution">Server-Side Prototype Pollution</h4>
+<p>The tester cannot read the prototype from a console here, so detection is indirect: pollute a property and observe an externally visible change in behavior. Send a JSON body that nests the special key inside an otherwise normal object, targeting an endpoint that merges or clones request data:</p>
+<pre><code class="language-http">POST /api/update HTTP/1.1
+Host: example.com
+Content-Type: application/json
+
+{&quot;name&quot;:&quot;test&quot;,&quot;__proto__&quot;:{&quot;json spaces&quot;:10}}
+</code></pre>
+<p>A reliable, non-destructive indicator on Express applications is to pollute the <code>json spaces</code> property: if a later JSON response from the application comes back pretty-printed (indented) when it previously was not, the server read the indentation setting from the polluted prototype, confirming the vulnerability. Other behavioral indicators include:</p>
+<ul>
+<li>A property the client never sent appearing in subsequent JSON responses.</li>
+<li>A change in HTTP status, headers, or content negotiation after polluting a property the framework reads internally.</li>
+<li>A distinctive error or parsing change for inputs that were previously accepted.</li>
+</ul>
+<h4 id="assess-the-impact">Assess the Impact</h4>
+<p>Because impact is gadget-dependent, analyze each confirmed pollution for realistic consequences. On the client-side this is most often DOM XSS or a bypass of a security control. On the server-side, gadgets have historically escalated to denial of service, authentication or authorization bypass, and remote code execution. Treat any confirmed prototype pollution as potentially high severity until gadget analysis rules out impact.</p>
+<h3 id="gray-box-testing">Gray-Box Testing</h3>
+<p>When source code is available, search for the vulnerable patterns directly instead of probing blindly.</p>
+<p>Look for recursive merge, clone, extend, or deep-assignment routines, whether hand-written or provided by a utility library. Functions that walk a nested path of keys and assign into an object are the primary sinks. A typical grep would target merge and assignment helpers, deep-clone utilities, and property access by user-controlled path.</p>
+<p>For each candidate sink, confirm whether keys are validated before assignment. Safe code rejects or skips <code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>, or uses objects without a prototype:</p>
+<pre><code class="language-javascript">// Vulnerable: blindly assigns into a nested key path
+target[key] = source[key];
+
+// Safer: refuse dangerous keys
+if (key === &quot;__proto__&quot; || key === &quot;constructor&quot; || key === &quot;prototype&quot;) {
+    continue;
+}
+</code></pre>
+<p>Also confirm the versions of any dependencies with known prototype pollution advisories, since many popular utilities have been patched over time. Where source code is available it is straightforward to trace user input from the request parser to these sinks and establish reachability, and to identify gadgets in the application or its dependencies.</p>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Sanitize property keys before assignment, explicitly rejecting <code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>.</li>
+<li>Use objects without a prototype for map-like data, for example <code>Object.create(null)</code>, or use the <code>Map</code> data structure instead of plain objects.</li>
+<li>Freeze the base prototype with <code>Object.freeze(Object.prototype)</code> where the application's behavior permits it.</li>
+<li>Validate incoming structured data against a strict schema (for example, JSON Schema) so that unexpected keys are dropped.</li>
+<li>Prefer well-maintained merge and clone utilities, and keep all dependencies updated to versions that mitigate prototype pollution.</li>
+<li>On Node.js, the <code>--disable-proto=delete</code> runtime flag removes the <code>__proto__</code> accessor as a defense-in-depth measure.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/documentation/desktop/tools/dom-invader">DOM Invader</a> - automated source and gadget discovery for client-side prototype pollution</li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a> - intercepting and crafting JSON payloads for server-side testing</li>
+<li><a href="https://github.com/kleiton0x00/ppmap">ppmap</a> - scanner for client-side prototype pollution</li>
+<li><a href="https://github.com/dwisiswant0/ppfuzz">ppfuzz</a> - prototype pollution fuzzer</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://portswigger.net/web-security/prototype-pollution">PortSwigger: Prototype Pollution</a></li>
+<li><a href="https://portswigger.net/research/widespread-prototype-pollution-gadgets">PortSwigger: Widespread Prototype Pollution Gadgets</a></li>
+<li><a href="https://github.com/HoLyVieR/prototype-pollution-nsec18">Olivier Arteau: Prototype Pollution Attacks in NodeJS Applications (NorthSec 2018)</a></li>
+<li><a href="https://github.com/BlackFan/client-side-prototype-pollution">BlackFan: Client-Side Prototype Pollution</a></li>
+<li><a href="https://slides.com/securitymb/prototype-pollution-in-kibana">Michał Bentkowski: Prototype Pollution in Kibana (CVE-2019-7609)</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/1321.html">CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

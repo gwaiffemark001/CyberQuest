@@ -1,0 +1,6 @@
+[
+  {"asset_id": "ASSET-01", "type": "practice-web-app", "classification": "internal"},
+  {"asset_id": "ASSET-02", "type": "practice-log", "classification": "training"},
+  {"asset_id": "ASSET-03", "type": "practice-database", "classification": "internal"},
+  {"asset_id": "ASSET-04", "type": "practice-backup", "classification": "restricted"}
+]

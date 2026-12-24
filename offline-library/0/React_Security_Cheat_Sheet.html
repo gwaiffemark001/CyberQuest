@@ -1,0 +1,116 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="react-security-cheat-sheet">React Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>React escapes text values rendered through JSX by default, but raw HTML and URL-bearing props require additional controls (<a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html#framework-security">OWASP XSS Prevention Cheat Sheet, Framework Security</a>). This cheat sheet covers React-specific rendering, component data exposure, and the server/client boundary in server-side rendering (SSR) and React Server Components (RSC). Examples illustrate individual controls and require application-specific validation and testing.</p>
+<h2 id="cross-site-scripting-xss-prevention">Cross-Site Scripting (XSS) Prevention</h2>
+<p>For a comprehensive overview of XSS, see the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">OWASP Cross-Site Scripting Prevention Cheat Sheet</a>. The following guidance covers React-specific patterns that bypass JSX escaping.</p>
+<h3 id="avoid-unsafe-html-injection-with-dangerouslysetinnerhtml">Avoid Unsafe HTML Injection with dangerouslySetInnerHTML</h3>
+<p>React provides <code>dangerouslySetInnerHTML</code> as an escape hatch for rendering raw HTML from rich text editors or a Content Management System (CMS). Without sanitization, it allows injected scripts to execute in the browser.</p>
+<p>Where possible, render untrusted content as text using JSX expressions. React escapes these automatically. Use <code>dangerouslySetInnerHTML</code> when raw HTML rendering is genuinely required, and sanitize untrusted input first using a library such as <a href="https://github.com/cure53/DOMPurify">DOMPurify</a>.</p>
+<pre><code class="language-jsx">import DOMPurify from &quot;dompurify&quot;;
+
+// rawHTML is untrusted input, e.g. from a CMS or rich text editor
+function Bio({ rawHTML }) {
+  const clean = DOMPurify.sanitize(rawHTML, { SANITIZE_NAMED_PROPS: true });
+  return &lt;div dangerouslySetInnerHTML={{ __html: clean }} /&gt;;
+}
+</code></pre>
+<p>Unsanitized content can also enable DOM Clobbering. DOMPurify's default configuration removes only clobbering collisions with built-in DOM APIs; <code>SANITIZE_NAMED_PROPS: true</code> extends protection to custom variables and properties by prefixing <code>id</code> and <code>name</code> values. See the <a href="https://cheatsheetseries.owasp.org/cheatsheets/DOM_Clobbering_Prevention_Cheat_Sheet.html">OWASP DOM Clobbering Prevention Cheat Sheet</a>.</p>
+<h3 id="validate-urls-before-rendering">Validate URLs Before Rendering</h3>
+<p>URL-bearing props need validation appropriate to their use. React 19 blocks <code>javascript:</code> URLs in several URL-bearing props; its <a href="https://github.com/react/react/blob/v19.2.0/packages/react-dom-bindings/src/shared/sanitizeURL.js">URL sanitizer</a> replaces them with a URL string that throws if visited. This does not validate other schemes or the destination host, and does not sanitize HTML or CSS.</p>
+<p>For navigation targets such as <code>href</code>, validate untrusted URLs against an allow-list of expected schemes, defaulting to <code>https:</code> and <code>http:</code> and adding schemes such as <code>mailto:</code> or <code>tel:</code> only where the application requires them. Never allow <code>javascript:</code> or <code>data:</code> in navigable attributes. Scheme validation addresses script execution, not transport security; drop <code>http:</code> from the list where the application links only to its own HTTPS origins. Scheme validation is not enough for props that load or submit to a resource, such as <code>script src</code>, <code>iframe src</code>, <code>object data</code>, and <code>form action</code>: an arbitrary <code>https:</code> URL can still load attacker-controlled code or content, or send form data to an attacker, so those props need an allow-list of expected origins. <code>srcdoc</code> takes HTML and needs the sanitization described above, and <code>style</code> <code>url()</code> values need CSS-context validation.</p>
+<pre><code class="language-jsx">const ALLOWED_SCHEMES = [&quot;https:&quot;, &quot;http:&quot;]; // add &quot;mailto:&quot; or &quot;tel:&quot; only if required
+
+// Returns a normalized absolute URL for navigation targets (href), or null if the scheme is not allowed.
+// During SSR, pass an explicit base instead of document.baseURI.
+function safeHref(untrustedUrl, base = document.baseURI) {
+  try {
+    const url = new URL(untrustedUrl, base);
+    return ALLOWED_SCHEMES.includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// Unvalidated navigation target
+function UnsafeLink({ untrustedUrl, label }) {
+  return &lt;a href={untrustedUrl}&gt;{label}&lt;/a&gt;;
+}
+
+// Scheme validation only; this does not establish that the destination is trustworthy
+function SafeLink({ untrustedUrl, label }) {
+  const href = safeHref(untrustedUrl);
+  return href ? &lt;a href={href}&gt;{label}&lt;/a&gt; : &lt;span&gt;{label}&lt;/span&gt;;
+}
+</code></pre>
+<p>Render the normalized <code>url.href</code> rather than the original string so that the value checked is the value rendered. For navigation intended to remain within trusted sites, validate the destination against an origin allow-list as well. Scheme validation alone permits external hosts, including protocol-relative URLs. For arbitrary external links and user-controlled redirects, follow the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html">OWASP Unvalidated Redirects and Forwards Cheat Sheet</a>; an allowed scheme does not establish that a site is trustworthy.</p>
+<h3 id="avoid-direct-dom-manipulation">Avoid Direct DOM Manipulation</h3>
+<p>React does not sanitize HTML on any path. Writing to <code>.innerHTML</code>, <code>.outerHTML</code>, or <code>.insertAdjacentHTML()</code> through a ref is exactly as safe or unsafe as <code>dangerouslySetInnerHTML</code> with the same input; the control is sanitization, not the choice of API. When raw HTML is not actually needed, render the value as JSX text or assign <code>textContent</code>, which never parses markup. When HTML is required, sanitize first, then render it through React.</p>
+<h3 id="avoid-prop-injection-via-spread-syntax">Avoid Prop Injection via Spread Syntax</h3>
+<p>Spreading an untrusted object into a JSX element passes every key in that object to the element as a prop. If the object came from user input, a URL query string, or an API response, an attacker controls which props are set. If one of those props reaches a DOM element, whether directly or through a wrapper component that forwards its props, it can lead to XSS: a <code>dangerouslySetInnerHTML</code> key injects HTML, and URL props such as <code>href</code> or <code>formAction</code> can point anywhere (see Validate URLs Before Rendering). Never spread untrusted objects into elements, and never pass them onward unfiltered.</p>
+<p>When a component's props are known, destructure them explicitly. This is the simplest defense and needs no helper: only the named props reach the element, and everything else is dropped.</p>
+<pre><code class="language-jsx">// Every key in the untrusted object becomes a prop
+function UnsafeField(props) {
+  return &lt;input {...props} /&gt;;
+}
+
+// Only the named props reach the element; onChange is an application-provided handler
+function Field({ placeholder, disabled, value, onChange }) {
+  return &lt;input placeholder={placeholder} disabled={disabled} value={value} onChange={onChange} /&gt;;
+}
+</code></pre>
+<p>Use an allow-list only for genuinely dynamic props, where the set of props is not known at authoring time. Define the allow-list per component rather than sharing one across components, since each element accepts different props. Allow-lists fail closed: an unexpected key is dropped. Block-lists fail open: an unexpected key passes through. Avoid <code>type</code> in allow-lists for inputs unless the permitted values are also constrained, because <code>type="image"</code> inputs accept <code>src</code> and <code>formAction</code>.</p>
+<h3 id="avoid-dynamic-code-execution">Avoid Dynamic Code Execution</h3>
+<p>For guidance on avoiding dynamic code execution patterns such as <code>eval()</code> and <code>new Function()</code>, see the <a href="https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html">OWASP DOM-based XSS Prevention Cheat Sheet</a>.</p>
+<h2 id="sensitive-data-exposure">Sensitive Data Exposure</h2>
+<p>Do not treat component state or props as a confidentiality boundary within the page. React has exposed component internals through DOM node properties, as shown in <a href="https://github.com/react/react/blob/v19.2.0/packages/react-dom-bindings/src/client/ReactDOMComponentTree.js">React 19.2's DOM integration</a>. Although implementation details can change, omitting a value from rendered HTML does not make it private from scripts running in the same page. Minimize the sensitive data delivered to the browser and shared with components.</p>
+<h3 id="store-authentication-tokens-in-httponly-cookies">Store Authentication Tokens in HttpOnly Cookies</h3>
+<p>A React client cannot set an <code>HttpOnly</code> cookie; use a server-side layer to set session cookies. <code>HttpOnly</code> prevents scripts from reading the cookie, but does not stop injected scripts from making authenticated requests. Follow the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP Session Management Cheat Sheet</a> for token storage and cookie attributes, and the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP Cross-Site Request Forgery Prevention Cheat Sheet</a> for protection against cross-site requests.</p>
+<h3 id="minimize-sensitive-data-in-component-state-and-props">Minimize Sensitive Data in Component State and Props</h3>
+<p>Passing entire data objects through the component tree exposes sensitive fields to components that do not need them. Each component that receives a full object containing sensitive data is an additional location where that data can be accidentally logged, rendered, or forwarded to a third-party service. Pass only the specific fields each component requires. Destructure data at the point where it is fetched and distribute only what is necessary.</p>
+<h3 id="keep-sensitive-data-out-of-urls">Keep Sensitive Data Out of URLs</h3>
+<p>React Router's <code>navigate()</code> and <code>&lt;Link&gt;</code> perform ordinary URL navigation, so a query string assembled in JSX is exposed like any other URL: it persists in browser history, reaches server logs on page loads and through the same-origin referrer on API requests, and is readable by any third-party script through <code>window.location</code>. Router location state is not a hiding place either: React Router documents the <code>state</code> option as <a href="https://api.reactrouter.com/v8/functions/react-router.useNavigate"><code>history.state</code></a>, so it persists in session history across reloads and is readable by any script on the page. Keep session identifiers in <code>HttpOnly</code> cookies and never in routes. The <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP Session Management Cheat Sheet</a> covers session ID exposure through URLs in full, and the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html">OWASP Forgot Password Cheat Sheet</a> covers password-reset URL tokens and their controls.</p>
+<h3 id="do-not-expose-secrets-through-environment-variables">Do Not Expose Secrets Through Environment Variables</h3>
+<p>React applications built with Vite expose referenced <code>VITE_</code> environment variables in client JavaScript. Reserve these variables for intentionally public values; see the <a href="https://vite.dev/guide/env-and-mode">Vite environment variable guide</a>. Keep secrets in server-side configuration and out of browser-delivered code, public assets, and version control. Review Vite's <a href="https://vite.dev/config/shared-options.html#envprefix"><code>envPrefix</code></a> and <a href="https://vite.dev/config/shared-options.html#define"><code>define</code></a> options because they can change which values reach the bundle. Next.js environment variable controls are covered in the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html">OWASP Next.js Security Cheat Sheet</a>.</p>
+<h2 id="authentication-and-authorization">Authentication and Authorization</h2>
+<p>React route guards, hidden buttons, and role checks in components control the user interface. They do not authorize API requests. Enforce authorization on the server for each protected operation, independently of what the React client renders; follow the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">OWASP Authorization Cheat Sheet</a>. Never rely on client-provided roles as proof of permission.</p>
+<h2 id="server-side-rendering-security">Server-Side Rendering Security</h2>
+<p>SSR and RSC execute React code in a server environment that has direct access to databases, secrets, and internal network resources. This execution context introduces a class of vulnerabilities that do not exist in client-side React applications. The most critical architectural concern is the server/client data boundary, the point at which data serialized on the server is transmitted to the browser. Props passed from a Server Component to a Client Component cross this boundary automatically through the React Server Components protocol (<a href="https://nextjs.org/blog/security-nextjs-server-components-actions">Next.js: How to Think About Security</a>), and any data that crosses it becomes accessible to the client regardless of how it was originally obtained or marked. Framework-specific guards for this boundary, including Server Actions and the <code>server-only</code> package, are covered in the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html">OWASP Next.js Security Cheat Sheet</a>; this section covers what applies to any React SSR or RSC setup.</p>
+<p>Filter and authorize data in a server-side data access layer before it reaches React's render context; the <a href="https://nextjs.org/docs/app/guides/data-security#data-access-layer">Next.js data security guide</a> describes this pattern. React's experimental taint APIs provide an additional check for accidental disclosure, with limitations covered in the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html#control-data-crossing-into-the-browser">OWASP Next.js Security Cheat Sheet</a>. Tainting does not replace filtering and authorization.</p>
+<h3 id="shape-data-explicitly-at-the-serverclient-boundary">Shape Data Explicitly at the Server/Client Boundary</h3>
+<p>Every prop passed from a Server Component to a Client Component is serialized into the payload sent to the browser. Pass only the specific fields a Client Component requires, and shape the data explicitly at the point where it crosses the boundary rather than passing full objects; a full database record exposes all of its fields to anyone inspecting network traffic or the browser environment, including fields that were never intended to leave the server.</p>
+<pre><code class="language-jsx">// Illustrative Server Component output; user has already been authorized for this viewer.
+// Avoid passing the complete record to the Client Component:
+&lt;ClientProfile user={user} /&gt;
+
+// Pass only the fields the viewer is authorized to receive and the component needs:
+&lt;ClientProfile name={user.name} avatarUrl={user.avatarUrl} /&gt;
+</code></pre>
+<p>This applies equally to environment variables and other server-side values: never pass a secret or internal credential as a prop to a Client Component. Framework-level guards such as the <code>server-only</code> package and the <code>NEXT_PUBLIC_</code> prefix convention are covered in the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html">OWASP Next.js Security Cheat Sheet</a>, including the limitation that <code>server-only</code> prevents a module from being imported into a Client Component but does not stop server code from explicitly returning sensitive data.</p>
+<h3 id="validate-user-input-before-server-side-fetch-calls">Validate User Input Before Server-Side Fetch Calls</h3>
+<p>When a Server Component fetches a user-selected resource, apply the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP Server-Side Request Forgery (SSRF) Prevention Cheat Sheet</a>. The request originates from the server and may reach internal services unavailable to the browser. Prefer a server-controlled destination and validate user input used in its path or query. If destinations must vary, apply the sheet's destination validation and redirect controls; validating a path segment alone does not prevent SSRF.</p>
+<h3 id="use-a-server-compatible-sanitization-library-for-ssr-html">Use a Server-Compatible Sanitization Library for SSR HTML</h3>
+<p>Sanitize untrusted HTML on the server before including it in an SSR response; client-side sanitization cannot protect HTML the browser has already parsed. To use DOMPurify in Node.js, follow its <a href="https://github.com/cure53/DOMPurify#running-dompurify-on-the-server">server-side setup</a> with a current, supported DOM implementation such as jsdom. Keep both dependencies updated: DOMPurify warns that vulnerabilities in older jsdom versions can undermine sanitization.</p>
+<h3 id="json-state-serialization">JSON State Serialization</h3>
+<p>Embedding state into <code>&lt;script&gt;</code> tags with <code>JSON.stringify</code> during SSR hydration allows attacker-controlled strings such as <code>&lt;/script&gt;</code> to break out of the script context and inject markup. Escape HTML-significant characters before embedding state, using a library such as <a href="https://github.com/yahoo/serialize-javascript">serialize-javascript</a>, with HTML escaping enabled, whenever you serialize JSON-compatible state yourself rather than using the framework's serializer. See the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">OWASP Cross-Site Scripting Prevention Cheat Sheet</a> for output encoding in script contexts.</p>
+<h3 id="authorize-inside-server-functions">Authorize Inside Server Functions</h3>
+<p>Server Functions are client-callable. For protected operations, enforce authentication and authorization inside the function. Validate every argument as untrusted input; <a href="https://react.dev/reference/rsc/use-server">react.dev</a> states this requirement. Framework-specific Server Action and routing-layer controls are covered in the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html">OWASP Next.js Security Cheat Sheet</a>.</p>
+<h2 id="other-considerations">Other Considerations</h2>
+<p>Use a Content Security Policy to limit the damage of several threats described in this sheet. See the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html">OWASP Content Security Policy Cheat Sheet</a>.</p>
+<h2 id="related-cheat-sheets">Related Cheat Sheets</h2>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross-Site Scripting Prevention</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/DOM_Clobbering_Prevention_Cheat_Sheet.html">DOM Clobbering Prevention</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">Session Management</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Authorization</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html">Next.js Security</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/NPM_Security_Cheat_Sheet.html">NPM Security</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html">Vulnerable Dependency Management</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html">Node.js Security</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">Server-Side Request Forgery Prevention</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://github.com/cure53/DOMPurify#what-does-it-do">DOMPurify: HTML Sanitization</a></li>
+<li><a href="https://react.dev/reference/rsc/use-server">React: use server Security Considerations</a></li>
+<li><a href="https://vite.dev/guide/env-and-mode">Vite: Environment Variables and Modes</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,66 @@
+name: cyberquest-blue-team-incident
+services:
+  dashboard:
+    image: cyberquest/incident-dashboard:1.0
+    build:
+      context: ./dashboard
+    ports:
+      - "127.0.0.1:8090:8080"
+    networks: [training]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.25
+    user: "65532:65532"
+    init: true
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "python", "/app/healthcheck.py"]
+      interval: 15s
+      start_period: 30s
+      timeout: 10s
+      retries: 3
+
+  events:
+    image: cyberquest/incident-events:1.0
+    build:
+      context: ./events
+    networks: [training]
+    expose: ["9001"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 48
+    mem_limit: 96m
+    cpus: 0.25
+    user: "65532:65532"
+    init: true
+    restart: "no"
+
+  analyst:
+    image: cyberquest/incident-analyst:1.0
+    build:
+      context: ./analyst
+    networks: [training]
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 48
+    mem_limit: 96m
+    cpus: 0.25
+    user: "65532:65532"
+    init: true
+    restart: "no"
+
+networks:
+  training:
+    internal: true

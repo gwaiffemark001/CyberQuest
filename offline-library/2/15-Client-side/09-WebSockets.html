@@ -1,0 +1,88 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="websockets">WebSockets</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-09</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Traditionally, the HTTP protocol only allows one request/response per TCP connection. Asynchronous JavaScript and XML (AJAX) allows clients to send and receive data asynchronously (in the background without a page refresh) to the server, however, AJAX requires the client to initiate the requests and wait for the server responses (half-duplex).</p>
+<p><a href="https://websockets.spec.whatwg.org/#network-intro">WebSockets</a> allow the client or server to create a 'full-duplex' (two-way) communication channel, allowing the client and server to truly communicate asynchronously. WebSockets conduct their initial upgrade handshake over HTTP and from then on all communication is carried out over TCP channels by use of frames. For more, see the <a href="https://datatracker.ietf.org/doc/html/rfc6455">WebSocket Protocol</a>.</p>
+<h3 id="origin">Origin</h3>
+<p>It is the server’s responsibility to verify the <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin"><code>Origin</code> header</a> in the initial HTTP WebSocket handshake. If the server does not validate the origin header in the initial WebSocket handshake, the WebSocket server may accept connections from any origin. This could allow attackers to communicate with the WebSocket server cross-domain allowing for CSRF-like issues. See also <a href="https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/">A01:2025 Broken Access Control</a>. The exploit for this weakness is called Cross-Site Websocket Hijacking (CSWH or CSWSH).</p>
+<h3 id="confidentiality-and-integrity">Confidentiality and Integrity</h3>
+<p>WebSockets can be used over unencrypted TCP or over encrypted TLS. To use unencrypted WebSockets the <code>ws://</code> URI scheme is used (default port 80), to use encrypted (TLS) WebSockets the <code>wss://</code> URI scheme is used (default port 443). See also <a href="https://owasp.org/Top10/2025/A04_2025-Cryptographic_Failures/">A04:2025 Cryptographic Failures</a>.</p>
+<h3 id="input-sanitization">Input Sanitization</h3>
+<p>As with any data originating from untrusted sources, the data should be properly sanitized and encoded. See also <a href="https://owasp.org/Top10/2025/A05_2025-Injection/">A05:2025 Injection</a> (includes XSS).</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify the usage of WebSockets.</li>
+<li>Assess its implementation by using the same tests on normal HTTP channels.</li>
+<li>Verify that authentication and authorization are enforced for the handshake and for every subsequent frame, subscription, and pushed event.</li>
+<li>Verify that Origin allowlisting uses exact scheme, host, and port comparison.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="black-box-testing">Black-Box Testing</h3>
+<ol>
+<li>Identify that the application is using WebSockets.</li>
+<li>Inspect the client-side source code for the <code>ws://</code> or <code>wss://</code> URI scheme.</li>
+<li>Use Google Chrome's Developer Tools to view the Network WebSocket communication.</li>
+<li>Use <a href="https://www.zaproxy.org">ZAP's</a> WebSocket tab.</li>
+<li>Origin.</li>
+<li>A standalone WebSocket client can set any <code>Origin</code> header, so a successful connection from one does not show that the server fails to validate it. Test from a browser instead. While logged in to the target in that browser, open a page served from a different origin that you control and run <code>new WebSocket("wss://target.example/socket")</code> from its console or script. The browser supplies the victim's cookies and the page's <code>Origin</code> automatically. If the handshake succeeds and the page can read data or send authenticated messages, the server is vulnerable to Cross-Site WebSocket Hijacking.</li>
+<li>Cross-Site WebSocket Hijacking matters when the socket authenticates with cookies (or another credential the browser sends automatically). If the only credential is a token in the first message or a non-cookie header, a foreign page cannot use the victim's session just by opening a socket, and Origin checks are not the main control.</li>
+<li>Browsers send a lowercase <code>Origin</code>. Focus on values a real browser or embed can produce: the exact allowed origin, a malicious prefix or suffix that still matches a loose check (<code>https://attackerallowed.example</code> / <code>https://allowed.example.attacker.test</code>), an unexpected port, an IDNA/punycode twin, scheme mismatches (<code>http</code> versus <code>https</code>), and <code>Origin: null</code> from a sandboxed iframe. The server must compare a parsed scheme, host, and port, not a substring or loose regular expression.</li>
+<li>Confidentiality and Integrity.</li>
+<li>Check that the WebSocket connection is using TLS to transport sensitive information <code>wss://</code>.</li>
+<li>Check the HTTPS Implementation for security issues (such as a valid certificate, BEAST, CRIME, and RC4). Refer to the <a href="../13-Weak_Cryptography/01-Weak_Transport_Layer_Security.html">Weak Transport Layer Security</a> section of this guide.</li>
+<li>Authentication.</li>
+<li>WebSockets do not handle authentication, normal black-box authentication tests should be carried out. Refer to the <a href="../08-Authentication/README.html">Authentication Testing</a> sections of this guide.</li>
+<li>If the handshake carries a token in the URL, query string, or first message, confirm it is not logged by intermediaries and that it expires with the HTTP session.</li>
+<li>Authorization.</li>
+<li>WebSockets do not handle authorization by themselves. Apply the <a href="../09-Authorization/README.html">Authorization Testing</a> tests to the handshake and to individual frames. A successful low-privilege connection must not imply access to every topic, room, tenant, or object on that socket.</li>
+<li>Connect with two tester-owned accounts that have different roles or object membership.</li>
+<li>Capture a legitimate subscribe, join, listen, or GraphQL subscription frame from account A.</li>
+<li>Replay it on account B's connection after substituting user, session, room, channel, tenant, conversation, or object identifiers.</li>
+<li>Confirm both the immediate response and later pushed events. Authorization that filters only the first snapshot but continues to broadcast unauthorized events is a finding.</li>
+<li>After logout, password change, role removal, or token expiry on one device, verify that the still-open socket stops accepting privileged frames and stops receiving private events. Reconnect with the revoked credential and confirm the handshake or first authenticated frame is denied.</li>
+<li>If the application also exposes HTTP or long-poll fallbacks for the same events, compare authorization decisions across transports.</li>
+<li>Input Sanitization.</li>
+<li>Use <a href="https://www.zaproxy.org">ZAP's</a> WebSocket tab to replay and fuzz WebSocket requests and responses. Refer to the <a href="../11-Injection/README.html">Injection Testing</a> section of this guide.</li>
+</ol>
+<h4 id="per-message-authorization">Per-Message Authorization</h4>
+<p>Suppose account A belongs to conversation <code>c_a</code> and account B belongs to conversation <code>c_b</code>. After both accounts open authenticated sockets, capture A's subscribe frame:</p>
+<pre><code class="language-json">{&quot;type&quot;:&quot;subscribe&quot;,&quot;channel&quot;:&quot;conversation&quot;,&quot;id&quot;:&quot;c_a&quot;}
+</code></pre>
+<p>On B's socket, send the same frame with <code>"id":"c_a"</code>. Secure behavior denies the subscribe and never pushes A's messages. Insecure behavior returns the history for <code>c_a</code>, or later emits events for <code>c_a</code> on B's connection.</p>
+<p>To test revocation on a live subscription, keep A's socket subscribed to <code>c_a</code>, then remove A's membership (or log A out) and confirm that socket stops receiving <code>c_a</code> events and rejects further privileged frames. Checking B after B logs out does not exercise revocation of an authorized subscriber.</p>
+<h4 id="intercepting-with-zap">Intercepting With ZAP</h4>
+<p>Once you have identified that the application is using WebSockets (as described above), use the <a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a> to intercept the WebSocket request and responses. ZAP can then be used to replay and fuzz the WebSocket request/responses. Messages show up in the WebSockets tab, where right-clicking one gives "Open/Resend with Message Editor" to change and resend it, and "Fuzz..." to fuzz it.</p>
+<h4 id="cross-origin-handshake-client">Cross-Origin Handshake Client</h4>
+<p>A standalone WebSocket client (one can be found in the Tools section below) is useful for manual protocol testing, such as replaying intercepted handshakes and messages and trying different <code>Origin</code> values. It can set any <code>Origin</code> header, so a successful connection from it cannot establish Cross-Site WebSocket Hijacking. Use the browser-based cross-origin test in the Origin step above to confirm it.</p>
+<p>For example, with <a href="https://github.com/websockets/wscat">wscat</a>, connect with a chosen <code>Origin</code> and the user's session cookie, then type messages to send them:</p>
+<pre><code class="language-bash">wscat -c wss://example.com/ws -o https://attacker.example -H &quot;Cookie: session=SESSION_ID&quot;
+</code></pre>
+<h3 id="gray-box-testing">Gray-Box Testing</h3>
+<p>Gray-box testing is similar to black-box testing. In gray-box testing, the pentester has partial knowledge of the application. The only difference here is that you may have API documentation for the application being tested which includes the expected WebSocket request and responses.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy (ZAP)</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a>, whose WebSockets history and Repeater can intercept, modify, and replay messages</li>
+<li><a href="https://github.com/vi/websocat">websocat</a> and <a href="https://github.com/websockets/wscat">wscat</a>, command-line WebSocket clients for sending crafted messages and testing the handshake with chosen <code>Origin</code> and cookie headers</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://web.dev/articles/websockets-basics">HTML5 Rocks - Introducing WebSockets: Bringing Sockets to the Web</a></li>
+<li><a href="https://websockets.spec.whatwg.org/#network-intro">WHATWG - WebSockets Standard</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc6455">IETF - The WebSocket Protocol</a></li>
+<li><a href="https://cwe.mitre.org/data/definitions/1385.html">CWE-1385: Missing Origin Validation in WebSockets</a></li>
+<li><a href="https://www.christian-schneider.net/blog/cross-site-websocket-hijacking/">Christian Schneider - Cross-Site WebSocket Hijacking (CSWSH)</a></li>
+<li><a href="https://repositum.tuwien.at/handle/20.500.12708/10981">Robert Koch- On WebSockets in Penetration Testing</a></li>
+<li><a href="https://digi.ninja/blog/zap_web_sockets.php">DigiNinja - ZAP and Web Sockets</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

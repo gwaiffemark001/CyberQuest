@@ -1,0 +1,66 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="d-fuzzing-fuzzing">D. Fuzzing {#fuzzing}</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Fuzzing is the process or technique of sending a number of requests to a target site in a certain interval of time. In other words, it is similar to brute forcing. Fuzzing is a process which can be achieved using tools like Wfuzz, ffuf, and so on. Provide the tool with the target URL, parameter, or endpoint, and some sort of inputs. Then the fuzzing tool crafts requests and sends them to the target. After the fuzzing has finished, the responses, timing, status codes, and other characteristics need to be analyzed for potential vulnerabilities.</p>
+<h2 id="why-fuzzing">Why fuzzing?</h2>
+<p>Testing for vulnerabilities by feeding input one by one manually can be chaotic. In the present era where people have less time and low patience levels, the idea of manually feeding input for finding bugs/vulnerabilities can be overwhelming. To reduce this perception and to save time, fuzzing can be a big plus point. Fuzzing is an automated process where much of the hard work is handled by a fuzzing tool. All an analyst has to do is analyze the various characteristics after the process is done. Consider a site with many input fields to test for cross-site scripting (XSS). In a manual approach, you feed each input field with XSS payloads one by one, which would be much too hectic. In contrast, for an automated approach, all you need is to provide the XSS payload list to the fuzzer, and the fuzzer handles all the requests.</p>
+<h2 id="layered-encoding">Layered Encoding</h2>
+<p>When you compare a fuzzing test case with application logs, the same input may appear in several forms. For example, a query parameter may contain the Base64 representation of <code>blue</code> with its padding characters percent-encoded.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>As sent in the query string</td>
+<td><code>Ymx1ZQ%3D%3D</code></td>
+</tr>
+<tr>
+<td>After percent-decoding</td>
+<td><code>Ymx1ZQ==</code></td>
+</tr>
+<tr>
+<td>After Base64 decoding</td>
+<td><code>blue</code></td>
+</tr>
+</tbody>
+</table>
+<p>Keep the original value with the test case. Record which form appears in each log so that another tester can match the entries to the same request. <a href="B-Testing_Tools_Resource.html#encoding-and-decoding">Encoding and decoding tools</a> such as CyberChef and OWASP DecodeBox can show the intermediate values.</p>
+<h2 id="tools-to-use-for-fuzzing">Tools to Use for Fuzzing</h2>
+<p>There are hundreds of tools available in the industry for doing fuzzing. But some of the top rated, popular fuzzing tools are listed below.</p>
+<h3 id="wfuzz">Wfuzz</h3>
+<p><a href="https://github.com/xmendez/wfuzz">Wfuzz</a> works by replacing the wordlist value to the place where there is placeholder <code>FUZZ</code>. To understand this more clearly, consider an example:</p>
+<pre><code class="language-bash">wfuzz -w userIDs.txt https://example.com/view_photo?userId=FUZZ
+</code></pre>
+<p>In the above command, <code>userIDs.txt</code> is a wordlist file containing numeric ID values. Here, you are telling wfuzz to fuzz the request to the example URL. The <code>FUZZ</code> word in the URL acts as a placeholder for wfuzz to replace with values from the wordlist. All the numeric ID values from the <code>userIDs.txt</code> file will be inserted replacing the <code>FUZZ</code> keyword.</p>
+<h3 id="ffuf">Ffuf</h3>
+<p><a href="https://github.com/ffuf/ffuf">Ffuf</a> is a web fuzzing tool written in the Go language which is very fast and recursive in nature. It works similarly to Wfuzz but, in contrast, it is recursive. Ffuf also works by replacing the placeholder <code>FUZZ</code> with wordlist values. For example:</p>
+<pre><code class="language-bash">ffuf -w userIDs.txt -u https://example.com/view_photo?userId=FUZZ
+</code></pre>
+<p>Here the <code>-w</code> is the flag for wordlist and <code>-u</code> is the flag for the target URL. The rest of the working mechanism is the same as Wfuzz. It replaces the <code>FUZZ</code> placeholder with <code>userIDs.txt</code> values.</p>
+<h3 id="gobuster">GoBuster</h3>
+<p><a href="https://github.com/OJ/gobuster">GoBuster</a> is another fuzzer written in the Go language that is mostly used for fuzzing URIs, directories/paths, DNS subdomains, AWS S3 buckets, vhost names, and supports concurrency. For example:</p>
+<pre><code class="language-bash">gobuster dir -w endpoints.txt -u https://example.com
+</code></pre>
+<p>In the above command, <code>dir</code> specifies that you are fuzzing a directory, <code>-u</code> is the flag for URL, and <code>-w</code> is the flag for wordlist where <code>endpoints.txt</code> is the wordlist file payloads will be taken from. The command runs concurrent requests to the endpoint to find available directories.</p>
+<h3 id="zap">ZAP</h3>
+<p><a href="https://www.zaproxy.org">ZAP</a> is a web application security scanner that can be used to find vulnerabilities and weaknesses in web applications. It also includes a <a href="https://www.zaproxy.org/docs/desktop/addons/fuzzer/">Fuzzer</a>.</p>
+<p>One of the key features of ZAP is its ability to perform both passive and active scans. Passive scans involve observing the traffic between the user and the web application, while active scans involve sending test payloads to the web application to identify vulnerabilities.</p>
+<h3 id="wordlists-and-references">Wordlists and References</h3>
+<p>The examples above show why you need a wordlist. A wordlist alone is not enough: it must fit your fuzzing scenario. If you don't find any wordlists that match the necessary scenario, consider generating your own wordlist. Some popular wordlists and references are provided below.</p>
+<ul>
+<li><a href="https://portswigger.net/web-security/cross-site-scripting/cheat-sheet">Cross-site scripting (XSS) cheat sheet</a></li>
+<li><a href="https://github.com/s0md3v/AwesomeXSS">AwesomeXSS</a></li>
+<li><a href="https://github.com/swisskyrepo/PayloadsAllTheThings">Payloads All The Things</a></li>
+<li><a href="https://github.com/minimaxir/big-list-of-naughty-strings">Big List of Naughty Strings</a></li>
+<li><a href="https://github.com/Bo0oM/fuzz.txt">Bo0oM Fuzz List</a></li>
+<li><a href="https://github.com/fuzzdb-project/fuzzdb">FuzzDB</a></li>
+<li><a href="https://github.com/bl4de/dictionaries">bl4de Dictionaries</a></li>
+<li><a href="https://github.com/cujanovic/Open-Redirect-Payloads">Open Redirect Payloads</a></li>
+<li><a href="https://github.com/EdOverflow/bugbounty-cheatsheet">EdOverflow Bug Bounty Cheat Sheet</a></li>
+<li><a href="https://github.com/danielmiessler/SecLists">Daniel Miessler - SecLists</a></li>
+<li><a href="https://twitter.com/XssPayloads">XssPayloads Twitter Feed</a></li>
+<li><a href="https://github.com/payload-box/xss-payload-list">XssPayloads List</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

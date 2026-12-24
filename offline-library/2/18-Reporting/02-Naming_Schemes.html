@@ -1,0 +1,163 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="vulnerability-naming-schemes">Vulnerability Naming Schemes</h1>
+<p>With a growing number of Information Technology (IT) assets to administer, security practitioners require more powerful tools to perform automated, large-scale analysis. Automation allows you to focus on more creative and intellectually challenging problems. Unfortunately, getting vulnerability assessment tools, antivirus software, and intrusion detection systems to communicate is difficult. These technical complications require a standardized way to identify each software flaw, vulnerability, or configuration issue. Without this interoperability, security assessments can suffer from inconsistent results, confusing reports, and extra correlation effort, wasting time and resources.</p>
+<p>A naming scheme is a systematic methodology for identifying vulnerabilities to support clear identification and information sharing. Naming schemes achieve this goal by defining a unique, structured, and machine-readable name for each vulnerability. Several schemes support this effort. The most common are:</p>
+<ul>
+<li>Common Platform Enumeration (CPE)</li>
+<li>Software Identification (SWID) Tag</li>
+<li>Package URL (PURL)</li>
+</ul>
+<h2 id="software-identification-tag">Software Identification Tag</h2>
+<p>Software Identification (SWID) Tag is an International Organization for Standardization (ISO) standard defined by ISO/IEC 19770-2:2015. SWID tags clearly identify software as part of a comprehensive software asset management lifecycle. The National Institute of Standards and Technology (NIST) recommends this schema as the primary identification format for developed or installed software. You can generate other schemas from SWID, such as the CPE format used by the National Vulnerability Database (NVD), but you cannot perform the reverse conversion.</p>
+<p>Each SWID tag uses a standardized Extensible Markup Language (XML) format. A SWID tag consists of three groups of elements. The first block consists of seven predefined elements required for a valid tag. An optional second block provides 30 predefined elements that the tag creator can use to add detailed information. Finally, the <code>Extended</code> group of elements allows the tag creator to define custom elements needed to describe the software accurately. This high level of granularity allows SWID to describe both a software product and its specific status in the software lifecycle.</p>
+<h3 id="examples">Examples</h3>
+<ul>
+<li>ACME Roadrunner Service Pack 1 patch created by the ACME Corporation for the installed product identified with the <code>@tagId</code> value <code>com.acme.rms-ce-v4-1-5-0</code>:</li>
+</ul>
+<pre><code class="language-xml">&lt;SoftwareIdentity
+                  xmlns=&quot;https://standards.iso.org/iso/19770/-2/2015/schema.xsd&quot;
+                  name=&quot;ACME Roadrunner Service Pack 1&quot;
+                  tagId=&quot;com.acme.rms-ce-sp1-v1-0-0&quot;
+                  patch=&quot;true&quot;
+                  version=&quot;1.0.0&quot;&gt;
+  &lt;Entity
+          name=&quot;The ACME Corporation&quot;
+          regid=&quot;acme.com&quot;
+          role=&quot;tagCreator softwareCreator&quot;/&gt;
+  &lt;Link
+        rel=&quot;patches&quot;
+        href=&quot;swid:com.acme.rms-ce-v4-1-5-0&quot;/&gt;
+&lt;/SoftwareIdentity&gt;
+</code></pre>
+<ul>
+<li>Red Hat Enterprise Linux version 8 for x86-64 architecture:</li>
+</ul>
+<pre><code class="language-xml">&lt;SoftwareIdentity
+                  xmlns=&quot;https://standards.iso.org/iso/19770/-2/2015/schema.xsd&quot;
+                  xmlns:xsi=&quot;https://www.w3.org/2001/XMLSchema-instance&quot;
+                  xsi:schemaLocation=&quot;https://standards.iso.org/iso/19770/-2/2015/schema.xsd&quot;
+                  xml:lang=&quot;en-US&quot;
+                  name=&quot;Red Hat Enterprise Linux&quot;
+                  tagId=&quot;com.redhat.RHEL-8-x86_64&quot;
+                  tagVersion=&quot;1&quot;
+                  version=&quot;8&quot;
+                  versionScheme=&quot;multipartnumeric&quot;
+                  media=&quot;(OS:linux)&quot;/&gt;
+</code></pre>
+<h2 id="common-platform-enumeration">Common Platform Enumeration</h2>
+<p>Common Platform Enumeration (CPE) is a structured naming scheme for IT systems, software, and packages maintained by NVD. Security tools commonly use CPE alongside Common Vulnerabilities and Exposures (CVE) identifiers (for example, <code>CVE-2021-44228</code>). NVD uses CPE to record which products and versions a CVE applies to, and security solutions widely adopt it. For packages in software ecosystems, PURL is often a better fit (see <a href="#package-url">Package URL</a>).</p>
+<p>NVD maintains CPE as a dictionary of registered values. You can express each CPE identifier as a well-formatted name or as a URL. Each value must follow this structure:</p>
+<pre><code class="language-abnf">cpe-name = &quot;cpe:&quot; component-list
+component-list = part &quot;:&quot; vendor &quot;:&quot; product &quot;:&quot; version &quot;:&quot; update &quot;:&quot; edition &quot;:&quot; lang
+component-list = part &quot;:&quot; vendor &quot;:&quot; product &quot;:&quot; version &quot;:&quot; update &quot;:&quot; edition
+component-list = part &quot;:&quot; vendor &quot;:&quot; product &quot;:&quot; version &quot;:&quot; update
+component-list = part &quot;:&quot; vendor &quot;:&quot; product &quot;:&quot; version
+component-list = part &quot;:&quot; vendor &quot;:&quot; product
+component-list = part &quot;:&quot; vendor
+component-list = part
+component-list = empty
+part = &quot;h&quot; / &quot;o&quot; / &quot;a&quot;
+vendor = string
+product = string
+version = string
+update = string
+edition = string
+lang = LANGTAG / empty
+string = *( unreserved / pct-encoded )
+empty = &quot;&quot;
+unreserved = ALPHA / DIGIT / &quot;-&quot; / &quot;.&quot; / &quot;_&quot; / &quot;~&quot;
+pct-encoded = &quot;%&quot; HEXDIG HEXDIG
+ALPHA = %x41-5a / %x61-7a ; A-Z or a-z
+DIGIT = %x30-39 ; 0-9
+HEXDIG = DIGIT / &quot;a&quot; / &quot;b&quot; / &quot;c&quot; / &quot;d&quot; / &quot;e&quot; / &quot;f&quot;
+LANGTAG = cf. [RFC5646]
+</code></pre>
+<h3 id="examples_1">Examples</h3>
+<p>The grammar above is the URI binding from CPE 2.2. CPE 2.3 keeps it for compatibility, but adds a formatted string binding with four more attributes, which is the form NVD uses today:</p>
+<p><code>cpe:2.3:part:vendor:product:version:update:edition:language:sw_edition:target_sw:target_hw:other</code></p>
+<p>An <code>*</code> means any value and a <code>-</code> means not applicable.</p>
+<ul>
+<li>Apache Log4j 2.14.1: <code>wfn:[part="a",vendor="apache",product="log4j",version="2\.14\.1"]</code>, which binds to the formatted string <code>cpe:2.3:a:apache:log4j:2.14.1:*:*:*:*:*:*:*</code> and the URI <code>cpe:/a:apache:log4j:2.14.1</code>.</li>
+<li>OpenSSL 3.0.7: <code>cpe:2.3:a:openssl:openssl:3.0.7:*:*:*:*:*:*:*</code>.</li>
+</ul>
+<h2 id="package-url">Package URL</h2>
+<p>Package URL (PURL) standardizes how software package metadata is represented so that tools can locate packages universally, regardless of the vendor, project, or ecosystem.</p>
+<p>A PURL is a valid RFC 3986 ASCII URL composed of seven elements. A specific delimiter separates each element so software can parse it easily.</p>
+<p><code>scheme:type/namespace/name@version?qualifiers#subpath</code></p>
+<p>The definition for each component is:</p>
+<ul>
+<li>Scheme (required): URL scheme with the constant value <code>pkg</code>.</li>
+<li>Type (required): package type or package protocol, such as Maven, npm, NuGet, Gem, or PyPI.</li>
+<li>Namespace (optional): type-specific package prefix, such as an owner name or group ID.</li>
+<li>Name (required): name of the package.</li>
+<li>Version (optional): package version.</li>
+<li>Qualifiers (optional): extra qualifying data for a package, such as an operating system, architecture, or distribution.</li>
+<li>Subpath (optional): extra subpath within a package, relative to the package root.</li>
+</ul>
+<h3 id="examples_2">Examples</h3>
+<ul>
+<li>The curl tool, packaged as a <code>.deb</code> package for Debian 12 (bookworm) on the amd64 architecture: <code>pkg:deb/debian/curl@7.88.1-10?arch=amd64&amp;distro=bookworm</code></li>
+<li>Docker image of Apache Cassandra identified by the SHA-256 hash <code>244fd47e07d1004f0aed9c</code>: <code>pkg:docker/cassandra@sha256:244fd47e07d1004f0aed9c</code></li>
+<li>Django 5.0.4 from PyPI: <code>pkg:pypi/django@5.0.4</code></li>
+<li>The npm package <code>@angular/core</code> version 17.3.0, where the <code>@</code> of the scope is percent-encoded in the namespace: <code>pkg:npm/%40angular/core@17.3.0</code></li>
+</ul>
+<h2 id="recommended-uses">Recommended Uses</h2>
+<table>
+<thead>
+<tr>
+<th>Use</th>
+<th>Recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Client or Server Application</td>
+<td>CPE or SWID</td>
+</tr>
+<tr>
+<td>Container</td>
+<td>PURL or SWID</td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td>CPE or SWID</td>
+</tr>
+<tr>
+<td>Library or Framework (package)</td>
+<td>PURL</td>
+</tr>
+<tr>
+<td>Library or Framework (non-package)</td>
+<td>SWID</td>
+</tr>
+<tr>
+<td>Operating System</td>
+<td>CPE or SWID</td>
+</tr>
+<tr>
+<td>Operating System Package</td>
+<td>PURL or SWID</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Note: CPE remains the scheme NVD uses to match vulnerabilities to products, so it is the practical choice when findings need to be correlated with CVE data. SWID is more commonly seen in software asset management, and adoption outside that area is limited.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://nvlpubs.nist.gov/nistpubs/ir/2016/NIST.IR.8060.pdf">NISTIR 8060 - Guidelines for the Creation of Interoperable Software Identification (SWID) Tags (PDF)</a></li>
+<li><a href="https://csrc.nist.gov/pubs/ir/8085/ipd">NISTIR 8085 (Draft) - Forming Common Platform Enumeration (CPE) Names from Software Identification (SWID) Tags</a></li>
+<li><a href="https://www.iso.org/standard/65666.html">ISO/IEC 19770-2:2015 - Information technology - Software asset management - Part 2: Software identification tag</a></li>
+<li><a href="https://nvd.nist.gov/products/cpe">Official Common Platform Enumeration (CPE) Dictionary</a></li>
+<li><a href="https://csrc.nist.gov/pubs/ir/7695/final">Common Platform Enumeration: Naming Specification Version 2.3</a></li>
+<li><a href="https://csrc.nist.gov/pubs/ir/7697/final">Common Platform Enumeration: Dictionary Specification Version 2.3</a></li>
+<li><a href="https://github.com/package-url/purl-spec">PURL Specification</a></li>
+</ul>
+<h3 id="known-implementations">Known Implementations</h3>
+<ul>
+<li><a href="https://github.com/package-url/packageurl-go">packageurl-go</a></li>
+<li><a href="https://github.com/package-url/packageurl-dotnet">packageurl-dotnet</a></li>
+<li><a href="https://github.com/package-url/packageurl-java">packageurl-java</a></li>
+<li><a href="https://github.com/package-url/packageurl-python">packageurl-python</a></li>
+<li><a href="https://github.com/package-url/packageurl.rs">packageurl-rust</a></li>
+<li><a href="https://github.com/package-url/packageurl-js">packageurl-js</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

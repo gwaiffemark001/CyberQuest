@@ -1,0 +1,66 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="g-penetration-testing-methodologies">G. Penetration Testing Methodologies</h1>
+<p>This appendix documents established penetration testing methodologies and frameworks. These standards provide detailed guidance on testing procedures, phases, and reporting. The <a href="../03-The_OWASP_Testing_Framework/README.html">OWASP Testing Framework</a> (Section 3) describes when to test and what techniques to apply. This appendix catalogs how to test: structured methodologies that practitioners can reference when conducting formal penetration testing engagements.</p>
+<h2 id="summary">Summary</h2>
+<ul>
+<li><a href="#owasp-testing-guides">OWASP Testing Guides</a></li>
+<li><a href="#pci-penetration-testing-guide">PCI Penetration Testing Guide</a></li>
+<li><a href="#penetration-testing-framework">Penetration Testing Framework</a></li>
+<li><a href="#technical-guide-to-information-security-testing-and-assessment">Technical Guide to Information Security Testing and Assessment</a></li>
+<li><a href="#open-source-security-testing-methodology-manual">Open Source Security Testing Methodology Manual</a></li>
+<li><a href="#adversary-emulation-and-mitre-attck">Adversary Emulation and MITRE ATT&amp;CK</a></li>
+</ul>
+<h2 id="owasp-testing-guides">OWASP Testing Guides</h2>
+<p>The OWASP project maintains testing guides for different application types:</p>
+<ul>
+<li><a href="https://wstg.owasp.org/">OWASP Web Security Testing Guide</a>: web applications and web services</li>
+<li><a href="https://mas.owasp.org/">OWASP Mobile Security Testing Guide</a>: iOS and Android applications</li>
+<li><a href="https://github.com/scriptingxss/owasp-fstm">OWASP Firmware Security Testing Methodology</a>: embedded systems and firmware</li>
+<li><a href="https://owasp.org/projects/ai-testing-guide">OWASP AI Testing Guide</a>: AI and Large Language Model (LLM) applications</li>
+</ul>
+<h2 id="pci-penetration-testing-guide">PCI Penetration Testing Guide</h2>
+<p><a href="https://www.pcisecuritystandards.org/documents/Penetration-Testing-Guidance-v1_1.pdf">PCI DSS Requirement 11.3</a> mandates penetration testing for organizations handling payment card data. The PCI guidance covers:</p>
+<ul>
+<li>Penetration testing components and qualifications</li>
+<li>Industry-accepted testing methodologies</li>
+<li>Coverage for cardholder data environments (CDE) and critical systems</li>
+<li>External and internal testing requirements</li>
+<li>Application-layer and network-layer testing</li>
+<li>Scope validation and testing procedures</li>
+</ul>
+<h2 id="penetration-testing-framework">Penetration Testing Framework</h2>
+<p>The Penetration Testing Framework (PTF) was a comprehensive resource for hands-on penetration testing, but the project is no longer actively maintained. For historical reference, it categorized penetration testing activities across network footprinting, discovery, enumeration, vulnerability assessment, and specialized testing areas (wireless, VoIP, physical security). Modern practitioners should refer to the active frameworks listed above (NIST 800-115, OSSTMM) and the OWASP Testing Guides for current guidance.</p>
+<h2 id="technical-guide-to-information-security-testing-and-assessment">Technical Guide to Information Security Testing and Assessment</h2>
+<p><a href="https://csrc.nist.gov/publications/detail/sp/800-115/final">NIST SP 800-115</a> provides a technical reference for security testing and assessment, covering:</p>
+<ul>
+<li>Review Techniques (document review, code review, security testing)</li>
+<li>Target Identification and Analysis Techniques (active and passive reconnaissance)</li>
+<li>Target Vulnerability Validation Techniques (dynamic and static analysis)</li>
+<li>Security Assessment Planning and Execution</li>
+<li>Post-Testing Activities (analysis and reporting)</li>
+</ul>
+<p>The related <a href="https://csrc.nist.gov/publications/detail/sp/800-218/final">NIST SP 800-218 (Secure Software Development Framework)</a> provides broader guidance on secure development practices across the SDLC.</p>
+<h2 id="open-source-security-testing-methodology-manual">Open Source Security Testing Methodology Manual</h2>
+<p><a href="https://www.isecom.org/OSSTMM.3.pdf">OSSTMM</a> is a comprehensive methodology for testing operational security across physical locations, workflows, and technical systems. It covers:</p>
+<ul>
+<li>Security Analysis and Risk Assessment</li>
+<li>Human Security Testing (social engineering, awareness)</li>
+<li>Physical Security Testing</li>
+<li>Wireless and Telecommunications Security Testing</li>
+<li>Data Networks Security Testing</li>
+<li>Compliance and Audit Procedures</li>
+<li>Reporting via the STAR (Security Test Audit Report) framework</li>
+</ul>
+<p>OSSTMM is often used as a reference for compliance testing and operational risk assessment, complementing technical vulnerability testing.</p>
+<h2 id="adversary-emulation-and-mitre-attck">Adversary Emulation and MITRE ATT&amp;CK</h2>
+<p>In addition to structured penetration testing methodologies, adversary-emulation exercises frame testing around real attack techniques and tactics. <a href="https://attack.mitre.org/">MITRE ATT&amp;CK</a> is a globally accessible knowledge base of adversary tactics and techniques derived from real-world observation. Security teams and red teams increasingly use ATT&amp;CK to:</p>
+<ul>
+<li>Structure penetration testing engagements around realistic attack paths</li>
+<li>Prioritize threat modeling and defense investments</li>
+<li>Design detection engineering and threat hunting procedures</li>
+</ul>
+<p>ATT&amp;CK complements the traditional penetration testing methodologies listed above by providing a common taxonomy and an adversary-focused perspective rather than a phase-based or tool-focused one.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://attack.mitre.org/">MITRE ATT&amp;CK</a></li>
+<li><a href="https://www.hhs.gov/hipaa/for-professionals/security/guidance/cybersecurity/index.html">HIPAA Security Testing Guidance</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

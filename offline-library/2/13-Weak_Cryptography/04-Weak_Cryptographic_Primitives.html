@@ -1,0 +1,164 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="weak-cryptographic-primitives">Weak Cryptographic Primitives</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CRYP-04</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Incorrect uses of encryption algorithms may result in sensitive data exposure, key leakage, broken authentication, insecure session, and spoofing attacks. There are some encryption or hash algorithms known to be weak and are not suggested for use such as MD5 and RC4.</p>
+<p>In addition to the right choices of secure encryption or hash algorithms, the right uses of parameters also matter for the security level. For example, ECB (Electronic Code Book) mode generally should not be used.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Provide a guideline for the identification of weak encryption or hashing uses and implementations.</li>
+<li>Identify weak digital signature algorithms and missing or incorrect signature verification.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="basic-security-checklist">Basic Security Checklist</h3>
+<p>Encryption, digital signatures and hashing solve different problems and use different algorithms, so check each use on its own. Encryption keeps data confidential, a signature proves who produced the data and that it wasn't changed, and a hash is a one-way fingerprint with no key.</p>
+<h4 id="encryption">Encryption</h4>
+<ul>
+<li>When using AES128 or AES256, the IV (Initialization Vector) or nonce requirements depend on the mode:<ul>
+<li>CBC: the IV must be random and unpredictable. Refer to <a href="https://csrc.nist.gov/pubs/fips/140-3/final">FIPS 140-3, Security Requirements for Cryptographic Modules</a>, section random number generation tests. For example, in Java, <code>java.util.Random</code> is considered a weak random number generator. <code>java.security.SecureRandom</code> should be used instead of <code>java.util.Random</code>.</li>
+<li>GCM: the nonce must be unique for every encryption under the same key, because reuse breaks both confidentiality and authentication. Prefer a counter-based or otherwise collision-resistant nonce strategy. If random 96-bit nonces are used, <a href="https://csrc.nist.gov/pubs/sp/800/38/d/final">NIST SP 800-38D</a> limits a key to 2^32 invocations, so rotate the key before reaching that limit.</li>
+</ul>
+</li>
+<li>When a symmetric encryption algorithm is used, ECB (Electronic Code Book) mode should not be used. Prefer an authenticated mode such as GCM.</li>
+<li>For SSH, CBC mode should not be used.</li>
+<li>Weak ciphers such as RC4, DES, Blowfish and two-key triple DES (2TDEA, 80-bit security) should not be used.</li>
+<li>Asymmetric encryption is normally done with a hybrid scheme: an elliptic curve key exchange such as X25519 (ECDH over <code>Curve25519</code>) or ECDH with P-256 agrees on a symmetric key, which then encrypts the data. Where RSA is used to encrypt directly, it needs OAEP padding and a key of at least 2048 bits. RSA with PKCS#1 v1.5 encryption padding is vulnerable to padding oracle attacks.</li>
+</ul>
+<h4 id="digital-signatures">Digital Signatures</h4>
+<ul>
+<li>Use RSA with PSS padding (RSASSA-PSS) and a key of at least 2048 bits, ECDSA with a curve of at least 256 bits such as P-256, or EdDSA (<code>Ed25519</code>). These are among the algorithms approved in <a href="https://csrc.nist.gov/pubs/fips/186-5/final">FIPS 186-5</a>, which no longer approves DSA for generating new signatures.</li>
+<li>Keys that are too short, such as 1024-bit RSA or DSA and 160-bit ECDSA curves, should not be used.</li>
+<li>Signatures must not use SHA-1 or MD5 as the hash. <a href="https://csrc.nist.gov/pubs/sp/800/131/a/r2/final">NIST SP 800-131A</a> disallows SHA-1 for generating digital signatures.</li>
+<li>A signature only protects data if it is verified. Check that the application verifies signatures before trusting the data, with a key it trusts, and that it doesn't let the signed data choose the algorithm, such as <code>alg: none</code> in a JSON Web Token (see <a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a>).</li>
+</ul>
+<h4 id="hashing-and-password-storage">Hashing and Password Storage</h4>
+<ul>
+<li>Weak hash algorithms such as MD5 and SHA-1 should not be used.</li>
+<li>Passwords should be stored with a password hashing function such as Argon2id, scrypt, bcrypt or PBKDF2, with the parameters from the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a>, for example 600,000 iterations for PBKDF2-HMAC-SHA256. MD5 must not be used with PBKDF2, such as PBKDF2WithHmacMD5.</li>
+</ul>
+<h4 id="minimum-key-lengths">Minimum Key Lengths</h4>
+<pre><code class="language-text">Key exchange: Diffie-Hellman key exchange with minimum 2048 bits
+Message Integrity: HMAC-SHA2
+Message Hash: SHA2 256 bits
+Asymmetric encryption: RSA 2048 bits
+Symmetric-key algorithm: AES 128 bits
+Password Hashing: Argon2id, scrypt, bcrypt, PBKDF2
+ECDH, ECDSA: 256 bits
+Signatures: RSA-PSS 2048 bits, ECDSA P-256, Ed25519
+</code></pre>
+<h3 id="source-code-review">Source Code Review</h3>
+<ul>
+<li>
+<p>Search for the following keywords to identify use of weak algorithms: <code>MD4, MD5, RC4, RC2, DES, Blowfish, SHA-1, ECB</code></p>
+</li>
+<li>
+<p>For Java implementations, the following API is related to encryption. Review the parameters of the encryption implementation. For example,</p>
+</li>
+</ul>
+<pre><code class="language-java">SecretKeyFactory(SecretKeyFactorySpi keyFacSpi, Provider provider, String algorithm)
+SecretKeySpec(byte[] key, int offset, int len, String algorithm)
+Cipher c = Cipher.getInstance(&quot;DES/CBC/PKCS5Padding&quot;);
+</code></pre>
+<ul>
+<li>For RSA encryption, the following padding modes are suggested.</li>
+</ul>
+<pre><code class="language-text">RSA/ECB/OAEPWithSHA-1AndMGF1Padding (2048)
+RSA/ECB/OAEPWithSHA-256AndMGF1Padding (2048)
+</code></pre>
+<ul>
+<li>Search for <code>ECB</code>. ECB is a block cipher mode, not a padding, and it should not be used for symmetric encryption such as <code>AES/ECB/PKCS5Padding</code>. Also flag transformations that name only the algorithm, such as <code>Cipher.getInstance("AES")</code>: when the mode and padding are omitted, the SunJCE provider uses ECB and PKCS5Padding by default (see <a href="https://docs.oracle.com/en/java/javase/21/security/oracle-providers.html#GUID-BC92B7F1-D15C-432A-B725-9BBA9FEF61DB">Cipher Transformations</a>).</li>
+<li>The <code>ECB</code> in RSA transformations such as <code>RSA/ECB/OAEPWithSHA-256AndMGF1Padding</code> above is not a finding. The RSA cipher encrypts a single block per operation, so there is no chaining for a mode to control, and the SunJCE provider lists <code>ECB</code> as the only mode for RSA.</li>
+<li>Review whether a different initialization vector (IV) is used.</li>
+</ul>
+<pre><code class="language-java">// Use a different IV value for every encryption
+byte[] newIv = ...;
+s = new GCMParameterSpec(s.getTLen(), newIv);
+cipher.init(..., s);
+...
+</code></pre>
+<ul>
+<li>Search for <code>IvParameterSpec</code>, check if the IV value is generated differently and randomly.</li>
+</ul>
+<pre><code class="language-java"> IvParameterSpec iv = new IvParameterSpec(randBytes);
+ SecretKeySpec skey = new SecretKeySpec(key.getBytes(), &quot;AES&quot;);
+ Cipher cipher = Cipher.getInstance(&quot;AES/CBC/PKCS5Padding&quot;);
+ cipher.init(Cipher.ENCRYPT_MODE, skey, iv);
+</code></pre>
+<ul>
+<li>In Java, search for MessageDigest to check if weak hash algorithm (MD5 or CRC) is used. For example:</li>
+</ul>
+<p><code>MessageDigest md5 = MessageDigest.getInstance("MD5");</code></p>
+<ul>
+<li>For signature, SHA1 and MD5 should not be used. For example:</li>
+</ul>
+<p><code>Signature sig = Signature.getInstance("SHA1withRSA");</code></p>
+<ul>
+<li>
+<p>Search for <code>Signature.getInstance</code> and check that received data is checked with <code>verify()</code>, not only signed with <code>sign()</code>, and that the result of <code>verify()</code> is acted on.</p>
+</li>
+<li>
+<p>Search for <code>PBKDF2</code>. To generate the hash value of password, <code>PBKDF2</code> is suggested to be used. Review the parameters used to generate the <code>PBKDF2</code> hash value.</p>
+</li>
+</ul>
+<p>The iterations should follow the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a> (600,000 for PBKDF2-HMAC-SHA256), and the salt value should be generated as a random value.</p>
+<pre><code class="language-java">private static byte[] pbkdf2(char[] password, byte[] salt, int iterations, int bytes)
+    throws NoSuchAlgorithmException, InvalidKeySpecException
+  {
+       PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, bytes * 8);
+       SecretKeyFactory skf = SecretKeyFactory.getInstance(PBKDF2_ALGORITHM);
+       return skf.generateSecret(spec).getEncoded();
+   }
+</code></pre>
+<ul>
+<li>Hard-coded sensitive information:</li>
+</ul>
+<pre><code class="language-text">User related keywords: name, root, su, sudo, admin, superuser, login, username, uid
+Key related keywords: public key, AK, SK, secret key, private key, passwd, password, pwd, share key, shared key, crypto, base64
+Other common sensitive keywords: sysadmin, root, privilege, pass, key, code, master, admin, uname, session, token, Oauth, privatekey, shared secret
+</code></pre>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Vulnerability scanners such as Nessus, OpenVAS, or Nmap scripts can detect the use or acceptance of weak encryption in protocols such as SNMP, TLS, SSH, and SMTP.</li>
+<li><a href="https://github.com/testssl/testssl.sh">testssl.sh</a> and <a href="https://github.com/nabla-c0d3/sslyze">SSLyze</a> report weak TLS protocol versions, cipher suites, and key sizes.</li>
+<li>Static analysis tools such as <a href="https://semgrep.dev/">Semgrep</a>, <a href="https://codeql.github.com/">CodeQL</a>, Klocwork, Fortify, Coverity, or Checkmarx can find the following cases during source code review.</li>
+</ul>
+<pre><code class="language-text">CWE-261: Weak Encoding for Password
+CWE-323: Reusing a Nonce, Key Pair in Encryption
+CWE-326: Inadequate Encryption Strength
+CWE-327: Use of a Broken or Risky Cryptographic Algorithm
+CWE-328: Use of Weak Hash
+CWE-329: Generation of Predictable IV with CBC Mode
+CWE-330: Use of Insufficiently Random Values
+CWE-347: Improper Verification of Cryptographic Signature
+CWE-354: Improper Validation of Integrity Check Value
+CWE-547: Use of Hard-coded, Security-relevant Constants
+CWE-780: Use of RSA Algorithm without OAEP
+</code></pre>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://csrc.nist.gov/publications/fips">NIST FIPS Standards</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Initialization_vector">Wikipedia: Initialization Vector</a></li>
+<li><a href="https://cmu-sei.github.io/secure-coding-standards/sei-cert-oracle-coding-standard-for-java/rules/miscellaneous-msc/msc02-j">Secure Coding - Generating Strong Random Numbers</a></li>
+<li><a href="https://en.wikipedia.org/wiki/Optimal_asymmetric_encryption_padding">Optimal Asymmetric Encryption Padding</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html">Cryptographic Storage Cheat Sheet</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a></li>
+<li><a href="https://cmu-sei.github.io/secure-coding-standards/sei-cert-oracle-coding-standard-for-java/recommendations/miscellaneous-msc/msc61-j">Secure Coding - Do not use insecure or weak cryptographic algorithms</a></li>
+<li><a href="https://owasp.org/www-community/vulnerabilities/Insecure_Randomness">Insecure Randomness</a></li>
+<li><a href="https://owasp.org/www-community/vulnerabilities/Insufficient_Entropy">Insufficient Entropy</a></li>
+<li><a href="https://owasp.org/www-community/vulnerabilities/Insufficient_Session-ID_Length">Insufficient Session-ID Length</a></li>
+<li><a href="https://owasp.org/www-community/vulnerabilities/Using_a_broken_or_risky_cryptographic_algorithm">Using a broken or risky cryptographic algorithm</a></li>
+<li><a href="https://docs.oracle.com/javase/8/docs/api/javax/crypto/Cipher.html">Javax.crypto.cipher API</a></li>
+<li>ISO 18033-1:2015 - Encryption Algorithms</li>
+<li>ISO 18033-2:2015 - Asymmetric Ciphers</li>
+<li>ISO 18033-3:2015 - Block Ciphers</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

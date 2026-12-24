@@ -1,0 +1,33 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="touch">touch</h1>
+<blockquote>
+<p>Create files and set access/modification times.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/touch-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/touch-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Create specific files or update their timestamps if they already exist:</li>
+</ul>
+<p><code>touch {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Set the file [a]ccess or [m]odification times to the current one and don't create file if it doesn't exist:</li>
+</ul>
+<p><code>touch {{[-c|--no-create]}} {{-a|-m}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Set the file [t]ime to a specific value and don't create file if it doesn't exist:</li>
+</ul>
+<p><code>touch {{[-c|--no-create]}} -t {{YYYYMMDDHHMM.SS}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Set the files' timestamp to the reference file's timestamp, and do not create the file if it does not exist:</li>
+</ul>
+<p><code>touch {{[-c|--no-create]}} {{[-r|--reference]}} {{path/to/reference_file}} {{path/to/file1 path/to/file2 ...}}</code></p>
+<ul>
+<li>Set the timestamp by parsing a string:</li>
+</ul>
+<p><code>touch {{[-d|--date]}} "{{last year|5 hours|next thursday|nov 14|...}}" {{path/to/file}}</code></p>
+<ul>
+<li>Create multiple files with an increasing number:</li>
+</ul>
+<p><code>touch {{path/to/file{1..10}}}</code></p>
+<ul>
+<li>Create multiple files with a letter range:</li>
+</ul>
+<p><code>touch {{path/to/file{a..z}}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

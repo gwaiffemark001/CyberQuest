@@ -1,0 +1,140 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="cross-site-leaks">Cross-Site Leaks</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-16</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Cross-site leaks (XS-Leaks) are a class of client-side issues where a page on another site learns something about a user's state on the target application without being able to read the target's responses. The same-origin policy stops the attacker's page from reading a cross-origin response, but the browser still exposes side effects of loading it: whether a request succeeded or failed, how many frames the page contains, how long it took, whether it redirected, and so on.</p>
+<p>When a response differs depending on the user's data, those side effects turn into a yes/no oracle. Typical examples:</p>
+<ul>
+<li>A search endpoint that returns results or an empty page, so an attacker can test whether the victim's mailbox contains a given word, one guess per request.</li>
+<li>A profile or resource URL that returns <code>200</code> for one user and <code>403</code> or <code>404</code> for another, revealing who the victim is or which groups they belong to.</li>
+<li>A page that embeds an extra frame, or redirects elsewhere, only when the user is logged in.</li>
+</ul>
+<p>The victim only has to visit the attacker's page while logged in to the target. The browser sends the victim's cookies with the cross-site requests where cookie settings allow it, so the leak is about the victim's data, not the attacker's.</p>
+<p>This page covers the leak techniques and the defenses to check. For reading cross-origin data directly, see <a href="07-Cross_Origin_Resource_Sharing.html">Cross Origin Resource Sharing</a> and <a href="12-Cross_Site_Script_Inclusion.html">Cross Site Script Inclusion</a>. For framing, see <a href="08-Clickjacking.html">Clickjacking</a>.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify responses that change with the authenticated user's state or data.</li>
+<li>Determine whether a cross-site page can observe those differences through browser side channels.</li>
+<li>Assess whether the application uses the browser defenses that stop cross-site requests or remove the side channels.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="find-state-dependent-responses">Find State-Dependent Responses</h3>
+<p>Leaks need a response that differs between two states the attacker wants to tell apart. Good candidates are:</p>
+<ul>
+<li>search, filter and autocomplete endpoints that take the query in the URL;</li>
+<li>pages and API endpoints for a specific object, user, group or tenant;</li>
+<li>pages that only exist, or look different, for logged-in users or for users with a role;</li>
+<li>endpoints that redirect depending on the session, such as a login page that sends an authenticated user straight to a dashboard.</li>
+</ul>
+<p>For each candidate, request it in both states, for example with a matching and a non-matching search term, and compare the status code, the <code>Content-Type</code>, the number of <code>&lt;iframe&gt;</code> elements, the redirects and the response size and time. Any difference is a possible oracle. A candidate only matters if the attacker can choose the URL, so focus on parameters in the path or the query string of a <code>GET</code> request.</p>
+<h3 id="check-whether-cookies-are-sent-cross-site">Check Whether Cookies Are Sent Cross-Site</h3>
+<p>Most leaks rely on the browser sending the victim's session cookie with the cross-site request. Check the <code>SameSite</code> attribute of the session cookies (see <a href="../10-Session_Management/02-Cookies_Attributes.html">Cookies Attributes</a>):</p>
+<ul>
+<li><code>SameSite=Strict</code>: the cookie is not sent on any cross-site request, which stops most of the techniques below.</li>
+<li><code>SameSite=Lax</code>, or no attribute in browsers that default to <code>Lax</code>: the cookie is sent on top-level <code>GET</code> navigations, such as <code>window.open()</code> or a link, but not on cross-site subresource requests like <code>&lt;script&gt;</code> or <code>&lt;img&gt;</code>. Window-based techniques like frame counting still work.</li>
+<li><code>SameSite=None</code>: the cookie is sent on cross-site subresource requests too, where the browser still allows third-party cookies.</li>
+</ul>
+<p>Browsers that block or partition third-party cookies remove many subresource-based leaks, so test in more than one browser and note the browser and settings used.</p>
+<h3 id="test-the-leak-techniques">Test the Leak Techniques</h3>
+<p>Host a test page on a different site from the target, log in to the target in the same browser, and open the test page. Run each check with the state that should match and the one that should not, and see whether the results differ.</p>
+<h4 id="load-and-error-events">Load and Error Events</h4>
+<p>Elements like <code>&lt;script&gt;</code>, <code>&lt;img&gt;</code> and <code>&lt;link&gt;</code> fire <code>load</code> or <code>error</code> depending on the response, which often reveals the status code class:</p>
+<pre><code class="language-html">&lt;script&gt;
+  const s = document.createElement('script');
+  s.src = 'https://target.example/api/search?q=invoice';
+  s.onload = () =&gt; console.log('load');
+  s.onerror = () =&gt; console.log('error');
+  document.head.appendChild(s);
+&lt;/script&gt;
+</code></pre>
+<p>Which event fires depends on the resource type, the <code>Content-Type</code>, <code>X-Content-Type-Options: nosniff</code>, the browser's cross-origin read blocking and the browser itself. The events do not reliably map to HTTP status classes: an <code>&lt;img&gt;</code> can fire <code>load</code> for an error response that contains a valid image, and a <code>&lt;script&gt;</code> can fire <code>error</code> for a <code>200</code> response that isn't valid script. The HTTP status can't be inferred from them, so compare the two states instead of assuming which event means what. This technique needs the session cookie to be sent on subresource requests.</p>
+<h4 id="frame-counting">Frame Counting</h4>
+<p>A cross-origin window exposes the number of frames it contains through <code>window.length</code>. A page that renders an extra <code>&lt;iframe&gt;</code> for one state leaks that state to the page that opened it:</p>
+<pre><code class="language-javascript">const w = window.open('https://target.example/search?q=invoice');
+if (!w) {
+  console.log('popup blocked, allow popups for the test page');
+} else {
+  const deadline = Date.now() + 10000;
+  let last = -1, stable = 0;
+  const poll = setInterval(() =&gt; {
+    // Wait until the frame count stops changing, or give up after 10 seconds
+    stable = w.length === last ? stable + 1 : 0;
+    last = w.length;
+    if (stable &gt;= 5 || Date.now() &gt; deadline) {
+      clearInterval(poll);
+      console.log(w.length, stable &gt;= 5 ? 'stable' : 'timed out, count may be incomplete');
+      w.close();
+    }
+  }, 200);
+}
+</code></pre>
+<p><code>window.open()</code> returns <code>null</code> when the browser blocks the popup, so check for that first. A fixed delay doesn't show that the page has finished loading, so poll until the count is stable, with a bounded timeout. A stable count is still only a heuristic, because frames that are added late can be missed, so the example reports whether the count was stable or the poll timed out. Treat a timed-out count as incomplete and don't compare it with a stable one.</p>
+<p>Because this is a top-level navigation, <code>SameSite=Lax</code> cookies are sent. The same check works on an <code>&lt;iframe&gt;</code> with <code>frames[0].length</code> when the target can be framed and its session cookie is <code>SameSite=None</code>, since a cross-site frame isn't a top-level navigation.</p>
+<h4 id="redirects">Redirects</h4>
+<p>If the target redirects to another origin in one state only, a test page can detect it with its own Content Security Policy. Serve the test page with a policy that only allows images from the target origin, such as <code>Content-Security-Policy: img-src https://target.example</code>, and load the URL as an image:</p>
+<pre><code class="language-html">&lt;script&gt;
+  document.addEventListener('securitypolicyviolation', () =&gt; console.log('redirected off-origin'));
+&lt;/script&gt;
+&lt;img src=&quot;https://target.example/account&quot;&gt;
+</code></pre>
+<p>When the request is redirected to an origin the policy does not allow, the browser blocks it and fires a <code>securitypolicyviolation</code> event on the test page. Like the error events above, this needs the cookie on subresource requests. The <a href="https://xsleaks.dev/">XS-Leaks wiki</a> describes more navigation-based variants. Many of them depend on the browser, so treat a negative result as inconclusive rather than as proof of safety.</p>
+<h4 id="timing">Timing</h4>
+<p>Where nothing else differs, the response time may. Measure a credentialed request from the test page several times in each state:</p>
+<pre><code class="language-javascript">async function time(url) {
+  const start = performance.now();
+  await fetch(url, { mode: 'no-cors', credentials: 'include' });
+  return performance.now() - start;
+}
+</code></pre>
+<p>A consistent difference, such as a search that does more work when it finds results, can be enough. This measures when the opaque <code>no-cors</code> promise resolves, not when the server finished processing the request. Browser scheduling, connection reuse, HTTP caching and service workers all affect it. Timing leaks are noisy, so alternate requests for the two states many times, discard the first request of each run (connection setup), use a cache-busting parameter or <code>cache: 'no-store'</code>, compare medians rather than single values, and only report a difference that is consistent across runs.</p>
+<h3 id="check-the-defenses">Check the Defenses</h3>
+<p>Look at the response headers of the state-dependent endpoints found above.</p>
+<ul>
+<li>Fetch Metadata: browsers send <code>Sec-Fetch-Site</code>, <code>Sec-Fetch-Mode</code> and <code>Sec-Fetch-Dest</code> with each request. A resource isolation policy rejects cross-site requests that are not top-level navigations. Replay a request with the headers a cross-site <code>&lt;script&gt;</code> would send and see whether the server still answers normally:</li>
+</ul>
+<p><code>bash
+  curl -i 'https://target.example/api/search?q=invoice' \
+    -H 'Cookie: session=&lt;session cookie&gt;' \
+    -H 'Sec-Fetch-Site: cross-site' \
+    -H 'Sec-Fetch-Mode: no-cors' \
+    -H 'Sec-Fetch-Dest: script'</code></p>
+<p>This only checks how the server handles headers you supply. It doesn't show that browsers send these headers on real cross-site requests, or that proxies, CDNs and other intermediaries pass them through unchanged. Confirm with a real cross-site request from the test page above, and check the headers in the browser's developer tools or the server logs.</p>
+<p>The server itself must reject the disallowed cross-site request, for example with a <code>403</code>. <code>Vary</code> doesn't enforce anything. If the response differs based on any of these headers, check that <code>Vary</code> lists those headers, and only the ones that influence the response. Without it a cache can serve the response that was meant for a same-origin request to a cross-site one.</p>
+<ul>
+<li>Cross-Origin-Opener-Policy: with <code>Cross-Origin-Opener-Policy: same-origin</code>, a page opened from another site gets its own browsing context group, so the opener loses access to it and frame counting through <code>window.open()</code> stops working.</li>
+<li>Cross-Origin-Resource-Policy: <code>Cross-Origin-Resource-Policy: same-origin</code> stops every other origin from loading the response as a subresource, while <code>same-site</code> still allows other origins within the same site, such as a sibling subdomain. The right setting depends on the trust boundary, so check that it isn't looser than the application needs.</li>
+<li>Framing controls: <code>Content-Security-Policy: frame-ancestors</code> or <code>X-Frame-Options</code> stop the page from being framed, which removes the frame-based variants.</li>
+<li>Cache: modern browsers partition the HTTP cache by the top-level site, which stops most cache-probing leaks. Responses with sensitive, user-specific content should still use <code>Cache-Control: no-store</code>.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Set session cookies with <code>SameSite=Lax</code> at least, or <code>Strict</code> where the application does not need cross-site navigations to stay logged in.</li>
+<li>Deploy a Fetch Metadata resource isolation policy that rejects cross-site requests other than top-level navigations, for endpoints that return user-specific data, and add the <code>Sec-Fetch-*</code> headers the response depends on to <code>Vary</code>.</li>
+<li>Send <code>Cross-Origin-Opener-Policy: same-origin</code> and <code>Cross-Origin-Resource-Policy: same-origin</code> on pages and resources that depend on the user's state.</li>
+<li>Prevent framing with <code>frame-ancestors</code> where framing is not needed.</li>
+<li>Where possible, avoid observable differences: return the same status code and page structure whether or not a search matches, and protect sensitive queries with an anti-CSRF token or a Fetch Metadata policy. Requiring <code>POST</code> alone doesn't help, since other sites can send cross-site <code>POST</code> requests from a form.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://xsinator.com/">XSinator</a>, a browser test suite that shows which XS-Leak techniques a browser is vulnerable to</li>
+<li>Browser developer tools, to inspect cookies, frames and response headers</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://xsleaks.dev/">XS-Leaks Wiki</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/XS_Leaks_Cheat_Sheet.html">OWASP XS Leaks Cheat Sheet</a></li>
+<li><a href="https://web.dev/articles/fetch-metadata">Protect your resources from web attacks with Fetch Metadata</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cross-Origin-Opener-Policy">MDN: Cross-Origin-Opener-Policy</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cross-Origin-Resource-Policy">MDN: Cross-Origin-Resource-Policy</a></li>
+<li><a href="https://xsinator.com/paper.pdf">XSinator.com: From a Formal Model to the Automatic Evaluation of Cross-Site Leaks in Web Browsers</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,52 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="reverse-tabnabbing">Reverse Tabnabbing</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-CLNT-13</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p><a href="https://owasp.org/www-community/attacks/Reverse_Tabnabbing">Reverse Tabnabbing</a> is an attack which can be used to redirect users to phishing pages. This usually becomes possible due to the <code>target</code> attribute of the <code>&lt;a&gt;</code> tag being set to <code>_blank</code> which causes the link to be opened in a new tab. When the attribute <code>rel='noopener noreferrer'</code> is not used in the same <code>&lt;a&gt;</code> tag, the newly opened page can influence the original page and redirect it to a domain controlled by the attacker.</p>
+<p>Since the user was on the original domain when the new tab opened, they are less likely to notice that the page has changed, especially if the phishing page is identical to the original domain. Any credentials entered on the attacker-controlled domain will thus end up in the attacker's possession.</p>
+<p>Links opened via the <code>window.open</code> JavaScript function are also vulnerable to this attack.</p>
+<blockquote>
+<p>Note: <a href="https://caniuse.com/mdn-html_elements_a_implicit_noopener">Modern browsers</a> treat links with <code>target="_blank"</code> as if <code>rel="noopener"</code> were set, so plain links are only vulnerable in older browsers (for example, versions prior to Google Chrome 88). Links with <code>rel="opener"</code>, and pages opened with <code>window.open()</code> without the <code>noopener</code> window feature, are still vulnerable in modern browsers.</p>
+</blockquote>
+<h3 id="example">Example</h3>
+<p>Imagine a web application where users are allowed to insert a URL in their profile. If the application is vulnerable to reverse tabnabbing, a malicious user will be able to provide a link to a page that has the following code:</p>
+<pre><code class="language-html">&lt;html&gt;
+ &lt;body&gt;
+  &lt;script&gt;
+    window.opener.location = &quot;https://example.org&quot;;
+  &lt;/script&gt;
+&lt;b&gt;Error loading...&lt;/b&gt;
+ &lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+<p>Clicking on the link will open up a new tab while the original tab will redirect to "example.org". Suppose "example.org" looks similar to the vulnerable web application, the user is less likely to notice the change and is more likely to enter sensitive information on the page.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify links and <code>window.open()</code> calls that open a new tab or window without <code>noopener</code>.</li>
+<li>Assess whether a page opened from the application can change the location of the original page through <code>window.opener</code>.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<ul>
+<li>Check the HTML source of the application to see if links with <code>target="_blank"</code> are using the <code>noopener</code> and <code>noreferrer</code> keywords in the <code>rel</code> attribute. If not, it is likely that the application is vulnerable to reverse tabnabbing. Such a link becomes exploitable if it either points to a third-party site that has been compromised by the attacker, or if it is user-controlled. Also check JavaScript code for <code>window.open()</code> calls that do not pass <code>noopener</code> in the window features.</li>
+<li>Check for areas where an attacker can insert links, i.e. control the <code>href</code> argument of an <code>&lt;a&gt;</code> tag. Try to insert a link to a page which has the source code given in the above example, and see if the original domain redirects. In modern browsers, this only works for links with <code>rel="opener"</code> or pages opened with <code>window.open()</code>; testing a plain <code>target="_blank"</code> link requires an older browser.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<p>It is recommended to make sure that the <code>rel</code> HTML attribute is set with the <code>noreferrer</code> and <code>noopener</code> keywords for all links, and that <code>window.open()</code> calls pass <code>noopener</code> in the window features.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#tabnabbing">Tabnabbing - HTML5 Cheat Sheet</a></li>
+<li><a href="https://dev.to/ben/the-targetblank-vulnerability-by-example">The target="_blank" vulnerability by example</a></li>
+<li><a href="https://mathiasbynens.github.io/rel-noopener/">About rel=noopener</a></li>
+<li><a href="https://medium.com/@jitbit/target-blank-the-most-underestimated-vulnerability-ever-96e328301f4c">Target=”_blank” - the most underestimated vulnerability ever</a></li>
+<li><a href="https://www.ibm.com/support/pages/security-bulletin-reverse-tabnabbing-vulnerability-affects-ibm-business-automation-workflow-and-ibm-business-process-manager-bpm-cve-2020-4490-0">Reverse tabnabbing vulnerability affects IBM Business Automation Workflow and IBM Business Process Manager</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

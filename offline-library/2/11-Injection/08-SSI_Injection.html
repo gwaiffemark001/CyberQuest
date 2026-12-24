@@ -1,0 +1,62 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="ssi-injection">SSI Injection</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-08</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Web servers usually give developers the ability to add small pieces of dynamic code inside static HTML pages, without having to deal with full-fledged server-side or client-side languages. This feature is provided by <a href="https://owasp.org/www-community/attacks/Server-Side_Includes_%28SSI%29_Injection">Server-Side Includes</a> (SSI).</p>
+<p>Server-Side Includes are directives that the web server parses before serving the page to the user. They represent an alternative to writing CGI programs or embedding code using server-side scripting languages, when there's only need to perform very simple tasks. Common SSI implementations provide directives (commands) to include external files, to set and print web server CGI environment variables, or to execute external CGI scripts or system commands.</p>
+<p>SSI can lead to a Remote Command Execution (RCE), however most webservers have the <code>exec</code> directive disabled by default.</p>
+<p>This is a vulnerability very similar to a classical scripting language injection vulnerability. One mitigation is that the web server needs to be configured to allow SSI. On the other hand, SSI injection vulnerabilities are often simpler to exploit, since SSI directives are easy to understand and, at the same time, quite powerful, e.g., they can output the content of files and execute system commands.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify SSI injection points.</li>
+<li>Assess the severity of the injection.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>To test for exploitable SSI, inject SSI directives as user input. If SSI are enabled and user input validation has not been properly implemented, the server will execute the directive. This is very similar to a classical scripting language injection vulnerability in that it occurs when user input is not properly validated and sanitized.</p>
+<p>First determine if the web server supports SSI directives. Often, the answer is yes, as SSI support is quite common. To determine if SSI directives are supported, discover the type of web server that the target is running using information gathering techniques (see <a href="../05-Information_Gathering/02-Fingerprint_Web_Server.html">Fingerprint Web Server</a>). If you have access to the code, determine if SSI directives are used by searching through the webserver configuration files for specific keywords.</p>
+<p>Another way of verifying that SSI directives are enabled is by checking for pages with the <code>.shtml</code> extension, which is associated with SSI directives. The use of the <code>.shtml</code> extension is not mandatory, so not having found any <code>.shtml</code> files doesn't necessarily mean that the target is not vulnerable to SSI injection attacks.</p>
+<p>The next step is determining all the possible user input vectors and testing to see if the SSI injection is exploitable.</p>
+<p>First find all the pages where user input is allowed. Possible input vectors may also include headers and cookies. Determine how the input is stored and used, i.e if the input is returned as an error message or page element and if it was modified in some way. Access to the source code can help you to more easily determine where the input vectors are and how input is handled.</p>
+<p>Once you have a list of potential injection points, you may determine if the input is correctly validated. Ensure it is possible to inject characters used in SSI directives such as <code>&lt;!#=/."-&gt;</code> and <code>[a-zA-Z0-9]</code></p>
+<p>The below example returns the value of the variable. The <a href="#references">references</a> section has helpful links with server-specific documentation to help you better assess a particular system.</p>
+<pre><code class="language-html">&lt;!--#echo var=&quot;VAR&quot; --&gt;
+</code></pre>
+<p>When using the <code>include</code> directive, if the supplied file is a CGI script, this directive will include the output of the CGI script. This directive may also be used to include the content of a file or list files in a directory:</p>
+<pre><code class="language-html">&lt;!--#include virtual=&quot;FILENAME&quot; --&gt;
+</code></pre>
+<p>To return the output of a system command:</p>
+<pre><code class="language-html">&lt;!--#exec cmd=&quot;OS_COMMAND&quot; --&gt;
+</code></pre>
+<p>If the application is vulnerable, the directive is injected and it would be interpreted by the server the next time the page is served.</p>
+<p>The SSI directives can also be injected in the HTTP headers, if the web application is using that data to build a dynamically generated page:</p>
+<pre><code class="language-text">GET / HTTP/1.1
+Host: www.example.com
+Referer: &lt;!--#exec cmd=&quot;/bin/ps ax&quot;--&gt;
+User-Agent: &lt;!--#include virtual=&quot;/proc/version&quot;--&gt;
+</code></pre>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://portswigger.net/burp/communitydownload">Web Proxy Burp Suite</a></li>
+<li><a href="https://www.zaproxy.org/">ZAP</a></li>
+<li><a href="https://www.gnu.org/software/grep">String searcher: grep</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://nginx.org/en/docs/http/ngx_http_ssi_module.html">Nginx SSI module</a></li>
+<li><a href="https://httpd.apache.org/docs/current/mod/mod_include.html">Apache: Module mod_include</a></li>
+<li><a href="https://learn.microsoft.com/en-us/previous-versions/iis/6.0-sdk/ms525185%28v=vs.90%29">IIS: Server-Side Includes directives</a></li>
+<li><a href="https://httpd.apache.org/docs/current/howto/ssi.html">Apache Tutorial: Introduction to Server-Side Includes</a></li>
+<li><a href="https://httpd.apache.org/docs/current/misc/security_tips.html#ssi">Apache: Security Tips for Server Configuration</a></li>
+<li><a href="https://blog.jeremiahgrossman.com/2006/08/ssi-injection-instead-of-javascript.html">SSI Injection instead of JavaScript Malware</a></li>
+<li><a href="https://www.cgisecurity.com/papers/header-based-exploitation.txt">Header Based Exploitation</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

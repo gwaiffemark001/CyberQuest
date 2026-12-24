@@ -1,0 +1,38 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="cat">cat</h1>
+<blockquote>
+<p>Print and concatenate files.
+See also: <code>bat</code>.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/cat-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/cat-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Print the contents of a file to <code>stdout</code>:</li>
+</ul>
+<p><code>cat {{path/to/file}}</code></p>
+<ul>
+<li>Concatenate several files into an output file:</li>
+</ul>
+<p><code>cat {{path/to/file1 path/to/file2 ...}} &gt;{{path/to/output_file}}</code></p>
+<ul>
+<li>Append several files to an output file:</li>
+</ul>
+<p><code>cat {{path/to/file1 path/to/file2 ...}} &gt;&gt;{{path/to/output_file}}</code></p>
+<ul>
+<li>Write to a file interactively:</li>
+</ul>
+<p><code>cat &gt;{{path/to/file}}</code></p>
+<ul>
+<li>Number all output lines:</li>
+</ul>
+<p><code>cat {{[-n|--number]}} {{path/to/file}}</code></p>
+<ul>
+<li>Display all characters, including tabs, line endings, and non-printing characters:</li>
+</ul>
+<p><code>cat {{[-A|--show-all]}} {{path/to/file}}</code></p>
+<ul>
+<li>Omit repeating empty lines:</li>
+</ul>
+<p><code>cat {{[-s|--squeeze-blank]}} {{path/to/file}}</code></p>
+<ul>
+<li>Pass file contents to another program through <code>stdin</code>:</li>
+</ul>
+<p><code>cat {{path/to/file}} | {{program}}</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>

@@ -1,0 +1,198 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="insecure-deserialization">Insecure Deserialization</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-INJT-13</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Data serialization is the process of converting an object into a format that can be stored
+(for example, in a file or database) or transmitted (for example, over a network) and
+reconstructed later. Deserialization is the reverse process: taking data structured from
+some format and rebuilding it into an object.</p>
+<p>Insecure deserialization occurs when an application deserializes untrusted data without
+sufficiently verifying that the resulting data will be valid. Attackers can leverage this
+to manipulate serialized objects in order to influence application behavior or trigger
+unintended actions during the deserialization process.</p>
+<p>The most critical impact of insecure deserialization is remote code execution (RCE).
+However, it may also result in denial of service (DoS), authentication bypass, access
+control issues, or abuse of application logic.</p>
+<p>JSON that is merged into objects in JavaScript runtimes can also enable
+<a href="15-Prototype_Pollution.html">prototype pollution</a>. Treat that as a related
+test case rather than a separate deserialization format.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify entry points where the application accepts serialized objects from untrusted
+  sources (for example, HTTP headers, parameters, or cookies).</li>
+<li>Determine the serialization format used by the application.</li>
+<li>Assess whether serialized input is validated or restricted prior to deserialization.</li>
+<li>Evaluate whether manipulation of serialized data leads to unsafe behavior or security
+  impact.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="black-box-testing">Black-Box Testing</h3>
+<h4 id="identification-of-serialized-data">Identification of Serialized Data</h4>
+<p>Identify where the application processes serialized data. Inspect cookies, hidden fields,
+API bodies, headers, and file uploads for recognizable patterns, encodings, or structural
+characteristics.</p>
+<h5 id="java-serialization">Java Serialization</h5>
+<p>Java serialized objects typically begin with the hex bytes <code>AC ED 00 05</code>. When base64
+encoded, this frequently appears as <code>rO0</code>.</p>
+<pre><code class="language-http">Cookie: rememberMe=rO0ABXNyABpY...
+</code></pre>
+<h5 id="php-serialization">PHP Serialization</h5>
+<p>PHP serialization is human-readable and uses specific characters to represent data types
+(for example, <code>O</code> for object, <code>a</code> for array, <code>s</code> for string).</p>
+<pre><code class="language-http">Cookie: user_data=O:4:&quot;User&quot;:2:{s:8:&quot;username&quot;;s:5:&quot;admin&quot;;s:8:&quot;isAdmin&quot;;b:1;}
+</code></pre>
+<h5 id="python-pickle">Python Pickle</h5>
+<p>Python pickle is a binary format that may be harder to recognize visually. Protocol 0
+payloads are more readable and often end with a period (<code>.</code>). Higher protocols look like
+opaque binary or base64 blobs in cookies, tokens, or job/queue parameters.</p>
+<p>After fingerprinting a candidate, send a controlled out-of-band (OOB) or benign crash
+probe generated for pickle (for example a payload that performs a DNS or HTTP callback to
+a server you control). Confirm whether the application deserializes the value by watching
+for the callback, a distinctive error, or a process crash. Never start with a destructive
+RCE payload.</p>
+<h5 id="nodejs-node-serialize">Node.js (node-serialize)</h5>
+<p>In Node.js applications using the <code>node-serialize</code> library, serialized data is often
+represented as a JSON-like string. A key indicator of risk is an immediately invoked
+function expression (IIFE) marker that starts with <code>_$$ND_FUNC$$_</code>.</p>
+<pre><code class="language-javascript">{&quot;rce&quot;:&quot;_$$ND_FUNC$$_function (){require('child_process').exec('id')}()&quot;}
+</code></pre>
+<p>If you observe this marker in application traffic, replace the function body with a
+harmless OOB callback and resubmit to confirm execution.</p>
+<h5 id="net-serialization">.NET Serialization</h5>
+<p>Legacy applications that still use <code>BinaryFormatter</code> or <code>NetDataContractSerializer</code> often
+encode the output in base64. A common pattern for .NET serialized data starts with the hex
+bytes <code>00 01 00 00 00 FF FF FF FF</code> or the base64 string <code>AAEAAAD/////</code>. Prefer treating
+<code>BinaryFormatter</code> as legacy-only; it is obsolete and removed from modern .NET.</p>
+<pre><code class="language-http">Cookie: SessionData=AAEAAAD/////AQAAAAAAAAAMAgAAAF...
+</code></pre>
+<h5 id="json-based-deserialization-with-type-metadata">JSON-Based Deserialization with Type Metadata</h5>
+<p>Some JSON libraries support polymorphic typing. If attacker-controlled type metadata is
+accepted, deserialization can instantiate unexpected classes.</p>
+<p>Jackson with default typing often includes a type ID such as <code>@class</code>:</p>
+<pre><code class="language-json">{&quot;@class&quot;:&quot;com.example.Exploit&quot;,&quot;cmd&quot;:&quot;id&quot;}
+</code></pre>
+<p>Fastjson commonly uses <code>@type</code>:</p>
+<pre><code class="language-json">{&quot;@type&quot;:&quot;com.example.Exploit&quot;,&quot;cmd&quot;:&quot;id&quot;}
+</code></pre>
+<p>Treat attacker-controlled <code>@class</code>, <code>@type</code>, or similar type specifiers as a high-priority
+finding, then confirm with a safe OOB gadget for that library.</p>
+<h4 id="manipulation-of-serialized-objects">Manipulation of Serialized Objects</h4>
+<p>Once an entry point is identified, modify the serialized data and observe how the
+application responds.</p>
+<p>Common manipulation techniques include:</p>
+<ul>
+<li>Changing object attributes or flags.</li>
+<li>Injecting additional fields.</li>
+<li>Modifying data types.</li>
+<li>Replaying modified serialized payloads.</li>
+</ul>
+<p>Example (PHP):</p>
+<p>A serialized object representing user state:</p>
+<pre><code class="language-php">O:4:&quot;User&quot;:2:{s:8:&quot;username&quot;;s:3:&quot;bob&quot;;s:8:&quot;isAdmin&quot;;b:0;}
+</code></pre>
+<p>If the application relies on this object for authorization decisions, change <code>b:0;</code> to
+<code>b:1;</code> and resubmit. Privilege escalation confirms insecure trust in the deserialized
+object. When editing string or array lengths, keep the PHP serialization length prefixes
+consistent or the parser will reject the payload.</p>
+<h4 id="dangerous-side-effects">Dangerous Side Effects</h4>
+<p>Check whether deserialization triggers unintended behavior, such as:</p>
+<ul>
+<li>Execution of system commands.</li>
+<li>Invocation of internal application functionality.</li>
+<li>Excessive resource consumption (memory, CPU).</li>
+<li>Application crashes or unexpected state changes.</li>
+</ul>
+<p>Look for evidence through:</p>
+<ul>
+<li>Behavioral changes in responses.</li>
+<li>Error messages or stack traces.</li>
+<li>Timing anomalies or service degradation.</li>
+<li>OOB DNS or HTTP callbacks from safe probe payloads.</li>
+</ul>
+<h4 id="gadget-chain-abuse">Gadget Chain Abuse</h4>
+<p>In many environments, deserialization vulnerabilities require a gadget chain: a sequence
+of existing code fragments (gadgets) within the application or its dependencies that,
+during reconstruction, produce a malicious outcome.</p>
+<p>Test with this sequence:</p>
+<ol>
+<li>Identify third-party libraries in use (for example Commons Collections, Spring, or
+   Jackson) from headers, errors, dependency files, or fingerprinting tools.</li>
+<li>Generate a non-destructive confirmation payload with a specialized tool.</li>
+<li>Submit the payload to the serialized-data sink and watch for an OOB callback. RCE often
+   produces no direct response body, so DNS or HTTP callbacks are the reliable signal.</li>
+</ol>
+<p>Example (Java, using ysoserial's <code>URLDNS</code> gadget for confirmation only):</p>
+<pre><code class="language-bash">java -jar ysoserial.jar URLDNS http://&lt;collaborator-host&gt;/
+</code></pre>
+<p>Base64-encode the raw output if the application expects base64, place it in the candidate
+parameter or cookie, and resubmit. A DNS lookup for <code>&lt;collaborator-host&gt;</code> confirms that
+the application deserialized the object. Use RCE gadgets only after confirmation and only
+in authorized test environments.</p>
+<p>For PHP, use PHPGGC to generate an equivalent OOB or file-write proof payload for a known
+gadget chain present in the application.</p>
+<h3 id="white-box-testing">White-Box Testing</h3>
+<h4 id="code-review-and-sink-functions">Code Review and Sink Functions</h4>
+<p>When source code is available, do not stop at finding sinks. Trace untrusted input to each
+sink and verify which controls exist.</p>
+<p>Common sinks include:</p>
+<ul>
+<li>Java: <code>java.io.ObjectInputStream.readObject()</code>, <code>readUnshared()</code></li>
+<li>PHP: <code>unserialize()</code></li>
+<li>Python: <code>pickle.loads()</code>, <code>marshal.loads()</code>, <code>shelve.open()</code></li>
+<li>Node.js: <code>node-serialize.unserialize()</code></li>
+<li>.NET: <code>BinaryFormatter.Deserialize()</code>, <code>NetDataContractSerializer.Deserialize()</code></li>
+</ul>
+<p>For each sink:</p>
+<ol>
+<li>Confirm whether request parameters, cookies, headers, files, or queue messages reach it.</li>
+<li>Check for allow-lists of permitted classes, integrity checks (for example HMAC), or
+   platform filters such as Java's <code>ObjectInputFilter</code>.</li>
+<li>Note missing controls, overly broad allow-lists, or signing that the client can bypass.</li>
+</ol>
+<p>Apache Commons IO's <code>ValidatingObjectInputStream</code> is one allow-list approach for Java; prefer
+documenting whatever filter the codebase actually uses, including JDK
+<code>ObjectInputFilter</code> configuration.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Avoid deserializing untrusted data whenever possible.</p>
+<p>If deserialization is required:</p>
+<ul>
+<li>Restrict accepted serialization formats and object types with a strict allow-list.</li>
+<li>Implement integrity controls to detect tampering.</li>
+<li>Apply validation before deserialization occurs.</li>
+<li>Prefer data-only formats such as JSON or XML parsed without attacker-controlled type
+  metadata or polymorphic typing.</li>
+<li>For Java, apply an <code>ObjectInputFilter</code> or an allow-list mechanism such as Commons IO
+  <code>ValidatingObjectInputStream</code> before classes are instantiated.</li>
+<li>If serialized objects must be passed to the client, sign them (for example with HMAC) so
+  the server can reject modified payloads.</li>
+<li>Do not use legacy .NET <code>BinaryFormatter</code> for untrusted data.</li>
+</ul>
+<p>See the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html">OWASP Deserialization Cheat Sheet</a>
+for deeper remediation guidance.</p>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/frohoff/ysoserial">ysoserial</a> - generate Java deserialization payloads</li>
+<li><a href="https://github.com/pwntester/ysoserial.net">ysoserial.net</a> - generate .NET deserialization payloads</li>
+<li><a href="https://github.com/ambionics/phpggc">PHPGGC</a> - PHP gadget chains and payload generator</li>
+<li><a href="https://portswigger.net/bappstore/ae1cce0c6d6c47528b4af35faebc3ab3">Freddy, Deserialization Bug Finder</a> - Burp extension for Java and .NET deserialization detection</li>
+<li><a href="https://portswigger.net/bappstore/228336544ebe4e68824b5146dbbd93ae">Java Deserialization Scanner</a> - Burp extension for Java deserialization scanning and exploitation</li>
+<li><a href="https://github.com/mbechler/marshalsec">marshalsec</a> - payloads for Java libraries beyond native serialization, such as Jackson, XStream, and SnakeYAML</li>
+<li><a href="https://github.com/BishopFox/GadgetProbe">GadgetProbe</a> - identify libraries available on a remote Java classpath</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://cwe.mitre.org/data/definitions/502.html">CWE-502: Deserialization of Untrusted Data</a></li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html">OWASP Deserialization Cheat Sheet</a></li>
+<li><a href="https://owasp.org/Top10/2021/A08_2021-Software_and_Data_Integrity_Failures">OWASP Top 10 2021 A08: Software and Data Integrity Failures</a></li>
+<li><a href="https://hacktricks.wiki/en/pentesting-web/deserialization/index.html">HackTricks: Deserialization</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

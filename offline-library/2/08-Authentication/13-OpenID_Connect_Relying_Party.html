@@ -1,0 +1,127 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="openid-connect-relying-party">OpenID Connect Relying Party</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-13</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p><a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect (OIDC)</a> layers identity on top of OAuth 2.0. An OAuth client that accepts an ID Token, UserInfo claims, or a social-login assertion to create or recover a local session is an OpenID Connect relying party (RP), not only an OAuth client.</p>
+<p>OAuth chapters in this guide cover delegated authorization: grant types, PKCE, redirect URIs, and token leakage. They do not provide a procedure for authenticating a user from an ID Token. Failures in relying-party validation lead to account takeover, account linking to the wrong local user, and login with unverified identity claims.</p>
+<p>This scenario evaluates the RP. Treat the OpenID Provider (OP) as a separate system unless the engagement also includes that OP. Cross-link <a href="../09-Authorization/05-OAuth_Weaknesses.html">OAuth Weaknesses</a> for grant-type and PKCE issues, and <a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a> for other JWT issues.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Confirm the RP validates issuer discovery and authentication claims before creating a session.</li>
+<li>Confirm account identity is bound to <code>(iss, sub)</code>, not to email alone.</li>
+<li>Confirm account-linking and recovery flows cannot attach an attacker-controlled identity to another user's account.</li>
+<li>Confirm mix-up defenses when the RP can use more than one OP.</li>
+<li>Confirm the RP enforces requested authentication strength claims when it asks for MFA or recent authentication.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<p>Use only tester-owned accounts at both the RP and any lab identity provider. Do not target production users.</p>
+<h3 id="map-the-oidc-surface">Map the OIDC Surface</h3>
+<ol>
+<li>Identify authorization requests that include <code>scope=openid</code> or that return an <code>id_token</code>.</li>
+<li>Capture the discovery document when present (<code>/.well-known/openid-configuration</code>) and record <code>issuer</code>, <code>jwks_uri</code>, <code>authorization_endpoint</code>, and <code>token_endpoint</code>.</li>
+<li>Distinguish:</li>
+<li>Login with an external OP.</li>
+<li>Linking an external identity to an already authenticated local account.</li>
+<li>Account recovery that trusts an OP email claim.</li>
+</ol>
+<h3 id="discovery-and-issuer-binding">Discovery and Issuer Binding</h3>
+<ol>
+<li>If the RP performs discovery from a client-supplied issuer or identifier, point discovery at a tester-controlled HTTPS metadata document only.</li>
+<li>Serve a discovery document whose <code>issuer</code> value differs from the expected issuer, even slightly (a different path, a trailing slash, a different scheme or case, or an attacker-controlled host). The RP must compare the <code>issuer</code> in the document with the expected issuer using an exact string match, and with the issuer URL it used to retrieve the document, and reject any mismatch before using the metadata.</li>
+<li>Confirm the RP pins the expected issuer and does not follow attacker-controlled <code>authorization_endpoint</code> or <code>token_endpoint</code> values from untrusted metadata.</li>
+<li>When dynamic registration or multi-OP login is supported, start a login toward OP A and complete the callback as if it came from OP B. The RP must detect the mismatch. See <a href="https://datatracker.ietf.org/doc/html/rfc9207">RFC 9207</a> and <a href="https://datatracker.ietf.org/doc/html/rfc9700#section-4.4">RFC 9700 Section 4.4</a>.</li>
+</ol>
+<h3 id="id-token-validation-matrix">ID Token Validation Matrix</h3>
+<p>Obtain a legitimate ID Token for a tester account, then mutate one claim or condition at a time before the RP consumes it. Prefer a lab OP or a replay against a local RP build. Do not attempt to forge production OP signatures. Signature algorithm allowlists, <code>alg=none</code>, and wrong-key failures belong in <a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a>; keep this matrix on OIDC authentication claims.</p>
+<table>
+<thead>
+<tr>
+<th>Mutation</th>
+<th>Expected secure result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong <code>iss</code></td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>Wrong or missing <code>aud</code> / unexpected <code>azp</code></td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>Expired <code>exp</code></td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>Replayed <code>nonce</code> or missing <code>nonce</code> when the RP sent one</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>Token substituted from another tester account</td>
+<td>Session for the substituted subject must not be created under the victim's local account</td>
+</tr>
+</tbody>
+</table>
+<p><code>iat</code> validation is optional in OIDC Core. Prefer testing <code>exp</code> and <code>nonce</code> first. Do not treat <code>nbf</code> as an ID Token requirement unless the deployment documents it.</p>
+<p>Also send the access token to the UserInfo endpoint, then present UserInfo claims for subject B while the ID Token subject is A. The RP must correlate UserInfo <code>sub</code> with the authenticated ID Token <code>sub</code>.</p>
+<h3 id="email-and-account-linking-lifecycle">Email and Account-Linking Lifecycle</h3>
+<p>OIDC email claims are not a stable account primary key.</p>
+<ol>
+<li>Unverified email: With a lab OP that can omit or set <code>email_verified=false</code>, attempt login or linking. The RP must not create or merge an account solely from an unverified email.</li>
+<li>Pre-account collision: Register a local account using tester B's email if the RP allows unverified registration. Before B verifies, attach tester A's OP identity to that account. After B verifies or recovers the account, A's OP login must not remain attached unless B explicitly re-links it.</li>
+<li>Login CSRF / confused-deputy linking: Authenticate to the RP as victim account V. In a separate browser (or private profile) authenticate to the OP as attacker A and start "connect external identity" or an OP login that produces an authorization <code>code</code> and <code>state</code> bound to A's OP session. Deliver that callback URL to V's browser so V's RP session completes the redirect. Secure behavior rejects the callback itself, because its <code>state</code> (and <code>nonce</code> or PKCE verifier) belongs to a transaction started in a different browser or session. Check the callback response, not only the final account association: it should be an error, with no session change and no identity attached. Also repeat the test with the callback delivered to a browser that has no RP session. The linking or login transaction must be bound to the same user agent and RP session that started it, not only to a bearer <code>state</code> value an attacker can move between browsers.</li>
+<li>Identifier change: Change the local account email from address X to Y, then attempt old email-verification, reset, or linking tokens minted for X. They must be invalid after the identity transition.</li>
+<li>Stable subject: Prefer <code>(iss, sub)</code>. Two OPs asserting the same email must not merge accounts automatically.</li>
+</ol>
+<h3 id="session-creation-and-step-up">Session Creation and Step-Up</h3>
+<ol>
+<li>Confirm the RP creates its own session after validating the ID Token, and that logout or password change invalidates that session.</li>
+<li>If MFA is required for local password login, attempt OP login paths that skip MFA. See <a href="10-Multi-Factor_Authentication.html">Multi-Factor Authentication (MFA)</a>.</li>
+<li>If the RP requests step-up with <code>acr_values</code> or a recent login with <code>max_age</code>, inspect the resulting ID Token. The RP must reject tokens that omit or under-assert the required <code>acr</code> / <code>amr</code> values, or whose <code>auth_time</code> is older than <code>max_age</code>.</li>
+<li>Confirm logout at the RP does not leave a reusable RP-side artifact that silently re-creates a session from a still-valid OP cookie without revalidation when that behavior is not intended.</li>
+</ol>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="../09-Authorization/05-OAuth_Weaknesses.html">OAuth Weaknesses</a></li>
+<li><a href="../09-Authorization/05.1-OAuth_Authorization_Server_Weaknesses.html">OAuth Authorization Server Weaknesses</a></li>
+<li><a href="../09-Authorization/05.2-OAuth_Client_Weaknesses.html">OAuth Client Weaknesses</a></li>
+<li><a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a></li>
+<li><a href="08-Weak_Password_Change_or_Reset_Functionalities.html">Weak Password Change or Reset Functionalities</a></li>
+<li><a href="10-Multi-Factor_Authentication.html">Multi-Factor Authentication (MFA)</a></li>
+<li><a href="11-SAML_Authentication.html">SAML Authentication</a></li>
+<li><a href="12-Passkeys_and_WebAuthn.html">Passkeys and WebAuthn</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Validate ID Tokens per <a href="https://openid.net/specs/openid-connect-core-1_0.html">OIDC Core</a>: <code>iss</code>, <code>aud</code>, <code>exp</code>, and <code>nonce</code> when used. Apply JWT signature and algorithm checks as in <a href="../10-Session_Management/10-JSON_Web_Tokens.html">JSON Web Tokens</a>.</li>
+<li>When requesting <code>acr_values</code> or <code>max_age</code>, enforce <code>acr</code> / <code>amr</code> / <code>auth_time</code> in the ID Token before creating or elevating a session.</li>
+<li>Key local accounts on <code>(iss, sub)</code>. Treat email as a contact attribute that requires verification before linking or recovery.</li>
+<li>Bind account-linking and login transactions to the user agent and RP session that started them.</li>
+<li>Invalidate outstanding verification, reset, and linking artifacts when the primary identifier changes.</li>
+<li>Implement mix-up defenses when more than one OP is supported.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">Zed Attack Proxy</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a></li>
+<li><a href="https://github.com/ticarpi/jwt_tool">jwt_tool</a></li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core 1.0</a></li>
+<li><a href="https://openid.net/specs/openid-connect-discovery-1_0.html">OpenID Connect Discovery 1.0</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9207">RFC 9207 - OAuth 2.0 Authorization Server Issuer Identification</a></li>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9700">RFC 9700 - OAuth 2.0 Security Best Current Practice</a></li>
+<li><a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST SP 800-63B-4</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

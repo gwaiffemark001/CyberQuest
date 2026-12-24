@@ -1,0 +1,118 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="grpc">gRPC</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-APIT-10</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p><a href="https://grpc.io/">gRPC</a> is a remote procedure call framework that runs over HTTP/2. Services and their messages are defined in <code>.proto</code> files and encoded as Protocol Buffers (protobuf), a compact binary format. Each method is called with a POST request to a path of the form <code>/&lt;package&gt;.&lt;Service&gt;/&lt;Method&gt;</code>, with a <code>content-type</code> of <code>application/grpc</code>. The <a href="https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md">gRPC over HTTP/2 protocol description</a> covers the framing and headers.</p>
+<p>Browsers cannot send native gRPC requests, so browser clients use <a href="https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md">gRPC-Web</a>, often through a proxy such as Envoy that translates to gRPC. gRPC-Web works over HTTP/1.1 and HTTP/2 and uses the <code>application/grpc-web</code> content type, or <code>application/grpc-web-text</code> for a base64-encoded body.</p>
+<p>gRPC APIs are exposed to the same flaws as other APIs, such as broken object and function level authorization and injection. What changes is how a tester finds the methods, builds requests, and reads responses, and a few weaknesses that come from the framework itself:</p>
+<ul>
+<li>The binary format makes requests hard to read and edit in an intercepting proxy, so gRPC services often get less testing than REST endpoints.</li>
+<li>Server reflection and other built-in services can describe or expose more than intended.</li>
+<li>Authentication and authorization are usually added through interceptors, which can be applied to some methods or call types and not others.</li>
+<li>The same service is often exposed on more than one path, such as native gRPC, gRPC-Web, and a REST gateway, each with its own controls.</li>
+</ul>
+<p>This page covers what is specific to gRPC. For the general API tests, see <a href="00-API_Testing_Overview.html">API Testing Overview</a> and the other pages in this section.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify gRPC and gRPC-Web endpoints and recover the service definitions.</li>
+<li>Determine whether reflection and built-in services expose information that should not be public.</li>
+<li>Assess whether authentication and authorization are enforced for every method, call type, and entry point.</li>
+<li>Assess how the service handles unexpected message content, sizes, and errors.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="identify-grpc-endpoints">Identify gRPC Endpoints</h3>
+<p>Look for the following when mapping the application, as described in <a href="01-Reconnaissance.html">API Reconnaissance</a>:</p>
+<ul>
+<li>Requests with a <code>content-type</code> of <code>application/grpc</code>, <code>application/grpc-web</code>, or <code>application/grpc-web-text</code>, and responses with <code>grpc-status</code> and <code>grpc-message</code> headers or trailers.</li>
+<li>POST requests to paths such as <code>/shop.v1.OrderService/GetOrder</code>.</li>
+<li>Generated gRPC-Web client code in the JavaScript bundles. It contains the service and method paths, and often the message field names and numbers.</li>
+<li>Ports that accept HTTP/2 without TLS (h2c). These may be internal ports that are reachable from outside.</li>
+</ul>
+<h3 id="recover-the-service-definitions">Recover the Service Definitions</h3>
+<p>Check whether the server supports <a href="https://grpc.io/docs/guides/reflection/">server reflection</a>. With reflection, a client can list every service and describe its methods and messages. <a href="https://github.com/fullstorydev/grpcurl">grpcurl</a> can query it:</p>
+<pre><code class="language-bash">grpcurl api.example.com:443 list
+grpcurl api.example.com:443 describe shop.v1.OrderService
+grpcurl -plaintext internal.example.com:50051 list
+</code></pre>
+<p>Reflection in production is not a vulnerability by itself, but it gives an attacker the complete API, including methods that the client never calls. Note any services or methods that look internal, such as admin, debug, or migration methods.</p>
+<p>If reflection is disabled, recover the definitions from other sources:</p>
+<ul>
+<li><code>.proto</code> files or generated code in the web client, mobile applications, public repositories, and SDKs.</li>
+<li>Decoding captured messages without a schema. The <a href="https://github.com/nccgroup/blackboxprotobuf">Blackbox Protobuf</a> extension for Burp Suite decodes and edits protobuf messages, and infers field types from the encoded data.</li>
+</ul>
+<h3 id="built-in-services">Built-in Services</h3>
+<p>gRPC servers often register standard services next to the application's own. Check whether these are reachable from outside and what they reveal:</p>
+<ul>
+<li>The reflection service (<code>grpc.reflection.v1.ServerReflection</code> and the older <code>grpc.reflection.v1alpha.ServerReflection</code>).</li>
+<li>The <a href="https://grpc.io/docs/guides/health-checking/">health checking service</a> (<code>grpc.health.v1.Health</code>), which can reveal the names of internal services.</li>
+<li>Channelz (<code>grpc.channelz.v1.Channelz</code>), a debugging service that reports internal channels, connections, and peer addresses.</li>
+</ul>
+<h3 id="authentication-and-authorization">Authentication and Authorization</h3>
+<p>gRPC sends credentials as request metadata, which is carried in HTTP/2 headers, for example <code>authorization: Bearer &lt;token&gt;</code>. The <a href="https://grpc.io/docs/guides/auth/">authentication guide</a> describes the supported mechanisms. Test every method found in the previous steps, not only the ones the client uses:</p>
+<ul>
+<li>Call each method without credentials, with an expired token, and with a token of a low-privileged user.</li>
+<li>Test all four call types: unary, server streaming, client streaming, and bidirectional streaming. In several gRPC libraries, interceptors for unary and streaming calls are registered separately, and a server that only adds an authentication interceptor for unary calls leaves its streaming methods open.</li>
+<li>For long-lived streams, check whether the server notices when the token expires or the user's access is removed during the stream.</li>
+<li>Change object identifiers in the request messages to test object level authorization, as described in <a href="02-Broken_Object_Level_Authorization.html">API Broken Object Level Authorization</a>. Call internal or admin methods as a normal user, as described in <a href="04-Broken_Function_Level_Authorization.html">API Broken Function Level Authorization</a>.</li>
+</ul>
+<h3 id="entry-points">Entry Points</h3>
+<p>A gRPC service is often published in more than one way:</p>
+<ul>
+<li>Native gRPC, usually on its own port.</li>
+<li>gRPC-Web through a proxy.</li>
+<li>A REST and JSON interface generated from <code>google.api.http</code> annotations by a transcoding gateway, such as <a href="https://github.com/grpc-ecosystem/grpc-gateway">grpc-gateway</a>, Envoy, or a cloud API gateway. See <a href="https://cloud.google.com/endpoints/docs/grpc/transcoding">HTTP to gRPC transcoding</a>.</li>
+</ul>
+<p>Authentication, authorization, rate limiting, and input checks are sometimes enforced only in the proxy or gateway. Repeat the authorization tests on each entry point that can be reached, and in particular check whether the native gRPC port can be reached directly, bypassing the gateway.</p>
+<h3 id="message-handling">Message Handling</h3>
+<p>Protobuf messages behave differently from JSON, which affects how the server validates them:</p>
+<ul>
+<li>Unused fields: a request message can define fields that the client never sets, such as <code>role</code>, <code>owner_id</code>, or <code>price</code>. Set them and check whether the server applies them, as described in <a href="../11-Injection/16-Mass_Assignment.html">Mass Assignment</a>. For update methods that take a <code>google.protobuf.FieldMask</code>, add protected fields to the mask.</li>
+<li>Default values: in proto3, a scalar field with implicit presence that is not sent has its default value, such as <code>0</code>, <code>false</code>, or an empty string, and the server cannot tell it apart from a field that was sent with that value. Fields declared <code>optional</code>, fields in a <code>oneof</code>, and message fields track presence, so the server can tell whether they were set. See the <a href="https://protobuf.dev/programming-guides/proto3/">proto3 language guide</a>. Check how the server treats missing fields, zero amounts, and empty identifiers.</li>
+<li>Unexpected values: send negative numbers to signed integer fields, very large values, and enum values that are not defined. Protobuf accepts unknown enum values in proto3, so the application must check them.</li>
+<li>Injection: string and bytes fields reach databases, shells, and templates like any other input. Run the usual injection tests, such as <a href="../11-Injection/01-SQL_Injection.html">SQL Injection</a>, through the message fields.</li>
+</ul>
+<p>Tools that can build and send gRPC requests from the service definitions include grpcurl, <a href="https://github.com/fullstorydev/grpcui">grpcui</a>, the <a href="https://www.zaproxy.org/docs/desktop/addons/grpc-support/">ZAP gRPC add-on</a>, and Burp Suite with a protobuf extension.</p>
+<h3 id="errors-and-limits">Errors and Limits</h3>
+<ul>
+<li>Check the <code>grpc-message</code> and <code>grpc-status-details-bin</code> values in error responses. The details can contain <a href="https://grpc.io/docs/guides/error/">rich error models</a> such as <code>google.rpc.DebugInfo</code>, which may include stack traces. See <a href="../12-Error_Handling/01-Improper_Error_Handling.html">Improper Error Handling</a>.</li>
+<li>Compare the <a href="https://grpc.io/docs/guides/status-codes/">status codes</a> for existing and non-existing objects, for example <code>NOT_FOUND</code> against <code>PERMISSION_DENIED</code>, which can reveal which objects exist.</li>
+<li>Send messages larger than expected, and many messages on one stream. Check whether the server limits the message size, the number of messages, concurrent streams, and the duration of a call, and whether a client that sets no <a href="https://grpc.io/docs/guides/deadlines/">deadline</a> can hold server resources.</li>
+<li>If the server accepts <a href="https://grpc.io/docs/guides/compression/">compressed messages</a> (the <code>grpc-encoding</code> header), check whether the size limit is applied after decompression.</li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Disable server reflection, channelz, and other debugging services on externally reachable servers, or restrict them to authenticated administrators.</li>
+<li>Enforce authentication and authorization for every method and call type, using interceptors for both unary and streaming calls, and check authorization on each object a request refers to.</li>
+<li>Apply the same controls on every entry point, and do not expose the native gRPC port when clients are meant to go through a gateway.</li>
+<li>Validate every field on the server, including enum values, ranges, and fields that the client is not expected to set. Use separate request messages, or field masks with an allow list, for fields users may change.</li>
+<li>Set limits for message size, streams, and call duration, and return generic error details to clients.</li>
+<li>Use TLS for all external gRPC traffic.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/fullstorydev/grpcurl">grpcurl</a></li>
+<li><a href="https://github.com/fullstorydev/grpcui">grpcui</a></li>
+<li><a href="https://buf.build/docs/curl/">buf curl</a> - Calls gRPC, gRPC-Web, and Connect methods using server reflection or a local schema.</li>
+<li><a href="https://ghz.sh/">ghz</a> - gRPC load testing tool, for checking stream, message, and call limits.</li>
+<li><a href="https://www.zaproxy.org/">ZAP</a> with the <a href="https://www.zaproxy.org/docs/desktop/addons/grpc-support/">gRPC add-on</a></li>
+<li><a href="https://portswigger.net/burp">Burp Suite</a> with the <a href="https://github.com/nccgroup/blackboxprotobuf">Blackbox Protobuf</a> extension</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://grpc.io/docs/">gRPC: Documentation</a></li>
+<li><a href="https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md">gRPC over HTTP/2</a></li>
+<li><a href="https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md">gRPC-Web protocol</a></li>
+<li><a href="https://grpc.io/docs/guides/auth/">gRPC: Authentication</a></li>
+<li><a href="https://protobuf.dev/programming-guides/proto3/">Protocol Buffers: Language Guide (proto3)</a></li>
+<li><a href="https://owasp.org/API-Security/editions/2023/en/0x11-t10/">OWASP API Security Top 10 2023</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

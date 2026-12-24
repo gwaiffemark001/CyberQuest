@@ -1,0 +1,157 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="html5-security-cheat-sheet">HTML5 Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>The following cheat sheet serves as a guide for implementing HTML 5 in a secure fashion.</p>
+<h2 id="communication-apis">Communication APIs</h2>
+<h3 id="web-messaging">Web Messaging</h3>
+<p>Web Messaging (also known as Cross Domain Messaging) provides a means of messaging between documents from different origins in a way that is generally safer than the multiple hacks used in the past to accomplish this task. However, there are still some recommendations to keep in mind:</p>
+<ul>
+<li>When posting a message, explicitly state the expected origin as the second argument to <code>postMessage</code> rather than <code>*</code> in order to prevent sending the message to an unknown origin after a redirect or some other means of the target window's origin changing.</li>
+<li>The receiving page should <strong>always</strong>:<ul>
+<li>Check the <code>origin</code> attribute of the sender to verify the data is originating from the expected location.</li>
+<li>Perform input validation on the <code>data</code> attribute of the event to ensure that it's in the desired format.</li>
+</ul>
+</li>
+<li>Don't assume you have control over the <code>data</code> attribute. A single <a href="Cross_Site_Scripting_Prevention_Cheat_Sheet.html">Cross Site Scripting</a> flaw in the sending page allows an attacker to send messages of any given format.</li>
+<li>Both pages should only interpret the exchanged messages as <strong>data</strong>. Never evaluate passed messages as code (e.g. via <code>eval()</code>) or insert it to a page DOM (e.g. via <code>innerHTML</code>), as that would create a DOM-based XSS vulnerability. For more information see <a href="DOM_based_XSS_Prevention_Cheat_Sheet.html">DOM based XSS Prevention Cheat Sheet</a>.</li>
+<li>To assign the data value to an element, instead of using a insecure method like <code>element.innerHTML=data;</code>, use the safer option: <code>element.textContent=data;</code></li>
+<li>Compare <code>event.origin</code> exactly against the full origin(s) you expect, for example <code>event.origin === "https://www.owasp.org"</code>. The value is the <a href="https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin">serialized origin</a> of the sender: the scheme, <code>://</code>, the host, and the port only when it is not the default. A comparison against a bare hostname such as <code>"www.owasp.org"</code> never matches.</li>
+<li>Partial matches are insecure. The following code: <code>if(message.origin.indexOf(".owasp.org")!=-1) { /* ... */ }</code> will not have the desired behavior as <code>owasp.org.attacker.com</code> will match.</li>
+<li>Do not accept messages because their <code>origin</code> is the string <code>"null"</code>. A document in a sandboxed <code>iframe</code> without <code>allow-same-origin</code> has an <a href="https://html.spec.whatwg.org/multipage/browsers.html#sandboxed-origin-browsing-context-flag">opaque origin</a>, which serializes to <code>"null"</code>, and any site can create such a frame. If you need to receive messages from a sandboxed frame you created, check that <a href="https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent/source"><code>event.source</code></a> is that frame's <code>contentWindow</code> instead. This identifies the frame, not the document in it: the frame's <a href="https://html.spec.whatwg.org/multipage/nav-history-apis.html#windowproxy"><code>WindowProxy</code></a> stays the same when the frame navigates, so treat its messages as untrusted data and do not grant sensitive actions based on <code>event.source</code> alone.</li>
+<li>If you need to embed external content/untrusted gadgets and allow user-controlled scripts (which is highly discouraged), please check the information on <a href="HTML5_Security_Cheat_Sheet.html#sandboxed-frames">sandboxed frames</a>.</li>
+</ul>
+<h3 id="cross-origin-resource-sharing">Cross Origin Resource Sharing</h3>
+<ul>
+<li>Validate URLs passed to <code>XMLHttpRequest.open</code>. Current browsers allow these URLs to be cross domain; this behavior can lead to code injection by a remote attacker. Pay extra attention to absolute URLs.</li>
+<li>Ensure that URLs responding with <code>Access-Control-Allow-Origin: *</code> do not include any sensitive content or information that might aid attacker in further attacks. Use the <code>Access-Control-Allow-Origin</code> header only on chosen URLs that need to be accessed cross-domain. Don't use the header for the whole domain.</li>
+<li>Allow only selected, trusted domains in the <code>Access-Control-Allow-Origin</code> header. Prefer allowing specific domains over blocking or allowing any domain (do not use <code>*</code> wildcard nor blindly return the <code>Origin</code> header content without any checks).</li>
+<li>Keep in mind that CORS does not prevent the requested data from going to an unauthorized location. It's still important for the server to perform usual <a href="Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">CSRF</a> prevention.</li>
+<li>While the <a href="https://fetch.spec.whatwg.org/#http-cors-protocol">Fetch Standard</a> recommends a pre-flight request with the <code>OPTIONS</code> verb, current implementations might not perform this request, so it's important that "ordinary" (<code>GET</code> and <code>POST</code>) requests perform any access control necessary.</li>
+<li>Discard requests received over plain HTTP with HTTPS origins to prevent mixed content bugs.</li>
+<li>Don't rely only on the Origin header for Access Control checks. Browser always sends this header in CORS requests, but may be spoofed outside the browser. Application-level protocols should be used to protect sensitive data.</li>
+</ul>
+<h3 id="websockets">WebSockets</h3>
+<ul>
+<li>Check out <a href="WebSocket_Security_Cheat_Sheet.html">WebSocket Security Cheat Sheet</a> to learn about WebSocket specific protections.</li>
+</ul>
+<h3 id="server-sent-events">Server-Sent Events</h3>
+<ul>
+<li>Validate URLs passed to the <code>EventSource</code> constructor. <a href="https://html.spec.whatwg.org/multipage/server-sent-events.html#dom-eventsource">Cross-origin connections use CORS</a> and require permission from the event-stream server.</li>
+<li>As mentioned before, process the messages (<code>event.data</code>) as data and never evaluate the content as HTML or script code.</li>
+<li>Always check the origin attribute of the message (<code>event.origin</code>) to ensure the message is coming from a trusted domain. Use an allow-list approach.</li>
+</ul>
+<h2 id="storage-apis">Storage APIs</h2>
+<h3 id="local-storage">Local Storage</h3>
+<ul>
+<li>Also known as Offline Storage, Web Storage. Underlying storage mechanism may vary from one user agent to the next. In other words, any authentication your application requires can be bypassed by a user with local privileges to the machine on which the data is stored. Therefore, it's recommended to avoid storing any sensitive information in local storage where authentication would be assumed.</li>
+<li>Due to the browser's security guarantees it is appropriate to use local storage where access to the data is not assuming authentication or authorization.</li>
+<li>Use the object sessionStorage instead of localStorage if persistent storage is not needed. sessionStorage object is available only to that window/tab until the window is closed.</li>
+<li>A single <a href="https://owasp.org/www-community/attacks/xss/">Cross Site Scripting</a> can be used to steal all the data in these objects, so again it's recommended not to store sensitive information in local storage.</li>
+<li>A single <a href="https://owasp.org/www-community/attacks/xss/">Cross Site Scripting</a> can be used to load malicious data into these objects too, so don't consider objects in these to be trusted.</li>
+<li>Pay extra attention to "localStorage.getItem" and "setItem" calls implemented in HTML5 page. It helps in detecting when developers build solutions that put sensitive information in local storage, which can be a severe risk if authentication or authorization to that data is incorrectly assumed.</li>
+<li>Do not store session identifiers in local storage as the data is always accessible by JavaScript. Cookies can mitigate this risk using the <code>httpOnly</code> flag.</li>
+<li>There is no way to restrict the visibility of an object to a specific path like with the attribute path of HTTP Cookies, every object is shared within an origin and protected with the Same Origin Policy. Avoid hosting multiple applications on the same origin, all of them would share the same localStorage object, use different subdomains instead.</li>
+</ul>
+<h3 id="client-side-databases">Client-side databases</h3>
+<ul>
+<li>Web SQL Database was deprecated by the W3C in 2010 and is <strong>removed from all major browsers</strong>: Chromium dropped support in version 119 (October 2023) and Safari/Firefox never shipped it for third-party origins. Do not use Web SQL. If you specifically need an SQL interface in the browser, prefer running an embedded engine such as the official <a href="https://sqlite.org/wasm/doc/trunk/about.md">SQLite WebAssembly build (<code>sqlite-wasm</code>)</a>, backed by IndexedDB or the Origin Private File System (OPFS) for persistence.</li>
+<li>The current standard for client-side structured storage is <strong><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API">IndexedDB</a></strong>, a transactional key-value store that has been a W3C Recommendation since 2015 and is supported in all evergreen browsers.</li>
+<li>Underlying storage mechanisms vary across user agents and operating systems. A user or process with access to the browser profile can read or modify stored data; do not assume IndexedDB provides confidentiality. Avoid storing session tokens, credentials, or other secrets there. If sensitive data must be stored locally, design encryption and key management for the device-access threat. A non-extractable <code>CryptoKey</code> restricts Web Crypto export operations, but <a href="https://www.w3.org/TR/webcrypto/#security-developers">does not guarantee protection of persisted keys from device access or prevent hostile scripts from using the key</a>.</li>
+<li>A single <a href="https://owasp.org/www-community/attacks/xss/">Cross-Site Scripting</a> vulnerability can read or write any data in IndexedDB; treat its contents as untrusted input on read.</li>
+<li>Apply the same input validation and output encoding rules to data coming from IndexedDB as you would to data coming from the network.</li>
+</ul>
+<h2 id="geolocation">Geolocation</h2>
+<ul>
+<li>The <a href="https://www.w3.org/TR/2021/WD-geolocation-20211124/#security">Geolocation API</a> requires that user agents ask for the user's permission before calculating location. Whether or how this decision is remembered varies from browser to browser. Some user agents require the user to visit the page again in order to turn off the ability to get the user's location without asking, so for privacy reasons, it's recommended to require user input before calling <code>getCurrentPosition</code> or <code>watchPosition</code>.</li>
+</ul>
+<h2 id="web-workers">Web Workers</h2>
+<ul>
+<li>Web Workers are allowed to use <code>XMLHttpRequest</code> object to perform in-domain and Cross Origin Resource Sharing requests. See relevant section of this Cheat Sheet to ensure CORS security.</li>
+<li>While Web Workers don't have access to DOM of the calling page, malicious Web Workers can use excessive CPU for computation, leading to Denial of Service condition or abuse Cross Origin Resource Sharing for further exploitation. Ensure code in all Web Workers scripts is not malevolent. Don't allow creating Web Worker scripts from user supplied input.</li>
+<li>Validate messages exchanged with a Web Worker. Do not try to exchange snippets of JavaScript for evaluation e.g. via <code>eval()</code> as that could introduce a <a href="DOM_based_XSS_Prevention_Cheat_Sheet.html">DOM Based XSS</a> vulnerability.</li>
+</ul>
+<h2 id="tabnabbing">Tabnabbing</h2>
+<p>Attack is described in detail in this <a href="https://owasp.org/www-community/attacks/Reverse_Tabnabbing">article</a>.</p>
+<p>To summarize, it's the capacity to act on parent page's content or location from a newly opened page via the back link exposed by the <strong>opener</strong> JavaScript object instance.</p>
+<p>It applies to an HTML link or a JavaScript <code>window.open</code> function using the attribute/instruction <code>target</code> to specify a <a href="https://www.w3schools.com/tags/att_a_target.asp">target loading location</a> that does not replace the current location and then makes the current window/tab available.</p>
+<p>To prevent this issue, the following actions are available:</p>
+<p>Cut the back link between the parent and the child pages:</p>
+<ul>
+<li>For HTML links:<ul>
+<li>To cut this back link, add the attribute <code>rel="noopener"</code> on the tag used to create the link from the parent page to the child page. This attribute value cuts the link, but depending on the browser, lets referrer information be present in the request to the child page.</li>
+<li>To also remove the referrer information use this attribute value: <code>rel="noopener noreferrer"</code>.</li>
+</ul>
+</li>
+<li>For the JavaScript <code>window.open</code> function, add the values <code>noopener,noreferrer</code> in the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/open">windowFeatures</a> parameter of the <code>window.open</code> function.</li>
+</ul>
+<p>As the behavior using the elements above is different between the browsers, either use an HTML link or JavaScript to open a window (or tab), then use this configuration to maximize the cross supports:</p>
+<ul>
+<li>For <a href="https://www.scaler.com/topics/html/html-links/">HTML links</a>, add the attribute <code>rel="noopener noreferrer"</code> to every link.</li>
+<li>For JavaScript, use this function to open a window (or tab):</li>
+</ul>
+<pre><code class="language-javascript">function openPopup(url, name, windowFeatures = &quot;&quot;) {
+  const features = [&quot;noopener&quot;, &quot;noreferrer&quot;, windowFeatures]
+    .filter(Boolean)
+    .join(&quot;,&quot;);
+  window.open(url, name, features);
+}
+</code></pre>
+<ul>
+<li>Add the HTTP response header <code>Referrer-Policy: no-referrer</code> to every HTTP response sent by the application (<a href="https://owasp.org/www-project-secure-headers/">Header Referrer-Policy information</a>. This configuration will ensure that no referrer information is sent along with requests from the page.</li>
+</ul>
+<p>Compatibility matrix:</p>
+<ul>
+<li><a href="https://caniuse.com/#search=noopener">noopener</a></li>
+<li><a href="https://caniuse.com/#search=noreferrer">noreferrer</a></li>
+<li><a href="https://caniuse.com/#feat=referrer-policy">referrer-policy</a></li>
+</ul>
+<h2 id="sandboxed-frames">Sandboxed frames</h2>
+<ul>
+<li>Use the <code>sandbox</code> attribute of an <code>iframe</code> for untrusted content.</li>
+<li>The <code>sandbox</code> attribute of an <code>iframe</code> enables restrictions on content within an <code>iframe</code>. The following restrictions are active when the <code>sandbox</code> attribute is set:<ol>
+<li>All markup is treated as being from a unique origin.</li>
+<li>All forms and scripts are disabled.</li>
+<li>All links are prevented from targeting other browsing contexts.</li>
+<li>All features that trigger automatically are blocked.</li>
+<li>All plugins are disabled.</li>
+</ol>
+</li>
+</ul>
+<p>It is possible to have a <a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#attr-iframe-sandbox">fine-grained control</a> over <code>iframe</code> capabilities using the value of the <code>sandbox</code> attribute.</p>
+<ul>
+<li>In old versions of user agents where this feature is not supported, this attribute will be ignored. Use this feature as an additional layer of protection or check if the browser supports sandboxed frames and only show the untrusted content if supported.</li>
+<li>Apart from this attribute, to prevent Clickjacking attacks and unsolicited framing it is encouraged to use the header <code>X-Frame-Options</code> with the value <code>DENY</code> or <code>SAMEORIGIN</code>, or the CSP <code>frame-ancestors</code> directive (see the <a href="Clickjacking_Defense_Cheat_Sheet.html">Clickjacking Defense Cheat Sheet</a>). Browsers <a href="https://html.spec.whatwg.org/multipage/speculative-loading.html#the-x-frame-options-header">ignore any other <code>X-Frame-Options</code> value</a>, including <code>same-origin</code>, and allow the page to be framed. Other solutions like framebusting <code>if(window!==window.top) { window.top.location=location;}</code> are not recommended.</li>
+</ul>
+<h2 id="credential-and-personally-identifiable-information-pii-input-hints">Credential and Personally Identifiable Information (PII) Input hints</h2>
+<p>Form attributes provide input and autofill hints; they are not a guarantee that the browser will avoid storing sensitive values.</p>
+<p>For sensitive fields where autofill is inappropriate, <code>autocomplete="off"</code> requests that the browser not remember or prefill the value. However, <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/autocomplete#description">browsers may still offer to save and autofill login credentials</a>. Do not treat this attribute as protection against credential reuse on a shared computer.</p>
+<pre><code class="language-html">&lt;input type=&quot;text&quot; spellcheck=&quot;false&quot; autocomplete=&quot;off&quot; autocorrect=&quot;off&quot; autocapitalize=&quot;off&quot;&gt;
+</code></pre>
+<p>These attributes can adjust input assistance, but do not enforce a no-storage policy:</p>
+<ul>
+<li><code>spellcheck="false"</code></li>
+<li><code>autocomplete="off"</code></li>
+<li><code>autocorrect="off"</code></li>
+<li><code>autocapitalize="off"</code></li>
+</ul>
+<h2 id="offline-applications">Offline Applications</h2>
+<ul>
+<li>The HTML5 Application Cache (<code>&lt;html manifest="..."&gt;</code> and <code>.appcache</code> files) has been <strong>removed from all major browsers</strong> (Firefox 85, Chrome 93). Do not use it for new applications and migrate any remaining usage to <strong>Service Workers</strong> with the <a href="https://developer.mozilla.org/en-US/docs/Web/API/Cache">Cache API</a>.</li>
+<li>Service Workers run on a separate, scriptable thread and intercept network requests for the registered scope. Because they can transparently serve cached responses, they have a significant security impact:<ul>
+<li>Only register Service Workers from your own origin and <strong>only serve the worker script over HTTPS</strong> with a long-cache-busting filename (e.g. <code>sw.&lt;hash&gt;.js</code>).</li>
+<li>Validate that the scope of the Service Worker is restricted (use the <code>scope</code> option or the <code>Service-Worker-Allowed</code> response header) so a compromised worker cannot intercept unrelated paths.</li>
+<li>A malicious or compromised Service Worker can intercept requests from the pages it controls. Have a documented recovery process that <a href="https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API">updates or unregisters the worker</a> and removes affected caches. Expiring cached data does not unregister a worker.</li>
+<li>Do not put responses containing sensitive data into the Cache API. <a href="https://developer.mozilla.org/en-US/docs/Web/API/Cache"><code>Cache</code> does not honor HTTP caching headers, and entries do not expire automatically</a>; service-worker code must explicitly exclude these responses and delete any sensitive entries already stored. Continue sending <code>Cache-Control: no-store</code> to control HTTP caches.</li>
+</ul>
+</li>
+</ul>
+<h2 id="progressive-enhancements-and-graceful-degradation-risks">Progressive Enhancements and Graceful Degradation Risks</h2>
+<ul>
+<li>The best practice now is to determine the capabilities that a browser supports and augment with substitutes only for capabilities that are not directly supported. Do not fall back to obsolete browser plugins — Adobe Flash Player reached end-of-life on 31 December 2020 and is removed from all browsers; Java applets, Silverlight, and ActiveX are likewise unsupported. Native HTML5 (<code>&lt;video&gt;</code>, <code>&lt;audio&gt;</code>, <code>&lt;canvas&gt;</code>, WebAssembly) covers these legacy use cases.</li>
+</ul>
+<h2 id="http-headers-to-enhance-security">HTTP Headers to enhance security</h2>
+<p>Consult the project <a href="https://owasp.org/www-project-secure-headers/">OWASP Secure Headers</a> in order to obtains the list of HTTP security headers that an application should use to enable defenses at browser level.</p>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage">MDN: Window.postMessage() security concerns</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API">MDN: IndexedDB API</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

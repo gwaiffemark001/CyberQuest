@@ -1,0 +1,131 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="2-introduction">2. Introduction</h1>
+<h2 id="purpose-and-scope">Purpose and Scope</h2>
+<p>The OWASP Web Security Testing Guide (WSTG) is a comprehensive, open-source, community-maintained framework and set of practical techniques for testing the security of web applications and web services. It is not a rigid checklist or a compliance standard, but rather a methodology and technique reference designed to adapt to your organization's threat model, risk tolerance, and development practices.</p>
+<blockquote>
+<p>"Security should not be a black art or closed secret that only a few can practice." - Eoin Keary</p>
+</blockquote>
+<p>The guide covers:</p>
+<ul>
+<li>Traditional web applications and modern cloud-native services.</li>
+<li>Infrastructure configuration, cloud deployments, and containerization.</li>
+<li>Identity, authentication, authorization, and session management controls.</li>
+<li>Input validation, encoding, and output handling.</li>
+<li>Error handling and exception management.</li>
+<li>Cryptographic implementations.</li>
+<li>Business logic and workflow security.</li>
+<li>Client-side technologies and user interface security.</li>
+<li>API security and integration points.</li>
+</ul>
+<p>The guide does not replace: formal risk frameworks such as <a href="https://csrc.nist.gov/projects/risk-management/">NIST Risk Management Framework</a>, comprehensive threat-modeling methodologies, detailed remediation guidance (see the <a href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a> for that), comprehensive source code security review (which requires white-box access and architectural knowledge beyond testing), organization-specific security policies, or specialized AI and large language model (LLM) application testing (see <a href="https://owasp.org/www-project-ai-testing-guide/">OWASP AI Testing Guide</a> and <a href="https://genai.owasp.org/initiatives/top-10-for-llm-and-genai/">OWASP Top 10 for LLM Applications</a>).</p>
+<h2 id="why-web-application-security-testing-matters">Why Web Application Security Testing Matters</h2>
+<p>Web application security testing has become critical to managing risk in today's threat landscape. Several forces drive this urgency:</p>
+<h3 id="economic-impact">Economic Impact</h3>
+<p>The <a href="https://www.ibm.com/reports/data-breach">IBM Cost of a Data Breach Report 2026</a> found that the global average cost of a data breach has reached $4.99 million (USD), with U.S. breaches averaging $11.5 million (USD). AI-driven attacks - now present in over a quarter of reported breaches - add an average of $1 million (USD) per breach. Beyond direct costs, breaches cause operational disruption, regulatory fines, reputational damage, and loss of customer trust.</p>
+<h3 id="expanding-attack-surface">Expanding Attack Surface</h3>
+<p>The traditional perimeter-based security model no longer applies. Modern applications now expose risk across:</p>
+<ul>
+<li>Public APIs and microservices</li>
+<li>Cloud-native infrastructure and serverless functions</li>
+<li>Third-party integrations and open-source dependencies</li>
+<li>Client-side code running in browsers and mobile apps</li>
+<li>Supply chain risks, including compromised packages and tampered build processes</li>
+</ul>
+<p>A comprehensive testing program must address all of these surfaces.</p>
+<h3 id="pace-of-development-vs-pace-of-threats">Pace of Development vs. Pace of Threats</h3>
+<p>Two opposing forces create urgency:</p>
+<ol>
+<li>
+<p>AI-assisted development accelerates code production. Higher code velocity, if not matched by security discipline, increases the likelihood that classic vulnerabilities (injection flaws, broken authentication, business logic errors) are introduced faster than traditional testing can catch them.</p>
+</li>
+<li>
+<p>AI-augmented testing tools accelerate certain detection tasks. Dynamic and static application security testing (DAST/SAST) tools powered by machine learning can find common, known vulnerabilities more efficiently. However, these tools do not replace skilled human analysis for business logic flaws, authorization bypass, and context-specific risks that require understanding the application's intended behavior. Further, AI-assisted attacks enable adversaries to probe defenses faster and adapt to countermeasures in near real-time, which will certainly increase the pace of breaches.</p>
+</li>
+</ol>
+<p>The solution is not to choose between human testing and tooling, but to layer both: automated scanning for low-hanging fruit, combined with targeted manual testing (perhaps even AI supplemented), and code review to find design and logic flaws.</p>
+<h2 id="who-should-use-this-guide">Who Should Use This Guide</h2>
+<p>The WSTG is designed for:</p>
+<ul>
+<li>Penetration testers and security consultants who conduct application assessments.</li>
+<li>In-house security and quality assurance teams that test software throughout development.</li>
+<li>Developers and DevSecOps engineers who integrate security testing into continuous integration and continuous deployment (CI/CD) pipelines.</li>
+<li>Security architects who design testing strategies and compliance programs.</li>
+<li>Auditors and compliance officers who validate application security controls.</li>
+<li>Product owners and engineering managers who scope, resource, and prioritize testing efforts.</li>
+</ul>
+<p>Secondary audiences include tool developers and organizations running public bug-bounty programs. The testing techniques and taxonomy in this guide are equally applicable to internal testing, third-party penetration tests, and coordinated-disclosure / bug-bounty engagements.The differences lie in authorization, rules of engagement, and how results are reported and remediated.</p>
+<h2 id="core-principles-of-effective-security-testing">Core Principles of Effective Security Testing</h2>
+<p>Effective security testing rests on these principles:</p>
+<h3 id="no-silver-bullet">No Silver Bullet</h3>
+<p>Automated tools (DAST, SAST, dependency scanning) are necessary and valuable, but they are insufficient on their own. Even the most sophisticated application security scanning tools cannot match the reasoning and creativity of an experienced security tester. Tools excel at finding known, signature-based vulnerabilities; they do not understand business logic or context. Security is a process of continuous improvement, not a product that can be "bought" once.</p>
+<h3 id="continuous-security-testing">Continuous Security Testing</h3>
+<p>The traditional approach-testing only after development is "complete" is wasteful and ineffective. The cost of fixing a security bug grows exponentially as it moves downstream: a flaw caught during design costs a fraction of one caught in production. Modern practices integrate security testing throughout the development lifecycle:</p>
+<ul>
+<li>During design and architecture review (threat modeling).</li>
+<li>During development (secure code review, unit-level security tests).</li>
+<li>During integration and system testing (penetration testing, security acceptance tests).</li>
+<li>In production (continuous monitoring, security regression testing).</li>
+</ul>
+<p>CI/CD pipelines provide an opportunity to automate baseline security checks (SAST, ßdependency scanning) at every build, keeping security front-of-mind for the entire team.</p>
+<h3 id="risk-and-impact-based-prioritization">Risk and Impact-Based Prioritization</h3>
+<p>Prioritize testing effort based on risk, not on finding counts. A single critical authorization bypass affecting user data is more important than dozens of low-risk cross-site scripting (XSS) findings. Develop a risk model tailored to your application (for example, confidentiality and integrity of customer data may dominate over availability), and focus testing on the controls and surfaces most critical to that risk.</p>
+<h3 id="balanced-testing-approach">Balanced Testing Approach</h3>
+<p>No single testing technique is sufficient. A mature program combines:</p>
+<ul>
+<li>Manual inspection and design review: to assess policies, architecture, and security process.</li>
+<li>Threat modeling: to identify potential attack vectors early in the lifecycle.</li>
+<li>Source code review: to find subtle flaws (business logic errors, cryptographic weaknesses, race conditions) that tools often miss or that are hard to detect from a black-box perspective.</li>
+<li>Penetration testing: to validate that vulnerabilities can actually be exploited and understand their real-world impact.</li>
+<li>Automated scanning (SAST, DAST, and software composition analysis, or SCA): to identify common, known vulnerabilities at scale.</li>
+</ul>
+<p>The relative effort devoted to each technique should shift based on the software development lifecycle (SDLC) phase: emphasis on manual review and threat modeling early, automation and testing later.</p>
+<h3 id="clear-actionable-reporting">Clear, Actionable Reporting</h3>
+<p>Test findings must be understandable and actionable for developers and business stakeholders. A report should:</p>
+<ul>
+<li>Explain what was tested and how it was tested (so results can be reproduced).</li>
+<li>Describe the root cause of each issue (so that they are hopefully less likely to reoccur in the future).</li>
+<li>Provide concrete remediation guidance or reference to secure coding guidance (so developers know what to fix).</li>
+<li>Assign a severity or risk rating to help prioritize remediation effort.</li>
+<li>Clearly communicate the business impact so non-technical stakeholders understand why remediation matters.</li>
+</ul>
+<h3 id="adaptability-to-your-context">Adaptability to Your Context</h3>
+<p>There is no one-size-fits-all testing approach. The depth and breadth of testing must adapt to your application's architecture, data sensitivity, threat model, and risk tolerance. A small internal tool requires different testing rigor than a customer-facing financial application. A mature DevSecOps team can shift testing earlier into automated pipelines; a team new to security testing may start with lighter checklist-based approaches and mature from there. The WSTG provides the framework and the flexibility to help in a variety of application architectures.</p>
+<h2 id="how-the-guide-is-organized">How the Guide Is Organized</h2>
+<p>This document is structured as follows:</p>
+<ul>
+<li>This Introduction: Sets context, scope, and principles.</li>
+<li>The OWASP Testing Framework (Section 3): Explains how the testing framework integrates with development phases (define, design, develop, test, deploy, maintain); covers continuous integration practices, bug-bounty program design, and AI-augmented testing workflows.</li>
+<li>Web Application Security Testing Categories (Sections 4-17): Provides concrete, how-to-test procedures for each major testing area (such as authentication, input validation, and business logic).</li>
+<li>Reporting (Section 18): Guidance on test reporting formats, severity assessment, and communicating results to different audiences.</li>
+<li>Appendices (Appendix A-G): Testing tools, suggested reading, versioning history.</li>
+</ul>
+<p>Readers new to security testing should start here and then progress to <a href="../03-The_OWASP_Testing_Framework/README.html">Section 3</a> for an understanding of when and how testing fits into modern development practices. Practitioners looking for specific test procedures should jump directly to <a href="../04-Introduction_and_Objectives/README.html">Sections 4-17</a>.</p>
+<h2 id="how-to-reference-wstg-scenarios">How to Reference WSTG Scenarios</h2>
+<p>Each scenario has an identifier in the format <code>WSTG-&lt;category&gt;-&lt;number&gt;</code>, where: 'category' is a 4 character upper case string that identifies the type of test or weakness, and 'number' is a zero-padded numeric value from 01 to 99. For example:<code>WSTG-INFO-02</code> is the second Information Gathering test.</p>
+<p>The identifiers may change between versions therefore it is preferable that other documents, reports, or tools use the format: <code>WSTG-&lt;version&gt;-&lt;category&gt;-&lt;number&gt;</code>, where: 'version' is the version tag with punctuation removed. For example: <code>WSTG-v42-INFO-02</code> would be understood to mean specifically the second Information Gathering test from version 4.2.</p>
+<p>If identifiers are used without including the <code>&lt;version&gt;</code> element then they should be assumed to refer to the latest Web Security Testing Guide content. As the guide grows and changes this becomes problematic, which is why writers or developers should include the version element.</p>
+<h3 id="linking">Linking</h3>
+<p>Linking to Web Security Testing Guide scenarios should be done using versioned links not <code>stable</code> or <code>latest</code> which will definitely change with time. However, it is the project team's intention that versioned links not change. For example: <code>https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server</code>. Note: the <code>v42</code> element refers to version 4.2.</p>
+<h2 id="feedback-and-comments">Feedback and Comments</h2>
+<p>As with all OWASP projects, feedback and contributions are welcome. If you discover an error, a gap in coverage, an outdated reference, or a technique that should be added or revised, please open an issue or submit a pull request on the <a href="https://github.com/OWASP/wstg">WSTG GitHub repository</a>. This guide is living documentation maintained by the community, and your input helps keep it accurate and relevant. Real-world reports of tests that work and tests that don't are especially valuable, since they keep the guide practical for practitioners.</p>
+<h2 id="related-owasp-projects">Related OWASP Projects</h2>
+<p>The Web Security Testing Guide is one part of a wider set of OWASP projects that support building and testing secure applications:</p>
+<ul>
+<li><a href="https://owasp.org/www-project-application-security-verification-standard/">OWASP Application Security Verification Standard (ASVS)</a>: A catalog of functional security requirements that provides the "what to test" baseline. ASVS v5.0 (released May 2025) includes modern cloud-native architectures and clearer control definitions.</li>
+<li><a href="https://owasp.org/Top10/2025/">OWASP Top 10 (2025)</a> and <a href="https://owasp.org/www-project-api-security/">OWASP API Security Top 10 (2023)</a>: Consensus rankings of the most critical security risks for web applications and APIs. These help prioritize testing focus.</li>
+<li><a href="https://genai.owasp.org/initiatives/top-10-for-llm-and-genai/">OWASP Top 10 for Large Language Model Applications</a> and <a href="https://owasp.org/www-project-ai-testing-guide/">OWASP AI Testing Guide</a>: Specialized guidance for testing AI and LLM-powered applications, including prompt injection, hallucination, and model poisoning risks.</li>
+<li><a href="https://owaspai.org/">OWASP AI Exchange</a>: A community-driven knowledge base and framework for understanding and managing AI security risks, including AI governance, risk assessments, and AI-specific threat models.</li>
+<li><a href="https://owasp.org/www-project-mobile-app-security/">OWASP Mobile Application Security (MASVS/MASTG)</a>: Security verification standard and testing guide for iOS and Android applications.</li>
+<li><a href="https://www.opencre.org/">OWASP Open Common Requirements Enumeration (OpenCRE)</a>: A reference mapping framework that links security requirements, testing methods, and controls across multiple standards and frameworks (such as ASVS, NIST, ISO, and CWE), helping contextualize WSTG guidance within the broader security landscape.</li>
+<li><a href="https://owaspsamm.org/model/">OWASP Software Assurance Maturity Model (SAMM)</a>: Framework for assessing and improving an organization's application security practices across the full SDLC.</li>
+<li><a href="https://owasp.org/www-project-threat-dragon/">OWASP Threat Dragon</a> and <a href="https://owasp.org/www-project-pytm/">Pythonic Threat Modeling (pytm)</a>: Tools and methodologies for building and documenting threat models.</li>
+<li><a href="https://cheatsheetseries.owasp.org/">OWASP Cheat Sheet Series</a>: Concise, authoritative guidance on specific security topics (such as authentication, cryptography, and API security) with code examples and best practices.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://www.ibm.com/reports/data-breach">IBM Cost of a Data Breach Report 2026</a></li>
+<li><a href="https://www.nist.gov/cyberframework">NIST Cybersecurity Framework</a></li>
+<li><a href="https://csrc.nist.gov/projects/risk-management/">NIST Risk Management Framework (RMF)</a></li>
+<li><a href="https://www.first.org/cvss/">Common Vulnerability Scoring System (CVSS) v3.1</a></li>
+<li><a href="https://github.com/OWASP/wstg/tree/master/checklists">OWASP Testing Guide Checklists</a></li>
+</ul>
+<p>For a comprehensive list of suggested reading, tools, and historical context, see Appendices A, B, and E.</p><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

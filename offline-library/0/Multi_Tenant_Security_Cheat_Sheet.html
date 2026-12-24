@@ -1,0 +1,312 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="multi-tenant-application-security-cheat-sheet">Multi-Tenant Application Security Cheat Sheet</h1>
+<h2 id="introduction">Introduction</h2>
+<p>Multi-tenant applications serve multiple customers (tenants) from a shared infrastructure, codebase, and often shared databases. This architecture is the foundation of modern SaaS platforms, offering cost efficiency and simplified operations.</p>
+<p>However, multi-tenancy introduces critical security challenges: a single vulnerability can expose all tenants' data, misconfigurations can leak data across tenant boundaries, and resource contention can impact availability.</p>
+<p>This cheat sheet provides best practices to secure multi-tenant applications, ensure tenant isolation, and prevent cross-tenant attacks.</p>
+<h2 id="key-risks">Key Risks</h2>
+<p>Use the <a href="Authorization_Cheat_Sheet.html">Authorization Cheat Sheet</a> for baseline access controls.</p>
+<ul>
+<li><strong>Cross-Tenant Data Leakage</strong>: Bugs or misconfigurations exposing one tenant's data to another.</li>
+<li><strong>Tenant Impersonation</strong>: Attackers gaining access to another tenant's context or resources.</li>
+<li><strong>Broken Tenant Isolation</strong>: Insufficient separation at database, cache, storage, or compute layers.</li>
+<li><strong>Insecure Direct Object References (IDOR)</strong>: Accessing resources by manipulating tenant/resource IDs.</li>
+<li><strong>Noisy Neighbor Attacks</strong>: One tenant exhausting shared resources, impacting others (DoS).</li>
+<li><strong>Privilege Escalation Across Tenants</strong>: Exploiting admin functions to access other tenants.</li>
+<li><strong>Tenant Context Injection</strong>: Manipulating tenant identifiers in requests, tokens, or headers.</li>
+<li><strong>Shared Resource Poisoning</strong>: Cache poisoning, queue injection, or storage pollution affecting other tenants.</li>
+<li><strong>Insecure Tenant Onboarding/Offboarding</strong>: Incomplete provisioning, unauthorized residual access, or retention beyond policy.</li>
+<li><strong>Audit &amp; Compliance Gaps</strong>: Insufficient tenant-specific logging for regulatory requirements.</li>
+</ul>
+<h2 id="best-practices">Best Practices</h2>
+<h3 id="1-tenant-identification-context-management">1. Tenant Identification &amp; Context Management</h3>
+<ul>
+<li>For tenant-scoped operations, establish tenant context early in the request lifecycle (middleware/interceptor).</li>
+<li>Choose identifiers appropriate to their exposure risk. Opaque, random identifiers can reduce enumeration, but they are not authorization controls.</li>
+<li>Treat client-supplied tenant identifiers as selectors only. Verify that the authenticated principal is authorized to act in the selected tenant.</li>
+<li>Bind tenant context to a server-verified identity and current tenant membership or service authorization.</li>
+<li>Propagate server-verified tenant context to components that need it for tenant-sensitive decisions or observability; do not let downstream components replace it with unverified input.</li>
+<li>Query parameterization prevents injection but does not enforce tenant isolation; tenant authorization and tenant-scoped queries are still required.</li>
+</ul>
+<details>
+<summary>Illustrative example: Establishing verified tenant context</summary>
+
+
+<pre><code class="language-python">from contextvars import ContextVar
+
+# ContextVar stores per-context values; the finally block restores the previous value.
+# Tenant-sensitive consumers must reject a missing context, never run an unscoped query.
+current_tenant = ContextVar(&quot;current_tenant&quot;, default=None)
+
+async def tenant_context_middleware(request, call_next):
+    # Client-supplied headers (e.g., X-Tenant-ID) are untrusted selectors, not verified context.
+    # Obtain tenant identity and principal from server-verified authentication claims.
+    # A verified claim may select the tenant, but authorization still depends on issuer
+    # guarantees or checking current tenant membership for the authenticated principal.
+    claims = getattr(request.state, &quot;verified_claims&quot;, None)
+    if not claims or &quot;tenant_id&quot; not in claims:
+        # Fail closed if verified tenant authentication context is missing
+        return JSONResponse(status_code=401, content={&quot;error&quot;: &quot;Missing verified tenant context&quot;})
+
+    tenant_id = claims[&quot;tenant_id&quot;]
+    principal_id = claims[&quot;sub&quot;]
+
+    membership = await tenant_service.get_active_membership(principal_id, tenant_id)
+    if not membership:
+        # Fail closed if the principal is not authorized for the tenant
+        return JSONResponse(status_code=403, content={&quot;error&quot;: &quot;Tenant access denied&quot;})
+
+    # Bind verified context to request-scoped storage
+    token = current_tenant.set({
+        &quot;tenant_id&quot;: tenant_id,
+        &quot;user_id&quot;: principal_id,
+        &quot;roles&quot;: membership.roles,
+    })
+    try:
+        return await call_next(request)
+    finally:
+        # Reliably reset context to prevent leakage across requests or reused workers
+        current_tenant.reset(token)
+</code></pre>
+
+
+</details>
+
+<h3 id="2-database-isolation-strategies">2. Database Isolation Strategies</h3>
+<p>Choose an isolation strategy based on security requirements, compliance needs, and operational complexity:</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Potential Boundary</th>
+<th>Conditions and Trade-Offs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Separate Databases</td>
+<td>Database and credential boundary</td>
+<td>Strong when credentials, network access, administrative paths, and backups are isolated; higher operational cost</td>
+</tr>
+<tr>
+<td>Separate Schemas</td>
+<td>Namespace and database-role boundary</td>
+<td>Requires disciplined grants, role separation, <code>search_path</code> handling, and migrations</td>
+</tr>
+<tr>
+<td>Shared Tables (Row-Level)</td>
+<td>Policy and row boundary</td>
+<td>Requires enforceable tenant ownership, policy coverage for classified tenant-owned tables, constrained request roles, and negative-path tests</td>
+</tr>
+<tr>
+<td>Hybrid</td>
+<td>Varies by workload or tier</td>
+<td>Document and test the boundary used for each data class</td>
+</tr>
+</tbody>
+</table>
+<details>
+<summary>Row-Level Security Implementation (PostgreSQL)</summary>
+
+
+<pre><code class="language-sql">-- Enable RLS on tenant tables
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+
+-- Create policy that restricts access to current tenant
+CREATE POLICY tenant_isolation_policy ON orders
+    FOR ALL
+    USING (tenant_id = current_setting('app.current_tenant')::uuid);
+
+CREATE POLICY tenant_isolation_policy ON customers
+    FOR ALL
+    USING (tenant_id = current_setting('app.current_tenant')::uuid);
+
+-- Force RLS for table owners (not superusers or BYPASSRLS roles)
+ALTER TABLE orders FORCE ROW LEVEL SECURITY;
+ALTER TABLE customers FORCE ROW LEVEL SECURITY;
+</code></pre>
+
+
+</details>
+
+<h4 id="do-not-use-an-rls-bypassing-role-for-tenant-scoped-request-paths">Do Not Use an RLS-Bypassing Role for Tenant-Scoped Request Paths</h4>
+<p><code>FORCE ROW LEVEL SECURITY</code> applies policies to a table owner. It does not constrain a superuser or a role with the <code>BYPASSRLS</code> attribute; PostgreSQL documents that <a href="https://www.postgresql.org/docs/current/ddl-rowsecurity.html">both always bypass row security</a>.</p>
+<ul>
+<li>Connect the normal application request path with a least-privileged role that is neither a superuser nor a <code>BYPASSRLS</code> role.</li>
+<li>Reserve privileged connections for migrations and explicitly authorized administrative jobs.</li>
+<li>Do not serve ordinary tenant-scoped requests through a privileged connection. A privileged job must explicitly authorize and constrain its tenant set or cross-tenant operation because RLS will not do so.</li>
+<li>Check the deployed request role, not only the role declared in source-controlled configuration. PostgreSQL exposes <code>rolsuper</code> and <code>rolbypassrls</code> in <a href="https://www.postgresql.org/docs/current/view-pg-roles.html"><code>pg_roles</code></a>.</li>
+</ul>
+<h4 id="scope-tenant-context-to-the-transaction">Scope Tenant Context to the Transaction</h4>
+<p>The example policy depends on <code>current_setting('app.current_tenant')</code>. Because it omits the optional <code>missing_ok =&gt; true</code> argument, PostgreSQL raises an error if the setting does not exist instead of returning <code>NULL</code>; that is a deliberate fail-closed choice. The <a href="https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-SET"><code>current_setting</code> documentation</a> describes both behaviors.</p>
+<p>A normal <code>SET</code> persists until the session ends after its transaction commits, while <a href="https://www.postgresql.org/docs/current/sql-set.html"><code>SET LOCAL</code> lasts only for the current transaction</a>. When an application or connection pool reuses a database session without resetting it, session-scoped tenant state can therefore be inherited by the next request.</p>
+<ul>
+<li>Begin a transaction, set the tenant context with <code>SET LOCAL</code>, or call <code>set_config('app.current_tenant', tenant_id, true)</code>, then execute queries that depend on that setting in the same transaction. The <code>true</code> argument makes <a href="https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-SET"><code>set_config</code> transaction-local</a>.</li>
+<li>Re-establish the tenant context for every transaction. Never assume a newly borrowed connection has the correct setting.</li>
+<li>Fail closed if the tenant context is missing or invalid; do not fall back to an unscoped query.</li>
+<li>Commit or roll back before returning the connection to the pool.</li>
+</ul>
+<h4 id="orm-level-tenant-filtering">ORM-Level Tenant Filtering</h4>
+<p>SQLAlchemy <a href="https://docs.sqlalchemy.org/en/20/orm/events.html#sqlalchemy.orm.QueryEvents.before_compile">deprecated <code>QueryEvents.before_compile</code></a> because it does not cover ORM-level attribute and relationship loads. The current <a href="https://docs.sqlalchemy.org/en/20/orm/queryguide/api.html#sqlalchemy.orm.with_loader_criteria">recommended pattern</a> combines <code>SessionEvents.do_orm_execute</code> with <code>with_loader_criteria</code> so criteria propagate to occurrences of the mapped entity, including eager and lazy relationship loads.</p>
+<p>ORM-level filtering is defense in depth, not a complete tenant-isolation boundary. The handler in the SQLAlchemy documentation adds its criteria to ORM <code>SELECT</code> statements only, and only on sessions it is registered on. <a href="https://docs.sqlalchemy.org/en/20/orm/events.html#sqlalchemy.orm.SessionEvents.do_orm_execute"><code>do_orm_execute</code></a> does not run for flush writes or for Core connections, and raw SQL and Core statements run through the session get no tenant criteria. Set or validate <code>tenant_id</code> from the verified tenant context in a <code>before_flush</code> listener, add an explicit tenant predicate to raw SQL and bulk statements, and keep database policies and constrained roles as the final boundary where possible.</p>
+<h4 id="verify-tenant-isolation">Verify Tenant Isolation</h4>
+<p>Test isolation through the same role, connection path, and pooling mode used by the application. A privileged test connection can make a correct policy appear broken, while a test that never exercises the deployed request role can miss a bypass.</p>
+<ul>
+<li><strong>Test the authorization matrix.</strong> For each RLS-protected table, prove that expected cross-tenant operations are denied and expected same-tenant operations succeed. Where sharing or platform administration is intentional, test the exact permitted path and prove that it grants no broader access.</li>
+<li><strong>Discover coverage.</strong> Derive the expected tenant-scoped table inventory from the schema or an explicit classification, then compare it with PostgreSQL's <a href="https://www.postgresql.org/docs/current/catalog-pg-class.html"><code>pg_class.relrowsecurity</code> and <code>relforcerowsecurity</code></a> and the <a href="https://www.postgresql.org/docs/current/view-pg-policies.html"><code>pg_policies</code></a> view. Fail when a new table has no classification, RLS is disabled, or the expected policy is absent.</li>
+<li><strong>Assert the request role.</strong> In the deployed environment, fail a configuration test if the request-path role has <code>rolsuper</code> or <code>rolbypassrls</code> set.</li>
+<li><strong>Exercise connection reuse.</strong> Run requests for two tenants over reused connections and prove the second request cannot observe the first request's tenant context.</li>
+</ul>
+<p>A hand-maintained table list can drift: the same omission that leaves RLS off a new table can also leave that table out of the test. Prefer schema-derived discovery, or gate schema changes so each new table must be classified as tenant-scoped, intentionally shared, or otherwise isolated.</p>
+<h3 id="3-preventing-cross-tenant-data-access-idor-prevention">3. Preventing Cross-Tenant Data Access (IDOR Prevention)</h3>
+<ul>
+<li>For each tenant-scoped resource, verify that the authenticated principal can act in the resource's tenant.</li>
+<li>Include tenant scope in the lookup or authorization policy when ownership is tenant-specific. A composite key (<code>tenant_id</code> + <code>resource_id</code>) is one option, not a universal requirement.</li>
+<li>Enforce authorization at a boundary traversed by every tenant-owned access path. Add data-layer checks as defense in depth where the architecture supports them.</li>
+<li>Treat opaque or random identifiers as defense in depth against enumeration, not as a substitute for authorization.</li>
+<li>Apply object-level access control checks according to the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html">OWASP Insecure Direct Object Reference Prevention Cheat Sheet</a>.</li>
+</ul>
+<details>
+<summary>Illustrative example: Tenant-scoped resource lookup</summary>
+
+
+<pre><code class="language-python"># verified_tenant_id comes from the server-verified tenant context (see section 1), never from request input
+# Architectures using separate schemas, databases, or RLS enforce this boundary at the data layer
+document = (
+    db.query(Document)
+    .filter(
+        Document.id == document_id,
+        Document.tenant_id == verified_tenant_id,
+    )
+    .first()
+)
+if not document:
+    # Return 404 rather than 403 so the response does not reveal that the object exists in another tenant
+    raise HTTPException(status_code=404, detail=&quot;Document not found&quot;)
+
+# Tenant scoping is necessary but not sufficient: also check the caller's permission on this object (owner, role or ACL)
+</code></pre>
+
+
+</details>
+
+<h3 id="4-cache-session-isolation">4. Cache &amp; Session Isolation</h3>
+<ul>
+<li>Classify each cached value as global, tenant-scoped, or user-scoped.</li>
+<li>Include the tenant identifier in every cache key whose value or authorization varies by tenant. Storing tenant-scoped data under a global or unpartitioned key risks cross-tenant leakage, especially when user identifiers collide across tenants.</li>
+<li>Give intentionally shared entries an explicit global namespace and document why they are safe to share. Global caching is appropriate only when data is genuinely identical and safe to share across all tenants.</li>
+<li>Include every other attribute that changes the result, such as user, locale, feature set, or permission version.</li>
+<li>Authorize the request before reading a protected cached value; cache-key separation does not replace authorization.</li>
+<li>Use separate cache instances for tenants that require stronger physical isolation.</li>
+<li>Choose TTL and invalidation behavior from freshness and authorization risk. Immutable, versioned global entries may not require expiry.</li>
+</ul>
+<details>
+<summary>Illustrative example: Scoped cache keys and authorization</summary>
+
+
+<pre><code class="language-python"># Authorize the request before reading protected cache entries;
+# cache-key separation does not replace authorization.
+tenant_id = require_authenticated_tenant()
+authorize_user_access(tenant_id, user_id)
+
+# Tenant-scoped key includes tenant identity and user scope
+user_cache_key = f&quot;tenant:{tenant_id}:user-preferences:{user_id}&quot;
+user_preferences = cache.get(user_cache_key)
+
+# Global keys are reserved for data genuinely identical and safe to share across all tenants
+global_cache_key = f&quot;global:country-codes:{version}&quot;
+country_codes = cache.get(global_cache_key)
+</code></pre>
+
+
+</details>
+
+<h3 id="5-api-asynchronous-work-resource-controls">5. API, Asynchronous Work &amp; Resource Controls</h3>
+<h4 id="api-security-rate-limiting">API Security &amp; Rate Limiting</h4>
+<ul>
+<li>When tenants share capacity or quotas, include tenant identity as one rate-limit dimension alongside any required global, endpoint, user, or IP limits.</li>
+<li>Rate limits at the HTTP boundary do not constrain every shared resource. Where tenant load can affect other tenants, apply tenant-aware limits or scheduling to the relevant bottlenecks, such as concurrent work, queued messages, database connections, fan-out, CPU, or memory. Retain global safety limits, and isolate a worker or resource pool when the risk or service commitment justifies the operational cost. The <a href="https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/pe-selection.html">AWS SaaS Lens</a> describes scaling, throttling, and selective resource isolation as complementary noisy-neighbor controls.</li>
+<li>Choose tenant quotas and limits according to capacity, abuse risk, contractual quotas, and service tiers rather than arbitrary hardcoded values. Support appropriate time windows and burst controls where applicable.</li>
+<li>Use shared counters with atomic updates when limits must apply across multiple application instances.</li>
+<li>Communicate throttling appropriately, such as returning HTTP 429 and a <code>Retry-After</code> header where applicable.</li>
+<li>Validate server-verified tenant context on every tenant-scoped API request, and mount tenant-aware middleware only on routes where tenant context is required. Public or global endpoints need no artificial tenant context.</li>
+<li>Bind API credentials to explicit tenant sets, environments, and permission scopes. An intentionally cross-tenant service identity must be separately authorized and least privileged.</li>
+<li>When B2B request signing is required, bind the signature to the security-relevant request context, such as tenant selection, target audience, method, path, body digest, and expiration, as applicable.</li>
+</ul>
+<h4 id="tenant-aware-asynchronous-work">Tenant-Aware Asynchronous Work</h4>
+<p>Classify asynchronous work as global, tenant-scoped, or explicitly cross-tenant. A shared queue or topic is not itself a tenant-isolation boundary. <a href="https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/messaging">Microsoft's multitenant messaging guidance</a> describes the trade-off between shared and dedicated messaging infrastructure and the need for application-enforced isolation when infrastructure is shared.</p>
+<ul>
+<li>For tenant-scoped work, derive tenant context from the authenticated producer and bind it to the message through trusted broker routing, authenticated metadata, or an integrity-protected payload. Do not let an unverified message field replace the producer's authorized scope.</li>
+<li>At the consumer, authenticate the producer or broker path, re-establish tenant context, and authorize the operation and target resource. Re-check time-sensitive membership or permission when delayed execution could make the original decision stale.</li>
+<li>Scope idempotency and deduplication keys, retry state, dead-letter access, and per-tenant ordering when their data or effects vary by tenant. Global jobs and authorized cross-tenant jobs should use explicit identities and scopes rather than a fabricated tenant.</li>
+<li>Apply tenant-aware queue depth, concurrency, and throughput controls when a shared worker fleet or broker is susceptible to noisy-neighbor load; retain service-wide limits for aggregate exhaustion.</li>
+</ul>
+<h3 id="6-file-storage-blob-isolation">6. File Storage &amp; Blob Isolation</h3>
+<ul>
+<li>Classify stored objects as global, tenant-scoped, or user-scoped. Keep intentionally shared assets in an explicit global namespace.</li>
+<li>Partition tenant-scoped objects with a tenant-aware object key, bucket, account, or enforceable storage policy. Object naming or prefixes alone are not authorization boundaries.</li>
+<li>Validate tenant identifiers against an allowlisted canonical format, alongside object-path validation. Reject absolute paths, <code>..</code> traversal components, and path-separator tricks that could escape the tenant namespace.</li>
+<li>Authorize the exact tenant, object, and operation before you upload or download an object, delete it, or generate a signed URL.</li>
+<li>Verify object ownership where appropriate; do not trust client-supplied tenant metadata as authorization proof.</li>
+<li>Restrict signed URLs to the required object and operation, with an appropriate expiration and revocation model. The tenant identifier does not need to appear in the URL when authorization happened before signing.</li>
+<li>Ensure tenant deletion targets only that tenant's objects. Use an exact tenant-prefix boundary, such as <code>tenants/acme/</code> rather than <code>tenants/acme</code>, because the latter could also match <code>tenants/acme-west/</code>.</li>
+<li>Account for object versions, replicas, and backups when applying retention and deletion policies.</li>
+<li>Use tenant-specific encryption keys when required by the risk or compliance model; shared managed keys with enforced access context may also be appropriate.</li>
+</ul>
+<h3 id="7-tenant-onboarding-offboarding-security">7. Tenant Onboarding &amp; Offboarding Security</h3>
+<ul>
+<li>Implement secure tenant provisioning with isolated resources. Treat onboarding as an all-or-nothing operation: if a step fails, remove partially created resources and record the failure.</li>
+<li>Generate unique encryption keys per tenant where required.</li>
+<li>Generate tenant API credentials with a cryptographically secure random generator and at least 128 bits of entropy. Return each credential once and store only a hash, never the plaintext value. An approved hash function such as SHA-256 is enough for a high-entropy random key, as <a href="https://pages.nist.gov/800-63-4/sp800-63b.html#lookupver">NIST SP 800-63B</a> allows for look-up secrets. It does not protect low-entropy or user-chosen secrets; store those according to the <a href="Password_Storage_Cheat_Sheet.html">Password Storage Cheat Sheet</a>.</li>
+<li>Apply a documented retention and deletion policy to every place tenant data lives: active stores, caches, object versions, replicas, exports, backups, and encryption keys. Restrict access to records kept for legal reasons.</li>
+<li>During offboarding, put the tenant into a state that rejects new operations, then revoke all active sessions, API keys, and other tenant-scoped credentials.</li>
+<li>When the retention policy permits deletion, remove the tenant's active data, cached data, and stored objects. Delete a tenant encryption key only after every copy encrypted under it, including backups, replicas, and records under legal hold, has passed its retention period, unless you intend to destroy those copies too.</li>
+<li>Maintain an audit trail of provisioning and deprovisioning, including failed and partial operations.</li>
+<li>Provide tenant data export when contract, regulation, or product policy requires it.</li>
+</ul>
+<h4 id="tenant-backup-restore">Tenant Backup Restore</h4>
+<p>A shared backup can contain data from several tenants. For a single-tenant recovery from a shared database, restore into a separate resource and selectively recover the target tenant's data, as described in <a href="https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/storage-data">Azure's multitenant storage guidance</a>.</p>
+<ul>
+<li>Authorize the operator for the target tenant and record the source backup, target, reason, and outcome.</li>
+<li>Check tenant ownership before copying records or objects into the live tenant scope. Do not give a tenant operator access to a shared backup.</li>
+<li>Reapply current access and retention rules; a backup can contain old memberships or data that should no longer be accessible.</li>
+<li>Test a backup with two tenants: recover one tenant, verify the other tenant's records and objects are absent, and reject a restore request by an unauthorized actor.</li>
+</ul>
+<h3 id="8-logging-monitoring-audit">8. Logging, Monitoring &amp; Audit</h3>
+<ul>
+<li>Include server-verified tenant context in tenant-scoped security and audit events, and record the authenticated actor (user or service identity) when available. Do not require an authenticated actor for events where none exists; global infrastructure events may have no tenant.</li>
+<li>A centralized audit store is acceptable when read access enforces tenant scope. Cross-tenant audit reads and writes require explicit platform authorization.</li>
+<li>Distinguish tenant audit readers from platform auditors. Tenant administrator rights must not grant platform-wide audit access.</li>
+<li>Enforce append-only audit behavior through database permissions or storage controls such as write-once, read-many (WORM) rather than relying on application-level methods alone.</li>
+<li>Use tamper-evident mechanisms to detect modifications to stored audit records; tamper detection identifies modifications rather than preventing them.</li>
+<li>Monitor denied or unexpected cross-tenant access attempts without treating explicitly authorized platform operations as violations.</li>
+<li>Alert on tenant-isolation control failures and repeated suspicious denial patterns.</li>
+<li>Explicitly exclude secrets from logs and minimize sensitive tenant data. Mask or otherwise protect sensitive fields that genuinely need to be retained, according to the applicable policy.</li>
+<li>Apply the documented access and retention policy for each audit-data class.</li>
+<li>Configure collection, protection, and retention according to the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">OWASP Logging Cheat Sheet</a>.</li>
+</ul>
+<h2 id="dos-and-donts">Do's and Don'ts</h2>
+<p><strong>Do:</strong></p>
+<ul>
+<li>Derive tenant context from a server-verified identity and current membership or service authorization.</li>
+<li>Use an enforceable isolation boundary appropriate to the data and threat model for every tenant-scoped resource.</li>
+<li>Include tenant scope in queries, cache keys, and storage boundaries whenever the data or authorization varies by tenant.</li>
+<li>Enforce tenant ownership at a boundary traversed by every tenant-owned access path.</li>
+<li>Restrict cross-tenant operations to explicitly authorized, least-privileged identities; audit each one.</li>
+<li>Use separate encryption keys when the risk or compliance model requires cryptographic isolation.</li>
+</ul>
+<p><strong>Don't:</strong></p>
+<ul>
+<li>Treat tenant IDs from client headers or request parameters as authorization proof; they are selectors that require server-side verification.</li>
+<li>Rely on identifier complexity or obscurity to prevent cross-tenant access; always enforce authorization explicitly.</li>
+<li>Allow an ordinary tenant-owned request path to perform an unscoped query; make any cross-tenant administrative path explicit, separately authorized, and auditable.</li>
+<li>Store tenant-owned data without an enforceable tenant association or isolation boundary.</li>
+<li>Skip authorization because a service is internal or because a request arrives over a trusted network.</li>
+<li>Give a tenant-scoped credential access to other tenants. Explicitly cross-tenant service credentials require their own least-privileged scope and controls.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/tenant-isolation.html">AWS SaaS Lens: Tenant Isolation</a></li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-rowsecurity.html">PostgreSQL: Row Security Policies</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/messaging">Microsoft: Messaging in Multitenant Solutions</a></li>
+</ul><hr><small>From github.com/OWASP/CheatSheetSeries, CC BY-SA 4.0. Converted to HTML; images removed.</small>

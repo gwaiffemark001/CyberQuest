@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyberquest.local/schemas/module-pack-v1.json",
+  "title": "CyberQuest learning module pack",
+  "type": "object",
+  "required": ["schemaVersion", "modules"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "name": { "type": "string", "maxLength": 120 },
+    "createdAt": { "type": "string", "maxLength": 40 },
+    "modules": {
+      "type": "array", "minItems": 1, "maxItems": 100,
+      "items": { "$ref": "#/$defs/module" }
+    }
+  },
+  "$defs": {
+    "shortTextArray": { "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+    "module": {
+      "type": "object",
+      "required": ["id", "title", "level", "overview", "lessons", "practice", "question", "options", "answer", "explanation"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,63}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "level": { "enum": ["BEGINNER", "FOUNDATION", "EASY", "INTERMEDIATE", "ADVANCED", "EXPERT"] },
+        "time": { "type": "string", "maxLength": 40 },
+        "overview": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "prerequisites": { "$ref": "#/$defs/shortTextArray" },
+        "coverage": { "$ref": "#/$defs/shortTextArray" },
+        "lessons": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/lesson" } },
+        "practice": { "type": "string", "minLength": 1, "maxLength": 12000 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "options": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+        "answer": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "references": { "$ref": "#/$defs/shortTextArray" },
+        "projects": { "$ref": "#/$defs/shortTextArray" }
+      }
+    },
+    "lesson": {
+      "type": "object",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 12000 },
+        "layers": {
+          "type": "object",
+          "properties": {
+            "simple": { "type": "string", "maxLength": 12000 },
+            "technical": { "type": "string", "maxLength": 12000 },
+            "professional": { "type": "string", "maxLength": 12000 },
+            "advanced": { "type": "string", "maxLength": 12000 }
+          }
+        },
+        "example": { "type": "string", "maxLength": 12000 },
+        "exercise": { "type": "string", "maxLength": 12000 },
+        "takeaway": { "type": "string", "maxLength": 12000 }
+      }
+    }
+  }
+}

@@ -1,0 +1,270 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="webassembly-static-analysis">WebAssembly Static Analysis</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-WASM-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Static analysis examines a WebAssembly (Wasm) module without executing it. A Wasm binary has a defined structure made up of standard sections, including types, imports, functions, tables, memory, globals, exports, elements, code, and data. Tooling can display these sections, convert the binary to the WebAssembly text format (WAT), or produce a higher-level representation to help you understand the module.</p>
+<p>This test case focuses on identifying the module's structure and obtaining useful representations of its contents. It covers inspecting standard and custom sections, mapping the module interface, extracting embedded data, and analyzing retained metadata. While most current browser modules use the core WebAssembly specification, the WebAssembly Component Model is emerging to provide richer interoperability, which may require newer tooling to parse effectively.</p>
+<p>This test also describes an optional, controlled client-side modification that helps validate observations about security-sensitive decisions identified during static inspection. It is a limited behavioral check, not proof that a server-side control is absent. Any security finding should be confirmed and reported under the relevant vulnerability-focused test case.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Identify the module format and enumerate its sections.</li>
+<li>Inspect imports, exports, types, functions, tables, memory, globals, element segments, code, and data.</li>
+<li>Convert the binary into readable representations such as WAT, pseudo-code, disassembly, or JavaScript.</li>
+<li>Map data-segment offsets and inspect retained debug or compiler metadata in depth.</li>
+<li>Use a controlled modification of a test copy to check whether a security-sensitive decision appears to be enforced only in client-side code.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="identify-the-module-and-enumerate-its-sections">Identify the Module and Enumerate Its Sections</h3>
+<p>Start by confirming that the file is a WebAssembly module. Obtain an overview of its sections using the WebAssembly Binary Toolkit (WABT):</p>
+<pre><code class="language-sh">wasm-objdump -h module.wasm
+wasm-objdump -x module.wasm
+</code></pre>
+<p>The <code>-h</code> option displays section headers. The <code>-x</code> option displays details about the module's sections. Keep this inventory as a reference. Alternatively, modern tools like <code>wasm-tools objdump</code> provide similar structural output.</p>
+<p>A standard module may contain the following sections:</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>What to record</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Type</td>
+<td>Function signatures referenced by imports and defined functions</td>
+</tr>
+<tr>
+<td>Import</td>
+<td>Imported functions and imported tables, memories, or globals</td>
+</tr>
+<tr>
+<td>Function</td>
+<td>Type indices for functions defined in the module</td>
+</tr>
+<tr>
+<td>Table</td>
+<td>Table types and limits</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>Memory types, limits, and whether memory is imported or defined</td>
+</tr>
+<tr>
+<td>Global</td>
+<td>Global types, mutability, and initializers where shown</td>
+</tr>
+<tr>
+<td>Export</td>
+<td>Names and kinds of items exposed to the host</td>
+</tr>
+<tr>
+<td>Start</td>
+<td>The start function, if present</td>
+</tr>
+<tr>
+<td>Element</td>
+<td>Table initialization and function references</td>
+</tr>
+<tr>
+<td>Code</td>
+<td>Function bodies and instructions</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Data segments and their initialization information</td>
+</tr>
+<tr>
+<td>Data Count</td>
+<td>Data-segment count metadata, when present</td>
+</tr>
+<tr>
+<td>Custom</td>
+<td>Additional metadata, including a possible <code>name</code> section or toolchain-specific information</td>
+</tr>
+</tbody>
+</table>
+<p>Modules do not always contain every section. Availability depends on the format and features used. Compilers can remove custom sections without changing execution semantics. Production builds typically strip debug and name information.</p>
+<h3 id="map-the-module-interface">Map the Module Interface</h3>
+<p>Imports and exports describe how a module connects to its host environment. Inspect them with:</p>
+<pre><code class="language-sh">wasm-objdump -x -j Import module.wasm
+wasm-objdump -x -j Export module.wasm
+</code></pre>
+<p>An export may refer to a function, table, memory, or global. An import identifies an item supplied by the host. Record the import module/name, item kind, export name, and relevant type information. These names provide context but do not guarantee an accurate description of the application's internal logic.</p>
+<p>Some toolchains generate recognizable import names. Conversely, Go-compiled modules may expose generic runtime entry points. You can supplement this interface inventory by manually extracting readable strings with <code>strings</code>, or by using automated tools like WASM-Hunter to report identified function names:</p>
+<pre><code class="language-sh">wasm-hunter -i module.wasm -funcs-only
+</code></pre>
+<p>Treat tool output as an inspection aid rather than a complete functional list. Results depend heavily on retained metadata.</p>
+<p>Inspect related structures when needed:</p>
+<pre><code class="language-sh">wasm-objdump -x -j Table module.wasm
+wasm-objdump -x -j Elem module.wasm
+wasm-objdump -x -j Global module.wasm
+wasm-objdump -x -j Memory module.wasm
+</code></pre>
+<p>Tables and element segments describe function references and table initialization; read them together. Use these outputs to build a structural inventory. Do not draw vulnerability conclusions from the presence of a section alone.</p>
+<h3 id="obtain-readable-representations">Obtain Readable Representations</h3>
+<p>Different tools provide different views of the same module. Use multiple representations to cross-check observations.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Output</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wasm2wat</code> (WABT)</td>
+<td>WebAssembly text format (WAT)</td>
+<td>Inspecting sections, instructions, and data in a textual form</td>
+</tr>
+<tr>
+<td><code>wasm-decompile</code> (WABT)</td>
+<td>C-like pseudo-code</td>
+<td>Getting a higher-level view of function logic</td>
+</tr>
+<tr>
+<td><code>wasm-objdump -d</code> (WABT)</td>
+<td>Disassembly with byte offsets</td>
+<td>Inspecting instructions and locating offsets</td>
+</tr>
+<tr>
+<td>Browser DevTools</td>
+<td>WAT and source maps</td>
+<td>Viewing the module's textual representation and source mapping directly in Chrome or Firefox</td>
+</tr>
+<tr>
+<td><code>wasm2js</code> (Binaryen)</td>
+<td>JavaScript representation</td>
+<td>Compiling Wasm into readable JavaScript for easier logic analysis</td>
+</tr>
+<tr>
+<td><code>wasm-dis</code> (Binaryen)</td>
+<td>Alternative text representation</td>
+<td>Cross-checking output from another tool</td>
+</tr>
+<tr>
+<td>Ghidra / radare2 / Rizin</td>
+<td>Disassembly and decompiler view</td>
+<td>Navigating larger modules and cross-references</td>
+</tr>
+</tbody>
+</table>
+<p>Example commands:</p>
+<pre><code class="language-sh">wasm2wat module.wasm -o module.wat
+wasm-decompile module.wasm -o module.dcmp
+wasm-objdump -d module.wasm
+wasm2js module.wasm -o module.js
+</code></pre>
+<p>The <code>wasm2js</code> tool translates the module into equivalent JavaScript code. For binaries leveraging instructions added after the WebAssembly Minimum Viable Product (MVP), pass relevant feature flags (such as <code>--enable-bulk-memory</code> for passive data segments, or <code>--enable-bulk-memory-opt</code> when only <code>memory.copy</code> and <code>memory.fill</code> are used) in recent Binaryen releases. This format is readable during web security assessments, but heavily relies on bitwise operations and simulated memory, meaning Static Application Security Testing (SAST) tools may struggle to scan it automatically. Pseudo-code generated by decompilers is an interpretation and may not preserve source-level structure.</p>
+<p>If function names are absent, modules rely on indices or generated labels. Use function indices and cross-references when meaningful names are unavailable.</p>
+<h3 id="inspect-linear-memory-and-data-segments">Inspect Linear Memory and Data Segments</h3>
+<p>After extracting initial strings and indicators during <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a>, inspect the <code>Data</code> section to map how initialization data is placed into the module's linear memory:</p>
+<pre><code class="language-sh">wasm-objdump -x -j Data module.wasm
+</code></pre>
+<p>Use the data-segment offsets to relate embedded data to its exact runtime address in linear memory, so you can cross-reference memory loads (<code>i32.load</code>, <code>i64.load</code>) in the disassembled code against the static data they read.</p>
+<p>Note that some data segments are passive. They are initialized through instructions like <code>memory.init</code> (bulk memory operations) rather than being copied automatically at instantiation. Check the <code>wasm-objdump</code> output to determine how and when the module populates linear memory: segments printed with <code>passive</code> are passive, whereas segments showing <code>memory=</code> and an initializer expression (such as <code>init i32=16</code>) are active.</p>
+<h3 id="inspect-custom-sections-and-debug-metadata">Inspect Custom Sections and Debug Metadata</h3>
+<p>Initial enumeration of custom sections, source maps, and Debugging With Attributed Record Formats (DWARF) sections is covered in <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a>. When DWARF sections (<code>.debug_info</code>, <code>.debug_line</code>, <code>.debug_str</code>) are retained in the binary, use LLVM's <code>llvm-dwarfdump</code> to parse the full debug tree offline:</p>
+<pre><code class="language-sh">llvm-dwarfdump --debug-info module.wasm
+</code></pre>
+<p>Debug information may expose original source filenames, build directory paths, struct layouts, function signatures, and local variable names. Its absence means source-level context is unavailable, not that the module is unanalyzable.</p>
+<h3 id="identify-toolchain-and-third-party-component-clues">Identify Toolchain and Third-Party Component Clues</h3>
+<p>Building on the producer metadata identified during <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a>, inspect the binary for deeper dependency and crate version artifacts. For example, Rust builds often retain Cargo registry paths and crate versions inside panic messages:</p>
+<pre><code class="language-sh">strings -n 6 module.wasm | grep -E 'registry/src/|\.crate'
+</code></pre>
+<p>C/C++ libraries may expose version strings or recognizable symbol names in the data or symbol tables. Record these clues with their source and confidence level. Comparing identified components against vulnerability advisories is outside the scope of this test case.</p>
+<h3 id="review-the-javascript-integration-at-a-structural-level">Review the JavaScript Integration at a Structural Level</h3>
+<p>When a web application loads the module, locate the JavaScript or TypeScript code that instantiates it (usually <code>WebAssembly.instantiate</code> or <code>WebAssembly.instantiateStreaming</code>). Record:</p>
+<ul>
+<li>The Wasm file or URL being loaded.</li>
+<li>The import object supplied by the host.</li>
+<li>How the application obtains and calls exported functions.</li>
+<li>How data and buffers pass between JavaScript and Wasm memory.</li>
+<li>Any generated glue code or runtime files.</li>
+</ul>
+<p>This step documents the boundary between the module and its host. Deeper analysis of data flow or dangerous sinks belongs in vulnerability-specific test cases.</p>
+<h3 id="hybrid-analysis-validating-static-findings-via-controlled-module-modification">Hybrid Analysis: Validating Static Findings via Controlled Module Modification</h3>
+<p>Static inspection may reveal that a Wasm function determines whether a user interface (UI) action is enabled. In an authorized assessment, you can make a minimal offline patch to a local copy of the module and observe whether the client-side behavior changes. Modifying the browser-side module does not demonstrate a server-side vulnerability.</p>
+<h4 id="procedure">Procedure</h4>
+<ol>
+<li>Identify a specific decision: Use the WAT output, exports, and JavaScript glue code to locate a candidate function. Record the original file hash and preserve an unchanged copy. Trace how the host application uses the function's result.</li>
+<li>Create an editable representation: Convert the module to WAT using WABT. Note that the WABT round-trip natively drops custom sections (such as DWARF or producer metadata). Always retain the original <code>.wasm</code> binary for metadata analysis, or consider using <code>wasm-tools print</code> followed by <code>wasm-tools parse</code> if preserving custom sections during the rebuild is required.</li>
+</ol>
+<p><code>sh
+   sha256sum module.wasm
+   wasm2wat module.wasm -o module.wat</code></p>
+<ol>
+<li>Make one minimal change: Edit only the instruction or data relevant to the hypothesis (for example, changing <code>i32.const 0</code> to <code>i32.const 1</code> in a client-side check). Preserve the function's result types, stack typing, and module invariants.</li>
+<li>Rebuild and validate the copy:</li>
+</ol>
+<p><code>sh
+   wat2wasm module.wat -o module-modified.wasm
+   wasm-validate module-modified.wasm
+   wasm-objdump -x module-modified.wasm
+   sha256sum module-modified.wasm</code></p>
+<p>A successful validation confirms format validity, not compatibility with the application.</p>
+<ol>
+<li>
+<p>Use the modified copy in the test client: Serve <code>module-modified.wasm</code> in place of the original response, keeping the original URL unchanged:</p>
+</li>
+<li>
+<p>Browser DevTools Local Overrides: enable <strong>Sources</strong> &gt; <strong>Overrides</strong>, right-click the <code>.wasm</code> network request, select <strong>Override content</strong>, and replace the saved file on disk. See <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a> for an introduction.</p>
+</li>
+<li>Zed Attack Proxy (ZAP): the <a href="https://www.zaproxy.org/blog/2023-10-31-maplocal-add-on/">Map Local</a> add-on can serve the local file for the module's URL.</li>
+</ol>
+<p>Subresource Integrity (SRI) checks (when the loader passes an <code>integrity</code> option to <code>fetch()</code>) or application-level signed manifests or hash checks can block the loading of modified modules.</p>
+<ol>
+<li>Compare the observed behavior: Repeat the same action. Record whether the UI changes and whether the application receives a successful or rejected back-end response.</li>
+</ol>
+<h4 id="interpreting-results">Interpreting Results</h4>
+<ul>
+<li>Client-side behavior changes, but the back end rejects the request: this is consistent with the back end independently enforcing authorization. Record the client-side weakness only if it has a meaningful impact (e.g., misleading UI).</li>
+<li>Client-side behavior changes and the operation succeeds: do not conclude from the UI alone that server-side authorization was bypassed. Verify the actual application response and document it in <a href="../09-Authorization/02-Bypassing_Authorization_Schema.html">Bypassing Authorization Schema (WSTG-ATHZ-02)</a>.</li>
+<li>Modified module fails to load or behavior does not change: this is inconclusive. Explanations include an invalid edit, application-level integrity checks, caching, or a decision implemented elsewhere.</li>
+</ul>
+<h3 id="analysis-notes-and-limitations">Analysis Notes and Limitations</h3>
+<ul>
+<li>Static analysis describes the module's structure; it does not establish how the module behaves in every runtime context.</li>
+<li>Names, debug information, and dependency metadata are optional and are often stripped.</li>
+<li>Decompilers and automated extractors provide heuristic findings. Verify important observations against other representations.</li>
+<li>Always record the tool name, version, commands used, and module hash so the analysis can be reproduced.</li>
+</ul>
+<h2 id="related-test-cases">Related Test Cases</h2>
+<ul>
+<li><a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a></li>
+<li><a href="../09-Authorization/02-Bypassing_Authorization_Schema.html">Bypassing Authorization Schema (WSTG-ATHZ-02)</a></li>
+<li><a href="../14-Business_Logic/03-Integrity_Checks.html">Integrity Checks (WSTG-BUSL-03)</a></li>
+</ul>
+<h2 id="remediation">Remediation</h2>
+<ul>
+<li>Minimize exported functions, tables, and globals to expose only the interfaces strictly required by the host application (see <a href="01-WebAssembly_Reconnaissance.html">WebAssembly Reconnaissance (WSTG-WASM-01)</a> for stripping debug and custom metadata sections).</li>
+<li>Enforce all business logic, authorization, and input validation checks on the server-side. Never rely on client-side WebAssembly to secure sensitive decisions or protect private data.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><a href="https://github.com/WebAssembly/wabt">WebAssembly Binary Toolkit (WABT)</a> - <code>wasm-objdump</code>, <code>wasm2wat</code>, <code>wat2wasm</code>, <code>wasm-validate</code>, and <code>wasm-decompile</code>.</li>
+<li><a href="https://github.com/bytecodealliance/wasm-tools">wasm-tools</a> - Bytecode Alliance's low-level tooling for manipulating Wasm modules and components.</li>
+<li><a href="https://github.com/WebAssembly/binaryen">Binaryen</a> - <code>wasm-dis</code> and <code>wasm2js</code>.</li>
+<li>Symbolic execution frameworks: <a href="https://github.com/OCamlPro/owi">Owi</a> for advanced static and symbolic analysis of Wasm binaries.</li>
+<li>Online explorers: <a href="https://wasdk.github.io/wasmcodeexplorer/">WebAssembly Code Explorer</a> and <a href="https://anonyco.github.io/WasmFiddlePlusPlus/">WasmFiddle++</a> for quick binary inspection without local installations.</li>
+<li><a href="https://llvm.org/docs/CommandGuide/llvm-dwarfdump.html">LLVM (<code>llvm-dwarfdump</code>)</a> - Inspecting DWARF debug info.</li>
+<li><a href="https://github.com/nneonneo/ghidra-wasm-plugin">Ghidra WebAssembly plugin</a>, <a href="https://rada.re/">radare2</a>, and <a href="https://rizin.re/">Rizin / Cutter</a> - Disassemblers and decompilers supporting Wasm.</li>
+<li><a href="https://github.com/Galaxy-sc/WASM-Hunter">WASM-Hunter</a> - Automated extraction of function names and structural indicators from Wasm modules.</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://webassembly.github.io/wabt/doc/wat2wasm.1.html">WABT <code>wat2wasm</code> documentation</a></li>
+<li><a href="https://webassembly.github.io/spec/core/syntax/modules.html">WebAssembly Specification: Modules</a></li>
+<li><a href="https://component-model.bytecodealliance.org/">WebAssembly Component Model</a></li>
+<li>Lehmann, Kinder, Pradel, <a href="https://www.usenix.org/system/files/sec20-lehmann.pdf">"Everything Old is New Again: Binary Security of WebAssembly"</a>, USENIX Security Symposium, 2020.</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

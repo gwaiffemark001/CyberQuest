@@ -1,0 +1,5 @@
+event_id,event_type,result
+EVT-001,sign_in,REVIEW
+EVT-002,sign_in,OK
+EVT-003,password_reset,REVIEW
+EVT-004,sign_out,OK

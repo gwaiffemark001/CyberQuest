@@ -1,0 +1,271 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="b-testing-tools-resource">B. Testing Tools Resource</h1>
+<h2 id="introduction">Introduction</h2>
+<p>This appendix is intended to provide a list of common tools that are used for web application testing. It does not aim to be a complete tool reference, and the inclusion of a tool here should not be seen as a specific endorsement of that tool by OWASP.</p>
+<p>The list contains only tools that are freely available to download and use (although they may have licenses restricting their use for commercial activity).</p>
+<h2 id="general-web-testing">General Web Testing</h2>
+<h3 id="web-proxies">Web Proxies</h3>
+<ul>
+<li><a href="https://www.zaproxy.org">ZAP</a><ul>
+<li>The Zed Attack Proxy (ZAP) is an easy-to-use integrated penetration testing tool for finding vulnerabilities in web applications. It is designed to be used by people with a wide range of security experience and as such is ideal for developers and functional testers who are new to penetration testing.<ul>
+<li>ZAP provides automated scanners as well as a set of tools that allow you to find security vulnerabilities manually.</li>
+<li>The <a href="https://www.zaproxy.org/docs/automate/automation-framework/">Automation Framework</a> runs ZAP from a YAML plan, which suits repeatable scans in CI/CD pipelines.</li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a href="https://caido.io/">Caido</a><ul>
+<li>Caido is an intercepting proxy with a free Basic plan. Its core tools include HTTP history, Replay, Automate, and the HTTPQL query language for filtering traffic.</li>
+</ul>
+</li>
+<li><a href="https://portswigger.net/burp/communitydownload">Burp Suite Community Edition</a><ul>
+<li>Burp Suite is an intercepting proxy for security testing. It allows intercepting and modifying all HTTP(S) traffic passing in both directions, and it can work with custom TLS certificates and non-proxy-aware clients.</li>
+</ul>
+</li>
+<li><a href="https://www.telerik.com/fiddler">Telerik Fiddler</a><ul>
+<li>Fiddler is an intercepting web proxy that is primarily aimed at developers rather than penetration testers, but still provides useful functionality. It also hooks directly into the Windows HTTP APIs, allowing it to intercept traffic from some software that doesn't allow custom proxies to be set.</li>
+</ul>
+</li>
+<li><a href="https://github.com/hahwul/gori">Gori</a><ul>
+<li>Gori is an intercepting proxy driven from a terminal user interface (TUI), with tabs for history, repeater and fuzzer, access control replay, JWT, session token analysis, and out-of-band testing. The same project is scriptable through <code>gori run</code> and reachable by AI tools through a Model Context Protocol server.</li>
+</ul>
+</li>
+<li><a href="https://mitmproxy.org/">mitmproxy</a><ul>
+<li>mitmproxy is an open-source intercepting proxy with a console interface, a web interface (<code>mitmweb</code>), and a Python API for scripting changes to requests and responses.</li>
+</ul>
+</li>
+</ul>
+<h3 id="firefox-extensions">Firefox Extensions</h3>
+<ul>
+<li><a href="https://addons.mozilla.org/en-US/firefox/addon/http-header-live">Firefox HTTP Header Live</a><ul>
+<li>View HTTP headers of a page and while browsing.</li>
+</ul>
+</li>
+<li><a href="https://addons.mozilla.org/en-GB/firefox/addon/multi-account-containers/">Firefox Multi-Account Containers</a><ul>
+<li>Create multiple containers, each of which have their own isolated cookies and sessions. Useful for testing access control between different users.</li>
+</ul>
+</li>
+<li><a href="https://addons.mozilla.org/en-US/firefox/addon/web-developer/">Firefox Web Developer</a><ul>
+<li>The Web Developer extension adds various web developer tools to the browser.</li>
+</ul>
+</li>
+<li><a href="https://addons.mozilla.org/en-US/firefox/addon/spoof-me/">Spoof Me</a><ul>
+<li>Applies a consistent device and locale profile (User-Agent and Client Hints, Accept-Language, navigator, screen, timezone and hardware values) to both HTTP headers and JavaScript, across all tabs and before page scripts run. Includes ready-made presets, shows which fingerprinting APIs a page reads, and can be scripted from Puppeteer/Playwright. Useful for testing device-, locale- and fingerprint-based controls.</li>
+</ul>
+</li>
+</ul>
+<h3 id="chrome-extensions">Chrome Extensions</h3>
+<ul>
+<li><a href="https://chromewebstore.google.com/detail/bfbameneiokkgbdmiekhjnmfkcnldhhm">Chrome Web Developer</a><ul>
+<li>The Web Developer extension adds a toolbar button to the browser with various web developer tools. This is the official port of the Web Developer extension for Chrome.</li>
+</ul>
+</li>
+<li><a href="https://chromewebstore.google.com/detail/cookie-editor/hlkenndednhfkekhgcdicdfddnkalmdm">Cookie Editor</a><ul>
+<li>A powerful and easy-to-use browser extension that allows you to quickly create, edit, and delete cookies for the current tab. Useful for developing, testing, or manually managing cookies.</li>
+</ul>
+</li>
+<li><a href="https://chromewebstore.google.com/detail/spoof-me/onbjkmhileedchimkcmieeiomipdljki">Spoof Me</a><ul>
+<li>Applies a consistent device and locale profile (User-Agent and Client Hints, Accept-Language, navigator, screen, timezone and hardware values) to both HTTP headers and JavaScript, across all tabs and before page scripts run. Includes ready-made presets, shows which fingerprinting APIs a page reads, and can be scripted from Puppeteer/Playwright. Useful for testing device-, locale- and fingerprint-based controls.</li>
+</ul>
+</li>
+</ul>
+<h3 id="encoding-and-decoding">Encoding and Decoding</h3>
+<ul>
+<li><a href="https://gchq.github.io/CyberChef/">CyberChef</a><ul>
+<li>Combine encoding and decoding operations into a reusable recipe.</li>
+</ul>
+</li>
+<li><a href="https://owasp.org/projects/decodebox">OWASP DecodeBox</a><ul>
+<li>Identify possible encodings and compare the output of each decoding step.</li>
+</ul>
+</li>
+<li><a href="https://hackvertor.co.uk/">Hackvertor</a><ul>
+<li>Apply tagged encoding, decoding, and obfuscation conversions to input, nested in any order. Also available as a <a href="https://portswigger.net/bappstore/65033cbd2c344fbabe57ac060b5dd100">Burp Suite extension</a>.</li>
+</ul>
+</li>
+</ul>
+<h3 id="specific-vulnerabilities">Specific Vulnerabilities</h3>
+<h4 id="sql-injection">SQL Injection</h4>
+<ul>
+<li><a href="https://sqlmap.org">sqlmap</a></li>
+</ul>
+<h4 id="tls">TLS</h4>
+<ul>
+<li><a href="https://owasp.org/www-project-o-saft/">OWASP O-Saft</a></li>
+<li><a href="https://github.com/nabla-c0d3/sslyze">sslyze</a></li>
+<li><a href="https://github.com/testssl/testssl.sh">testssl.sh</a></li>
+<li><a href="https://github.com/rbsec/sslscan">SSLScan</a></li>
+<li><a href="https://www.ssllabs.com/ssltest/">SSLLabs</a></li>
+</ul>
+<h4 id="brute-force-attacks">Brute Force Attacks</h4>
+<h5 id="hash-crackers">Hash Crackers</h5>
+<ul>
+<li><a href="https://github.com/openwall/john">John the Ripper</a></li>
+<li><a href="https://hashcat.net/hashcat/">hashcat</a></li>
+</ul>
+<h5 id="remote-brute-force">Remote Brute Force</h5>
+<ul>
+<li><a href="https://www.zaproxy.org">ZAP</a></li>
+<li><a href="https://github.com/lanjelot/patator">Patator</a></li>
+<li><a href="https://github.com/vanhauser-thc/thc-hydra">THC Hydra</a></li>
+<li><a href="https://portswigger.net/burp/communitydownload">Burp Suite Community Edition (Intruder)</a></li>
+</ul>
+<h4 id="fuzzers">Fuzzers</h4>
+<ul>
+<li><a href="https://github.com/ffuf/ffuf">Ffuf</a></li>
+<li><a href="https://github.com/xmendez/wfuzz">Wfuzz</a></li>
+<li><a href="https://gitlab.com/michenriksen/jdam">Jdam</a></li>
+</ul>
+<h4 id="google-hacking">Google Hacking</h4>
+<ul>
+<li><a href="https://www.exploit-db.com/google-hacking-database/">Google Hacking database</a></li>
+</ul>
+<h4 id="slow-http">Slow HTTP</h4>
+<ul>
+<li><a href="https://github.com/gkbrk/slowloris">Slowloris</a></li>
+<li><a href="https://github.com/shekyan/slowhttptest">slowhttptest</a></li>
+</ul>
+<h3 id="site-mirroring">Site Mirroring</h3>
+<ul>
+<li><a href="https://www.gnu.org/software/wget">wget</a></li>
+<li><a href="https://curl.se">curl</a></li>
+</ul>
+<h3 id="content-discovery">Content Discovery</h3>
+<ul>
+<li><a href="https://github.com/OJ/gobuster">Gobuster</a></li>
+<li><a href="https://github.com/epi052/feroxbuster">feroxbuster</a><ul>
+<li>feroxbuster is a recursive content discovery tool that finds unlinked files and directories using wordlists.</li>
+</ul>
+</li>
+<li><a href="https://github.com/projectdiscovery/katana">Katana</a><ul>
+<li>Katana is a web crawler that can run a headless browser to find endpoints in JavaScript-heavy applications.</li>
+</ul>
+</li>
+<li><a href="https://github.com/tomnomnom/waybackurls">Waybackurls</a><ul>
+<li>Waybackurls fetches all URLs known to the Wayback Machine for a given domain, useful for reconnaissance.</li>
+<li>Usage:</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-bash">waybackurls example.com
+</code></pre>
+<ul>
+<li><a href="https://github.com/lc/gau">GAU (Get All URLs)</a><ul>
+<li>GAU collects URLs from multiple public archives, including the Wayback Machine and Common Crawl.</li>
+<li>Usage:</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-bash">gau example.com
+</code></pre>
+<ul>
+<li><a href="https://github.com/tomnomnom/unfurl">Unfurl</a><ul>
+<li>Unfurl extracts subdomains, paths, and parameters from URLs for deeper analysis.</li>
+<li>Usage:</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-bash">unfurl &quot;https://example.com/page?query=123&quot;
+</code></pre>
+<h3 id="attack-surface-detection">Attack Surface Detection</h3>
+<ul>
+<li><a href="https://github.com/owasp-noir/noir">OWASP Noir</a><ul>
+<li>Noir analyzes source code to list endpoints, methods, and parameters for many languages and frameworks. It outputs plain text, JSON, OpenAPI, or curl commands, and can replay the discovered endpoints through ZAP or Burp Suite.</li>
+</ul>
+</li>
+<li><a href="https://owasp.org/projects/attack-surface-detector">OWASP Attack Surface Detector</a><ul>
+<li>The Attack Surface Detector uses static code analysis to identify endpoints and parameters, and is available as a command-line tool and as plugins for ZAP and Burp Suite.</li>
+</ul>
+</li>
+</ul>
+<h3 id="port-and-service-discovery">Port and Service Discovery</h3>
+<ul>
+<li><a href="https://nmap.org/">Nmap</a></li>
+</ul>
+<h2 id="vulnerability-scanners">Vulnerability Scanners</h2>
+<ul>
+<li><a href="https://www.zaproxy.org">ZAP</a></li>
+<li><a href="https://github.com/sullo/nikto">Nikto</a></li>
+<li><a href="https://nuclei.projectdiscovery.io/">Nuclei</a></li>
+</ul>
+<h2 id="exploitation-frameworks">Exploitation Frameworks</h2>
+<ul>
+<li><a href="https://github.com/rapid7/metasploit-framework">Metasploit</a></li>
+<li><a href="https://github.com/beefproject/beef/">BeEF</a></li>
+</ul>
+<h2 id="linux-distributions">Linux Distributions</h2>
+<ul>
+<li><a href="https://www.kali.org">Kali</a></li>
+<li><a href="https://www.parrotsec.org">Parrot</a></li>
+<li><a href="https://github.com/SamuraiWTF/samuraiwtf">Samurai</a></li>
+<li><a href="https://blackarch.org/downloads.html">BlackArch</a></li>
+</ul>
+<h2 id="source-code-analyzers">Source Code Analyzers</h2>
+<ul>
+<li><a href="https://spotbugs.github.io">Spotbugs</a></li>
+<li><a href="https://find-sec-bugs.github.io">Find Security Bugs</a></li>
+<li><a href="https://pmd.github.io">PMD</a></li>
+<li><a href="https://learn.microsoft.com/en-us/visualstudio/code-quality/install-net-analyzers">Microsoft's .NET Analyzers</a></li>
+<li><a href="https://www.sonarsource.com/products/sonarqube/">SonarQube Community Edition</a></li>
+<li><a href="https://github.com/semgrep/semgrep">Semgrep Community Edition</a></li>
+<li><a href="https://codeql.github.com/">CodeQL</a></li>
+<li><a href="https://github.com/PyCQA/bandit">Bandit</a> (Python)</li>
+<li><a href="https://github.com/securego/gosec">gosec</a> (Go)</li>
+<li><a href="https://github.com/presidentbeef/brakeman">Brakeman</a> (Ruby on Rails)</li>
+</ul>
+<h2 id="dependency-and-secret-scanners">Dependency and Secret Scanners</h2>
+<ul>
+<li><a href="https://owasp.org/www-project-dependency-check/">OWASP Dependency-Check</a></li>
+<li><a href="https://github.com/google/osv-scanner">OSV-Scanner</a></li>
+<li><a href="https://github.com/aquasecurity/trivy">Trivy</a></li>
+<li><a href="https://github.com/RetireJS/retire.js">Retire.js</a></li>
+<li><a href="https://github.com/gitleaks/gitleaks">Gitleaks</a></li>
+<li><a href="https://github.com/trufflesecurity/trufflehog">TruffleHog</a></li>
+</ul>
+<h2 id="browser-automation-tools">Browser Automation Tools</h2>
+<p>Browser automation tools are used to validate the functionality of web applications. Some follow a scripted approach and typically make use of a unit testing framework to construct test suites and test cases. Most, if not all, can be adapted to perform security-specific tests in addition to functional tests.</p>
+<h3 id="open-source-tools">Open Source Tools</h3>
+<ul>
+<li><a href="https://htmlunit.sourceforge.io">HtmlUnit</a> - HtmlUnit is a GUI-less browser for Java programs. It models HTML documents and provides an API to invoke pages, fill out forms, click links, and interact with JavaScript and complex AJAX libraries. It can simulate Chrome, Firefox, or Edge depending on configuration, and is typically used for automated testing or web scraping. HtmlUnit can also be used as a Selenium-compatible browser via the <a href="https://github.com/SeleniumHQ/htmlunit-driver">htmlunit-driver</a>.<ul>
+<li>GitHub Repository: <a href="https://github.com/HtmlUnit/htmlunit">HtmlUnit/htmlunit</a></li>
+</ul>
+</li>
+<li><a href="https://www.selenium.dev">Selenium</a><ul>
+<li>Browser automation framework with WebDriver bindings for several languages. Selenium IDE records and replays tests from the browser.</li>
+</ul>
+</li>
+<li><a href="https://playwright.dev/">Playwright</a><ul>
+<li>Browser automation framework for Chromium, Firefox, and WebKit, with APIs for JavaScript, Python, Java, and .NET.</li>
+</ul>
+</li>
+<li><a href="https://pptr.dev/">Puppeteer</a><ul>
+<li>Node.js library that controls Chrome or Firefox, often used to script authenticated flows and client-side checks.</li>
+</ul>
+</li>
+</ul>
+<h2 id="online-resources-for-security-testing-tool-comparison">Online Resources for Security Testing Tool Comparison</h2>
+<p>In addition to individual tools listed in this appendix, practitioners often need resources that help compare and evaluate security testing tools across categories such as static application security testing (SAST), dynamic application security testing (DAST), software composition analysis (SCA), and API security.</p>
+<p>The following freely available resources provide curated comparisons and evaluation guidance.</p>
+<h3 id="appsec-santa-tool-comparison">AppSec Santa Tool Comparison</h3>
+<ul>
+<li><a href="https://appsecsanta.com">AppSec Santa</a><ul>
+<li>A curated comparison of more than 160 application security tools across categories such as SAST, DAST, SCA, API security, and container security.</li>
+</ul>
+</li>
+</ul>
+<h3 id="security-headers-analyzer">Security Headers Analyzer</h3>
+<ul>
+<li><a href="https://securityheaders.com">SecurityHeaders</a><ul>
+<li>A free online tool that analyzes HTTP response headers and highlights missing or misconfigured security protections such as Content Security Policy, HSTS, and X-Frame-Options.</li>
+</ul>
+</li>
+</ul>
+<h3 id="zap-zed-attack-proxy-documentation">ZAP (Zed Attack Proxy) Documentation</h3>
+<p>Official documentation and learning resources for the ZAP (Zed Attack Proxy) dynamic application security testing tool.</p>
+<ul>
+<li><a href="https://www.zaproxy.org/docs/">ZAP Documentation</a></li>
+</ul>
+<h3 id="nuclei-templates-project">Nuclei Templates Project</h3>
+<p>A large open-source repository of vulnerability detection templates used for automated security scanning.</p>
+<ul>
+<li><a href="https://github.com/projectdiscovery/nuclei-templates">Nuclei Templates</a></li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

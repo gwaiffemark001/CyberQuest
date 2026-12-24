@@ -1,0 +1,133 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="weak-lock-out-mechanism">Weak Lock Out Mechanism</h1>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WSTG-ATHN-02</td>
+</tr>
+</tbody>
+</table>
+<h2 id="summary">Summary</h2>
+<p>Account lockout mechanisms are used to mitigate brute force attacks. Some of the attacks that can be defeated by using lockout mechanism:</p>
+<ul>
+<li>Password guessing or brute-force attacks.</li>
+<li>Security question guessing.</li>
+<li>OTP code guessing for two-factor authentication (2FA/MFA).</li>
+</ul>
+<p>Account lockout mechanisms require a balance between protecting accounts from unauthorized access and protecting users from being denied authorized access. Accounts are typically locked after three to five unsuccessful attempts and can only be unlocked after a predetermined period of time, via a self-service unlock mechanism, or intervention by an administrator.</p>
+<p>Despite it being easy to conduct brute force attacks, the result of a successful attack is dangerous as the attacker will have full access on the user account and with it all the functionality and services they have access to.</p>
+<h2 id="test-objectives">Test Objectives</h2>
+<ul>
+<li>Evaluate the account lockout mechanism's ability to mitigate brute force password guessing.</li>
+<li>Evaluate the unlock mechanism's resistance to unauthorized account unlocking.</li>
+</ul>
+<h2 id="how-to-test">How to Test</h2>
+<h3 id="credential-stuffing-and-distributed-brute-force">Credential Stuffing and Distributed Brute Force</h3>
+<p>Credential stuffing uses previously leaked username and password pairs from data breaches to gain unauthorized access to accounts. Distributed brute force and password spraying send many authentication attempts from multiple IP addresses. Both can bypass lockout mechanisms that only count failures per IP.</p>
+<p>Many applications lock accounts based solely on repeated login attempts from a single IP address. Attackers avoid that control by spreading requests across botnets or rotating proxies.</p>
+<p>Verify whether the application uses account-based protections, not only IP-based restrictions, when handling these attacks.</p>
+<ol>
+<li>Obtain a controlled set of test accounts and credentials that you are authorized to use. For credential stuffing, use known username and password pairs. For distributed brute force or password spraying, use a password list against one or more test usernames.</li>
+<li>Send authentication requests with those credentials.</li>
+<li>Distribute the attempts across multiple IP addresses using proxies or VPN endpoints.</li>
+<li>Observe whether the application enforces account-based protections or only IP-based restrictions.</li>
+<li>Monitor responses for account lockout, CAPTCHA challenges, or rate limiting.</li>
+</ol>
+<p>Example authentication request:</p>
+<pre><code class="language-http">POST /login HTTP/1.1
+Host: example.com
+Content-Type: application/x-www-form-urlencoded
+
+username=user1@example.com&amp;password=Password123
+</code></pre>
+<p>Example using ffuf to fuzz passwords against a single test account (distributed brute force or password spraying when combined with IP rotation):</p>
+<pre><code class="language-bash">ffuf -w passwords.txt -X POST -H &quot;Content-Type: application/x-www-form-urlencoded&quot; -d &quot;username=test&amp;password=FUZZ&quot; -u https://example.com/login -fc 401
+</code></pre>
+<p>ffuf does not add a <code>Content-Type</code> header for <code>-d</code> data, so set the one the login form uses; without it, most frameworks do not parse the body and every attempt fails the same way. Adjust the filter (<code>-fc</code>, <code>-fs</code> or <code>-fr</code>) to whatever distinguishes a failed login in the application under test.</p>
+<p>For credential stuffing, drive known username and password pairs with Burp Intruder, ZAP Fuzzer, Hydra, or a custom script that submits each pair and rotates source IPs.</p>
+<h3 id="lockout-mechanism">Lockout Mechanism</h3>
+<p>To test the strength of lockout mechanisms, you will need access to an account that you are willing or can afford to lock. If you have only one account with which you can log on to the web application, perform this test at the end of your test plan to avoid losing testing time by being locked out.</p>
+<p>To evaluate the account lockout mechanism's ability to mitigate brute force password guessing, attempt an invalid log in by using the incorrect password a number of times, before using the correct password to verify that the account was locked out. An example test may be as follows:</p>
+<ol>
+<li>Attempt to log in with an incorrect password 3 times.</li>
+<li>Successfully log in with the correct password, thereby showing that the lockout mechanism doesn't trigger after 3 incorrect authentication attempts.</li>
+<li>Attempt to log in with an incorrect password 4 times.</li>
+<li>Successfully log in with the correct password, thereby showing that the lockout mechanism doesn't trigger after 4 incorrect authentication attempts.</li>
+<li>Attempt to log in with an incorrect password 5 times.</li>
+<li>Attempt to log in with the correct password. The application returns "Your account is locked out.", thereby confirming that the account is locked out after 5 incorrect authentication attempts.</li>
+<li>Attempt to log in with the correct password 5 minutes later. The application returns "Your account is locked out.", thereby showing that the lockout mechanism does not automatically unlock after 5 minutes.</li>
+<li>Attempt to log in with the correct password 10 minutes later. The application returns "Your account is locked out.", thereby showing that the lockout mechanism does not automatically unlock after 10 minutes.</li>
+<li>Successfully log in with the correct password 15 minutes later, thereby showing that the lockout mechanism automatically unlocks after a 10 to 15 minute period.</li>
+</ol>
+<h4 id="unique-lockout-mechanisms">Unique Lockout Mechanisms</h4>
+<p>There are more unique implementations of lockout mechanisms in use that are still acceptable. One of which is AWS's <a href="https://docs.aws.amazon.com/cognito/latest/developerguide/authentication-flow-things-to-know.html#authentication-flow-lockout-behavior">Cognito</a>. It uses a simple scaling algorithm that mitigates brute-force attacks while not enabling long-term denial-of-service attacks against the affected user. After five failed sign-in attempts with a password, the user is locked out for one second. The lockout duration doubles with each failed attempt, with a maximum of approximately 15 minutes. Sign-in attempts made during the lockout period are exceptions referred to as <code>Password attempts exceeded</code>, and in most implementations are not returned to the user who initiated the sign-in. If they aren't shown to the user, a tester may think that no lockout mechanism is being used, as 200 rapid attempts to sign-in would generate a lot of the exceptions, and very few legitimate failed sign-in attempts.</p>
+<p>The math behind the mechanism is: <code>2^(n-5)</code>, with <code>n</code> being the number of failed sign-in attempts. The resulting number is the amount of seconds that the user is locked out. Attempts made during a lockout don't count toward <code>n</code>. To reset the lockout count to zero, the user must sign in successfully after a lockout period ends, or make no sign-in attempts for 15 consecutive minutes. AWS notes that this behavior is subject to change.</p>
+<p>To test for this using a fuzzing tool, such as Burp Suite's Intruder, navigate into the "Resource Pool". Then set the maximum concurrent requests to one and the delay between requests to two seconds. Attempt the invalid authentication 200 times, then attempt to use the valid credentials three times directly after the fuzzing tool finishes. Wait two minutes and attempt to sign in. If sign-in is then successful, Cognito may be in use. Further testing can then be performed to validate the use of Cognito by attempting to push the lockout time higher, but it may be easier to validate this information with the client.</p>
+<p>A CAPTCHA may hinder brute force attacks, but they can come with their own set of weaknesses, and should not replace a lockout mechanism. A CAPTCHA mechanism may be bypassed if implemented incorrectly. CAPTCHA flaws include:</p>
+<ol>
+<li>Easily defeated challenge, such as arithmetic or limited question set.</li>
+<li>CAPTCHA checks for HTTP response code instead of response success.</li>
+<li>CAPTCHA server-side logic defaults to a successful solve.</li>
+<li>CAPTCHA challenge result is never validated server-side.</li>
+<li>CAPTCHA input field or parameter is manually processed, and is improperly validated or escaped.</li>
+<li>A single solved CAPTCHA can be re-used multiple times.</li>
+</ol>
+<p>To evaluate CAPTCHA effectiveness:</p>
+<ol>
+<li>Assess CAPTCHA challenges and attempt automating solutions depending on difficulty.</li>
+<li>Attempt to submit request without solving CAPTCHA via the normal UI mechanism(s).</li>
+<li>Attempt to submit request with intentional CAPTCHA challenge failure.</li>
+<li>Attempt to submit request without solving CAPTCHA (assuming some default values may be passed by client-side code, etc) while using a testing proxy (request submitted directly server-side).</li>
+<li>Attempt to fuzz CAPTCHA data entry points (if present) with common injection payloads or special characters sequences.</li>
+<li>Check if the solution to the CAPTCHA might be the alt-text of the image(s), filename(s), or a value in an associated hidden field.</li>
+<li>Attempt to re-submit previously identified known good responses.</li>
+<li>Check if clearing cookies causes the CAPTCHA to be bypassed (for example if the CAPTCHA is only shown after a number of failures).</li>
+<li>If the CAPTCHA is part of a multi-step process, attempt to simply access or complete a step beyond the CAPTCHA (for example if CAPTCHA is the first step in a login process, try simply submitting the second step [username and password]).</li>
+<li>Check for alternative methods that might not have CAPTCHA enforced, such as an API endpoint meant to facilitate mobile app access.</li>
+</ol>
+<p>Repeat this process to every possible functionality that could require a lockout mechanism.</p>
+<h3 id="unlock-mechanism">Unlock Mechanism</h3>
+<p>To evaluate the unlock mechanism's resistance to unauthorized account unlocking, initiate the unlock mechanism and look for weaknesses. Typical unlock mechanisms may involve secret questions or an emailed unlock link. The unlock link should be a unique one-time link, to stop an attacker from guessing or replaying the link and performing brute force attacks in batches.</p>
+<p>Keep in mind an unlock mechanism should only be used for unlocking accounts. It is not the same as a password recovery mechanism, yet could follow the same security practices.</p>
+<h2 id="remediation">Remediation</h2>
+<p>Apply account unlock mechanisms depending on the risk level. In order from lowest to highest assurance:</p>
+<ol>
+<li>Time-based lockout and unlock.</li>
+<li>Self-service unlock (sends unlock email to registered email address).</li>
+<li>Manual administrator unlock.</li>
+<li>Manual administrator unlock with positive user identification.</li>
+</ol>
+<p>Factors to consider when implementing an account lockout mechanism:</p>
+<ol>
+<li>What is the risk of brute force password guessing against the application?</li>
+<li>Is a CAPTCHA sufficient to mitigate this risk?</li>
+<li>Is a client-side lockout mechanism being used (e.g., JavaScript)? (if so, disable the client-side code to test.)</li>
+<li>Number of unsuccessful log in attempts before lockout. If the lockout threshold is too low then valid users may be locked out too often. If the lockout threshold is too high then the more attempts an attacker can make to brute force the account before it will be locked. Depending on the application's purpose, a range of 5 to 10 unsuccessful attempts is a typical lockout threshold.</li>
+<li>How will accounts be unlocked?<ol>
+<li>Manually by an administrator: this is the most secure lockout method, but may cause inconvenience to users and take up the administrator's "valuable" time.<ol>
+<li>The administrator should also have a recovery method in case their account gets locked.</li>
+<li>This unlock mechanism may lead to a denial-of-service attack if an attacker's goal is to lock the accounts of all users of the web application.</li>
+</ol>
+</li>
+<li>After a period of time: What is the lockout duration? Is this sufficient for the application being protected? For example, a five to 30 minute lockout duration may be a good compromise between mitigating brute force attacks and inconveniencing valid users.</li>
+<li>Via a self-service mechanism: As stated before, this self-service mechanism must be secure enough to avoid that the attacker can unlock accounts himself.</li>
+</ol>
+</li>
+</ol>
+<h2 id="tools">Tools</h2>
+<ul>
+<li>Burp Suite Intruder</li>
+<li>Zed Attack Proxy (ZAP) Fuzzer</li>
+<li>Hydra</li>
+<li>ffuf</li>
+<li>Custom scripts using proxy rotation (for example, Python with requests and proxy lists)</li>
+</ul>
+<h2 id="references">References</h2>
+<ul>
+<li>See the OWASP article on <a href="https://owasp.org/www-community/attacks/Brute_force_attack">Brute Force</a> Attacks.</li>
+<li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html">Forgot Password CS</a>.</li>
+</ul><hr><small>From github.com/OWASP/wstg, CC BY-SA 4.0. Converted to HTML; images removed.</small>

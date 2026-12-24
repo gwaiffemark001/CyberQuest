@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101812">
+    <title>Refresh CyberQuest</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101812; color: #eef4ed; }
+      body { display: grid; min-height: 100vh; margin: 0; place-items: center; }
+      main { box-sizing: border-box; width: min(100% - 32px, 620px); padding: 28px; border: 1px solid #354238; border-radius: 14px; background: #19241b; }
+      h1 { margin-top: 0; }
+      p { color: #bac6b8; line-height: 1.6; }
+      button { min-height: 44px; padding: 10px 16px; border: 0; border-radius: 8px; background: #c1ee70; color: #172114; font: inherit; font-weight: 700; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #62d8c5; outline-offset: 3px; }
+      button:disabled { cursor: progress; opacity: .7; }
+      #refresh-status { min-height: 1.5em; margin-top: 16px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Refresh CyberQuest</h1>
+      <p>This browser may be showing an older offline copy, such as version 5.0. Refreshing replaces only CyberQuest's cached application files.</p>
+      <p>Your saved learning progress and notes are stored separately. This refresh does not erase them.</p>
+      <button id="refresh-app" type="button">Refresh application files</button>
+      <p id="refresh-status" role="status" aria-live="polite"></p>
+    </main>
+    <script>
+      "use strict";
+
+      const button = document.getElementById("refresh-app");
+      const status = document.getElementById("refresh-status");
+      const appScope = new URL("./", location.href).href;
+      const appCachePrefixes = ["cyberquest-offline-academy-", "fieldnotes-cyber-range-"];
+
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "Removing only CyberQuest's old offline files...";
+
+        try {
+          if ("serviceWorker" in navigator) {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(
+              registrations
+                .filter((registration) => registration.scope === appScope)
+                .map((registration) => registration.unregister())
+            );
+          }
+
+          if ("caches" in window) {
+            const cacheNames = await caches.keys();
+            await Promise.all(
+              cacheNames
+                .filter((name) => appCachePrefixes.some((prefix) => name.startsWith(prefix)))
+                .map((name) => caches.delete(name))
+            );
+          }
+
+          status.textContent = "Offline files refreshed. Opening the current CyberQuest...";
+          location.replace(appScope);
+        } catch (error) {
+          console.error("CyberQuest could not refresh its offline files.", error);
+          status.textContent = "Refresh failed. Your saved progress is untouched. Check that the launcher is still running, then try again.";
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

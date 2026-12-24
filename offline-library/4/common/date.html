@@ -1,0 +1,37 @@
+<meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><meta http-equiv=Content-Security-Policy content="script-src 'none'"><style>body{font:16px/1.6 system-ui;max-width:52rem;margin:auto;padding:1rem}pre{overflow:auto}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px}</style><h1 id="date">date</h1>
+<blockquote>
+<p>Set or display the system date.
+More information: <a href="https://www.gnu.org/software/coreutils/manual/html_node/date-invocation.html">https://www.gnu.org/software/coreutils/manual/html_node/date-invocation.html</a>.</p>
+</blockquote>
+<ul>
+<li>Display the current date using the default locale's format:</li>
+</ul>
+<p><code>date +%c</code></p>
+<ul>
+<li>Display the current date in UTC, using the ISO 8601 format:</li>
+</ul>
+<p><code>date {{[-u|--utc]}} +%Y-%m-%dT%H:%M:%SZ</code></p>
+<ul>
+<li>Display the current date as a Unix timestamp (seconds since the Unix epoch):</li>
+</ul>
+<p><code>date +%s</code></p>
+<ul>
+<li>Convert a date specified as a Unix timestamp to the default format:</li>
+</ul>
+<p><code>date {{[-d|--date]}} @{{1473305798}}</code></p>
+<ul>
+<li>Convert a given date to the Unix timestamp format:</li>
+</ul>
+<p><code>date {{[-d|--date]}} "{{2018-09-01 00:00}}" +%s {{[-u|--utc]}}</code></p>
+<ul>
+<li>Display the current date using the RFC-3339 format (<code>YYYY-MM-DD hh:mm:ss+TZ</code>) and specify its precision:</li>
+</ul>
+<p><code>date --rfc-3339 {{date|seconds|ns}}</code></p>
+<ul>
+<li>Set the current date using the format <code>MMDDhhmmYYYY.ss</code> (<code>YYYY</code> and <code>.ss</code> are optional):</li>
+</ul>
+<p><code>sudo date {{093023592021.59}}</code></p>
+<ul>
+<li>Display the current ISO week number:</li>
+</ul>
+<p><code>date +%V</code></p><hr><small>From github.com/tldr-pages/tldr, CC BY 4.0. Converted to HTML; images removed.</small>
