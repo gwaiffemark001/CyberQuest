@@ -292,8 +292,29 @@ class SidecarUnitTests(unittest.TestCase):
             self.assertTrue((workspace / "logs" / "web_access.log").is_file())
             self.assertTrue((workspace / "data" / "users.csv").is_file())
             self.assertTrue((workspace / "reports").is_dir())
+            evidence = workspace / "evidence" / "IR-2026-014"
+            self.assertTrue((evidence / "logs" / "auth.log").is_file())
+            self.assertTrue((evidence / "logs" / "nginx_access.log").is_file())
+            self.assertTrue((evidence / "network" / "IR-2026-014.pcap").is_file())
+            self.assertTrue((workspace / "tools" / "correlate-incident.py").is_file())
+            etc_workspace = manager._system_etc_path(workspace)
+            self.assertTrue((etc_workspace / "passwd").is_file())
+            self.assertTrue((etc_workspace / "group").is_file())
+            self.assertIn("cq-sandbox", (etc_workspace / "passwd").read_text(encoding="utf-8"))
+            self.assertNotEqual((etc_workspace / "passwd").read_text(encoding="utf-8"), Path("/etc/passwd").read_text(encoding="utf-8"))
             initial = manager.poll(session_id, {"cursor": 0, "waitMs": 250})
             self.assertIn("cyberquest$ ", initial["output"])
+            manager.send_input(session_id, {"text": "whoami; id; getent passwd cq-sandbox; hostname; cat /etc/os-release; echo identity-check-done\n"})
+            identity_output = ""
+            identity_cursor = initial["cursor"]
+            identity_deadline = time.monotonic() + 3
+            while time.monotonic() < identity_deadline and "identity-check-done" not in identity_output:
+                identity_result = manager.poll(session_id, {"cursor": identity_cursor, "waitMs": 250})
+                identity_cursor = identity_result["cursor"]
+                identity_output += identity_result["output"]
+            self.assertIn("cq-sandbox", identity_output)
+            self.assertIn("CyberQuest Training Sandbox", identity_output)
+            self.assertIn("cq-linux-lab", identity_output)
             resized = manager.resize(session_id, {"columns": 100, "rows": 30})
             self.assertEqual((resized["columns"], resized["rows"]), (100, 30))
 

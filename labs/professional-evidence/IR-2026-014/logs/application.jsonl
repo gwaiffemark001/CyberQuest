@@ -1,0 +1,5 @@
+{"timestamp":"2026-11-18T08:02:07Z","event_id":"evt-1001","event":"authentication_required","username":"anonymous","source_ip":"198.51.100.35","path":"/admin","result":"challenge"}
+{"timestamp":"2026-11-18T08:02:15Z","event_id":"evt-1002","event":"authentication_required","username":"anonymous","source_ip":"198.51.100.35","path":"/admin","result":"challenge"}
+{"timestamp":"2026-11-18T08:04:43Z","event_id":"evt-1003","event":"session_created","username":"deploy","source_ip":"198.51.100.35","session_id":"sess-training-014","result":"success"}
+{"timestamp":"2026-11-18T08:05:02Z","event_id":"evt-1004","event":"privileged_action_requested","username":"deploy","source_ip":"198.51.100.35","action":"service_status","resource":"nginx","result":"permitted"}
+{"timestamp":"2026-11-18T08:07:20Z","event_id":"evt-1005","event":"session_created","username":"monitor","source_ip":"192.0.2.44","session_id":"sess-training-015","result":"success"}

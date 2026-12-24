@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-offline-academy-v20-r26";
+const CACHE_NAME = "cyberquest-offline-academy-v21-r27";
 const APP_FILES = [
   "./", "./index.html", "./styles.css", "./course.js", "./academy-curriculum.js", "./python-curriculum.js", "./career-paths.js", "./study-sequence.js",
   "./content-packs.js", "./range.js", "./expert-track.js", "./documentation.js", "./command-challenges.js", "./command-lab.js", "./app.js", "./manifest.webmanifest",
@@ -9,6 +9,20 @@ const APP_FILES = [
   "./career-resource-packs/dfir.md", "./career-resource-packs/application-security.md", "./career-resource-packs/cloud-security.md",
   "./career-resource-packs/grc.md", "./career-resource-packs/security-engineering.md", "./career-resource-packs/vulnerability-management.md",
   "./labs/web-security-lab/README.md", "./labs/web-security-lab/app.py", "./labs/web-security-lab/app_fixed.py",
+  "./labs/PROFESSIONAL_REAL_WORLD_LABS.md", "./labs/analyst-workstation/README.md", "./labs/analyst-workstation/Dockerfile",
+  "./labs/professional-evidence/IR-2026-014/README.md",
+  "./labs/professional-evidence/IR-2026-014/logs/auth.log",
+  "./labs/professional-evidence/IR-2026-014/logs/nginx_access.log",
+  "./labs/professional-evidence/IR-2026-014/logs/application.jsonl",
+  "./labs/professional-evidence/IR-2026-014/logs/dns_queries.log",
+  "./labs/professional-evidence/IR-2026-014/host/asset_inventory.csv",
+  "./labs/professional-evidence/IR-2026-014/network/IR-2026-014.pcap",
+  "./labs/professional-scripts/ssh-auth-summary.sh",
+  "./labs/professional-scripts/nginx-access-summary.sh",
+  "./labs/professional-scripts/hash-evidence.sh",
+  "./labs/professional-scripts/pcap-summary.sh",
+  "./labs/professional-scripts/nmap-office-inventory.sh",
+  "./labs/professional-scripts/correlate-incident.py",
   "./labs/ranges/office-network/README.md", "./labs/ranges/office-network/compose.yaml",
   "./labs/ranges/office-network/web/Dockerfile", "./labs/ranges/office-network/records/Dockerfile",
   "./labs/ranges/office-network/records/server.py", "./labs/ranges/office-network/analyst/Dockerfile",

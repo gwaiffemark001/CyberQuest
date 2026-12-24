@@ -180,6 +180,8 @@ class PythonLabManager:
             self.bwrap,
             "--die-with-parent",
             "--unshare-all",
+            "--hostname",
+            "cq-linux-lab",
             "--cap-drop",
             "ALL",
             "--ro-bind",
@@ -214,6 +216,11 @@ class PythonLabManager:
                 "--dir",
                 "/home/cyberquest",
                 "--dir",
+                "/etc",
+                "--ro-bind",
+                str(self._seed_system_etc(workspace)),
+                "/etc",
+                "--dir",
                 "/workspace",
                 "--bind",
                 str(workspace),
@@ -224,6 +231,21 @@ class PythonLabManager:
                 "--setenv",
                 "HOME",
                 "/home/cyberquest",
+                "--setenv",
+                "USER",
+                "cq-sandbox",
+                "--setenv",
+                "LOGNAME",
+                "cq-sandbox",
+                "--setenv",
+                "HOSTNAME",
+                "cq-linux-lab",
+                "--setenv",
+                "SHELL",
+                "/usr/bin/bash",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
                 "--setenv",
                 "PATH",
                 "/usr/bin:/bin",
@@ -616,6 +638,53 @@ class TerminalLabManager:
             encoding="utf-8",
         )
 
+        # Copy the full professional synthetic case into the disposable Bash workspace.
+        # The source files are part of this repository; no host paths are mounted.
+        project_root = Path(__file__).resolve().parents[1]
+        evidence_source = project_root / "labs" / "professional-evidence" / "IR-2026-014"
+        if evidence_source.is_dir():
+            shutil.copytree(evidence_source, workspace / "evidence" / "IR-2026-014", dirs_exist_ok=True)
+        scripts_source = project_root / "labs" / "professional-scripts"
+        tools_target = workspace / "tools"
+        tools_target.mkdir(mode=0o700, exist_ok=True)
+        if scripts_source.is_dir():
+            for script in scripts_source.iterdir():
+                if script.is_file() and script.suffix in (".sh", ".py"):
+                    shutil.copy2(script, tools_target / script.name)
+
+        (workspace / "README.txt").write_text(
+            (workspace / "README.txt").read_text(encoding="utf-8")
+            + "\nProfessional synthetic case: evidence/IR-2026-014/\n"
+            + "Analysis scripts: tools/ (run shell scripts with bash tools/name.sh).\\n"
+            + "Nmap and TShark are provided in the analyst container, not guaranteed in this minimal host sandbox.\\n",
+            encoding="utf-8",
+        )
+
+    @staticmethod
+    def _system_etc_path(workspace: Path) -> Path:
+        return workspace.with_name(workspace.name + "-etc")
+
+    @classmethod
+    def _seed_system_etc(cls, workspace: Path) -> Path:
+        """Build a minimal synthetic /etc tree; never expose the host's real /etc."""
+        etc_dir = cls._system_etc_path(workspace)
+        etc_dir.mkdir(mode=0o755, parents=True, exist_ok=True)
+        entries = {
+            "passwd": "cq-sandbox:x:0:0:CyberQuest sandbox user:/home/cyberquest:/usr/bin/bash\n",
+            "group": "cq-sandbox:x:0:\n",
+            "nsswitch.conf": "passwd: files\ngroup: files\nshadow: files\nhosts: files\n",
+            "hosts": "127.0.0.1 localhost\n127.0.1.1 cq-linux-lab\n::1 localhost ip6-localhost ip6-loopback\n",
+            "hostname": "cq-linux-lab\n",
+            "os-release": 'NAME="CyberQuest Training Sandbox"\nID=cyberquest\nVERSION="2026.12"\nPRETTY_NAME="CyberQuest Linux Training Sandbox"\n',
+            "issue": "CyberQuest isolated Linux training environment\n",
+        }
+        for name, content in entries.items():
+            target = etc_dir / name
+            if not target.exists():
+                target.write_text(content, encoding="utf-8")
+                target.chmod(0o444)
+        return etc_dir
+
     def _command(self, workspace: Path) -> list[str]:
         if not self.bwrap or not self.bash or not self.python or not resource or not sys.platform.startswith("linux"):
             raise SidecarError(503, "An isolated Linux Bash PTY requires Bubblewrap, Bash and POSIX resource limits.")
@@ -758,6 +827,7 @@ class TerminalLabManager:
                             pass
                         process.wait(timeout=1)
                     os.close(master_fd)
+                    shutil.rmtree(self._system_etc_path(Path(directory)), ignore_errors=True)
                 return b"terminal-ready" in output
         except (OSError, subprocess.SubprocessError, SidecarError):
             return False
@@ -778,6 +848,7 @@ class TerminalLabManager:
             process, master_fd = self._launch(workspace)
         except (OSError, SidecarError) as error:
             shutil.rmtree(workspace, ignore_errors=True)
+            shutil.rmtree(self._system_etc_path(workspace), ignore_errors=True)
             raise SidecarError(503, "The isolated Bash PTY could not be started.") from error
         session = {
             "id": session_id,
@@ -1016,6 +1087,7 @@ class TerminalLabManager:
         session = self._get_session(session_id)
         self._terminate(session)
         shutil.rmtree(session["workspace"], ignore_errors=True)
+        shutil.rmtree(self._system_etc_path(session["workspace"]), ignore_errors=True)
         workspace = Path(tempfile.mkdtemp(prefix="cyberquest-terminal-"))
         workspace.chmod(0o700)
         self._seed_terminal_workspace(workspace)
@@ -1023,6 +1095,7 @@ class TerminalLabManager:
             process, master_fd = self._launch(workspace)
         except (OSError, SidecarError) as error:
             shutil.rmtree(workspace, ignore_errors=True)
+            shutil.rmtree(self._system_etc_path(workspace), ignore_errors=True)
             session["state"] = "stopped"
             raise SidecarError(503, "The isolated Bash PTY could not be restarted.") from error
         session.update(

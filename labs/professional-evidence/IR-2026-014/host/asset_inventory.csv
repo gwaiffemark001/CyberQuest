@@ -1,0 +1,4 @@
+asset_id,hostname,address,role,environment,owner
+AST-001,edge-web,192.0.2.10,nginx and OpenSSH,training,platform-team
+AST-002,training-dns,192.0.2.53,DNS resolver,training,platform-team
+AST-003,analyst-ws,192.0.2.30,analyst workstation,training,security-team

@@ -1,0 +1,97 @@
+# Professional real-world command-line practice
+
+The genuine Bash section is the primary command-learning environment. The browser's in-memory command model is only an introductory simulator; it is not Bash and must not be presented as professional execution.
+
+## Two genuine Linux practice environments
+
+### Isolated Bash PTY
+
+The sidecar creates a real Bash process connected to xterm.js through a PTY and Bubblewrap. Commands use normal Bash parsing and installed Linux binaries. The workspace is disposable and has no host home directories or network namespace interface. Use `pwd`, `whoami`, `id`, `ls -la`, `find`, `file`, `grep`, `awk`, `sha256sum` and the real tools available in the sandbox.
+
+The current sidecar mounts `/usr` and selected library paths, not a full Linux distribution. If identity tools such as `whoami` or `getent` fail because no synthetic `/etc/passwd` and `/etc/group` are mounted, Copilot must fix this safely: create per-session synthetic passwd/group/hosts/nsswitch files and mount only those into the namespace. Never bind the laptop's real `/etc` into the sandbox. Verify `whoami`, `id`, `getent passwd`, `hostname`, `date -u`, and `uname -a` in a PTY test.
+
+### Analyst workstation in the Compose ranges
+
+Start Office Network in CyberQuest, then on the host from the project root:
+
+```bash
+docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+```
+
+For Podman:
+
+```bash
+podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
+```
+
+For Blue-team Incident, use its Compose manifest. The analyst image is a genuine Debian stable command-line workstation with Bash, coreutils, GNU grep/Awk/sed, findutils, jq, iproute2, DNS utilities, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace and binutils. It runs non-root with no extra capabilities, read-only root FS, bounded tmpfs, resource limits, no host mounts, no Docker socket and only its internal-only lab network.
+
+## Case IR-2026-014
+
+The update pack supplies OpenSSH-style authentication logs, Nginx combined access logs, application JSONL, DNS events, asset inventory and a nine-frame Ethernet PCAP. All addresses are RFC 5737 documentation ranges and the DNS name ends in `.test`. They are examples and must not be contacted outside the local range.
+
+### Preserve and inventory
+
+```bash
+CASE=/lab/evidence/IR-2026-014
+OUT=/tmp/reports/IR-2026-014
+mkdir -p "$OUT"
+find "$CASE" -type f -printf '%P\t%s bytes\n' | LC_ALL=C sort | tee "$OUT/file-inventory.tsv"
+file "$CASE"/logs/* "$CASE"/network/IR-2026-014.pcap
+bash /lab-tools/hash-evidence.sh create "$CASE" "$OUT/SHA256SUMS"
+```
+
+Verify with `bash /lab-tools/hash-evidence.sh verify "$CASE" "$OUT/SHA256SUMS"`. Never put the checksum manifest in the evidence source directory. A matching SHA-256 digest supports a claim that bytes did not change between checks; it does not prove that a file is safe, authentic or correctly acquired.
+
+### SSH authentication
+
+```bash
+AUTH="$CASE/logs/auth.log"
+grep -nE 'sshd\[[0-9]+\]: (Failed password|Accepted (password|publickey))' "$AUTH"
+bash /lab-tools/ssh-auth-summary.sh "$AUTH" "$OUT"
+```
+
+The script handles OpenSSH's `for invalid user admin` and `for deploy` record formats by locating the `for` and `from` markers. Four failed attempts followed by an accepted key from the same synthetic source is an investigation lead, not proof the key was unauthorized.
+
+### Nginx access logs
+
+```bash
+WEB="$CASE/logs/nginx_access.log"
+grep -nE '"(GET|POST|HEAD) ' "$WEB" | head -n 20
+awk '$9 ~ /^(401|403)$/ {print $1, $6, $7, $9}' "$WEB"
+bash /lab-tools/nginx-access-summary.sh "$WEB" "$OUT"
+```
+
+For the supplied Nginx combined format, `$1` is client address, `$6` request method token, `$7` URI and `$9` status. Verify the real Nginx `log_format` before reusing positional field numbers. A 401, 403 or 404 alone does not prove malicious intent.
+
+### JSONL and timeline correlation
+
+```bash
+jq -c 'select(.source_ip == "198.51.100.35") | {timestamp,event,username,path,result}' "$CASE/logs/application.jsonl"
+python3 /lab-tools/correlate-incident.py --evidence "$CASE" --year 2026 --window-minutes 10 --output-dir "$OUT/correlation"
+```
+
+The script parses syslog timestamps using the case's explicit year and UTC metadata, Nginx's offset-bearing timestamps, and JSONL ISO-8601 timestamps. It validates addresses, groups by source, sorts events and uses a sliding window to find the maximum SSH failure burst. It checks whether an accepted SSH event follows the burst in the chosen window and counts related HTTP denials and application events. The output includes JSON, Markdown, evidence line references and malformed-record counts. A correlation is not proof of a common actor; validate account ownership, key fingerprint, approved changes, endpoint telemetry and collection completeness.
+
+### Offline packet analysis
+
+```bash
+PCAP="$CASE/network/IR-2026-014.pcap"
+tshark -r "$PCAP" -q -z io,phs
+tshark -r "$PCAP" -Y 'dns || http' -T fields -E header=y -E separator=$'\t' -E quote=d -e frame.time_utc -e ip.src -e ip.dst -e dns.qry.name -e http.request.method -e http.request.uri -e http.response.code
+bash /lab-tools/pcap-summary.sh "$PCAP" "$OUT"
+```
+
+`-r` reads the saved capture and does not open a live interface. `-Y` is a Wireshark display filter. The nine-frame PCAP contains a DNS exchange, TCP handshake, HTTP GET `/admin` with a 401 and GET `/robots.txt` with a 404. It contains no SSH packets. Absence from a small capture is not proof that an event did not occur.
+
+### In-range service inventory only
+
+```bash
+bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"
+```
+
+The script uses the fixed Compose service aliases `web` and `records`, checks that they resolve on the internal lab DNS and then uses `-sT` TCP connect scanning, limited service detection and conservative timeouts. It does not accept arbitrary user-supplied targets. A responding port is not automatically a vulnerability.
+
+## Professional reporting
+
+Separate observed facts (file, line, timestamp and command), interpretation and alternative explanations, confidence and its basis, potential impact, missing evidence, and proportionate next action. Never attribute an address to a person or country using synthetic records. A successful SSH key authentication is not an intrusion unless the key, account, source and timing are shown to be unauthorized.

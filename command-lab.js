@@ -300,6 +300,32 @@ sha256sum -c reports/session-001/SHA256SUMS</code></pre>
             <p><strong>Why:</strong> Reproducible work separates observations, derived files and integrity checks. In a real incident, add collection time, source system, analyst name, tool version, scope, chain-of-custody and retention requirements according to organizational policy.</p>
           </div>
         </section>
+        <section class="real-world-command-workflows" aria-labelledby="analyst-workstation-title">
+          <h3 id="analyst-workstation-title">Professional analyst workstation — real Linux tools</h3>
+          <p>The Bash PTY above runs genuine Bash but is a deliberately minimal, network-isolated environment. For Nmap, TShark, jq and the complete evidence case, start the fixed Office Network range from <strong>Labs &amp; practice</strong>, then open a separate terminal on the project computer and run:</p>
+          <pre tabindex="0"><code>docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
+          <p>With rootless Podman, use:</p>
+          <pre tabindex="0"><code>podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
+          <p>Inside that analyst shell, you are using a real Debian environment with GNU tools, Nmap, TShark, tcpdump, jq, Python and read-only synthetic evidence:</p>
+          <pre tabindex="0"><code>id
+bash --version
+nmap --version
+tshark --version
+CASE=/lab/evidence/IR-2026-014
+OUT=/tmp/reports/IR-2026-014
+mkdir -p "$OUT"
+find "$CASE" -type f -printf '%P\t%s bytes\n' | sort
+bash /lab-tools/hash-evidence.sh create "$CASE" "$OUT/SHA256SUMS"
+bash /lab-tools/ssh-auth-summary.sh "$CASE/logs/auth.log" "$OUT"
+bash /lab-tools/nginx-access-summary.sh "$CASE/logs/nginx_access.log" "$OUT"
+python3 /lab-tools/correlate-incident.py --evidence "$CASE" --year 2026 --window-minutes 10 --output-dir "$OUT/correlation"
+bash /lab-tools/pcap-summary.sh "$CASE/network/IR-2026-014.pcap" "$OUT"
+bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"</code></pre>
+          <p><strong>What this proves:</strong> these commands invoke actual GNU/Linux binaries against files in a real container filesystem. The scripts preserve source evidence and write derived reports to <code>/tmp/reports</code>. The Nmap script is fixed to the Office Network's internal service names; do not substitute public targets. The container has no raw-packet capabilities, host mounts, engine socket or external network.</p>
+          <p><strong>For Podman:</strong> start the range with CyberQuest's local range manager so its PID limits are applied and checked. The analyst container is non-root and disposable.</p>
+          <button class="text-link" type="button" data-document-path="./labs/PROFESSIONAL_REAL_WORLD_LABS.md">Open the complete real-world workflow and explanations →</button>
+          <a class="text-link" href="./labs/analyst-workstation/README.md" target="_blank" rel="noopener">Read analyst workstation setup →</a>
+        </section>
         <div class="terminal-setup-links"><button class="button button-primary button-small" type="button" data-document-path="./LEARNER_HANDBOOK.md">Read the beginner setup section first →</button><a class="text-link" href="https://ubuntu.com/desktop/docs/en/latest/tutorial/the-linux-command-line-for-beginners/" target="_blank" rel="noopener noreferrer">Ubuntu: learn the command line from zero ↗</a><a class="text-link" href="https://www.gnu.org/software/bash/manual/" target="_blank" rel="noopener noreferrer">GNU Bash reference manual ↗</a></div>
         <div class="isolated-terminal-connect">
           ${desktopRuntime.enabled
@@ -318,8 +344,10 @@ sha256sum -c reports/session-001/SHA256SUMS</code></pre>
         <div id="isolated-terminal-host" class="isolated-terminal-host" role="application" aria-label="xterm.js terminal connected only to the isolated Bash PTY"></div>
         <small>Only use this after reading the setup guide. The session has no network access, no mounted personal folders and no administrator privileges. Files are temporary and deleted on reset, destroy, expiry (30 minutes), or sidecar shutdown.</small>
       </section>
-      <div class="cl-safety cl-simulator-note"><strong>Virtual practice is separate from professional practice</strong><span>The exercises below use only the browser simulator and do not prove Bash, Linux administration or incident-response competence. The real Bash environment is the genuine practice path; the virtual track can prepare absolute beginners for it.</span></div>
-      <div class="cl-layout">
+      <details class="cl-concept cl-simulator-panel">
+        <summary>Optional beginner browser simulator — this is not Bash or a real Linux machine</summary>
+        <p><strong>Use the genuine Bash PTY above for real command execution.</strong> The exercises inside this disclosure run in a JavaScript in-memory filesystem. They cannot test GNU/Linux implementation details, shell expansion, real permissions, processes, package tools, Nmap or TShark. They are only a safe syntax primer and must never be described as professional shell practice.</p>
+        <div class="cl-layout">
         <aside class="cl-challenge-list"><div class="cl-list-head"><span>CHALLENGE TRACK</span><b>${solved.length}/${CHALLENGES.length}</b></div>
           ${CHALLENGES.map((x,i)=>`<button class="cl-challenge ${x.id===activeId?"active":""} ${solved.includes(x.id)?"solved":""}" data-cl-select="${x.id}"><span class="cl-num">${solved.includes(x.id)?"✓":String(i+1).padStart(2,"0")}</span><span><b>${esc(x.title)}</b><small>${esc(x.topic)} · ${x.level}</small></span></button>`).join("")}
         </aside>
@@ -337,7 +365,8 @@ sha256sum -c reports/session-001/SHA256SUMS</code></pre>
           <details class="cl-concept"><summary>Understand the concept behind this task</summary><p>${esc(c.concept)}</p>${c.expected ? `<p><strong>Expected result:</strong> ${esc(c.expected)}</p>` : ""}</details><details class="cl-concept"><summary>Show the full solution and reasoning</summary><p>${esc(answer(c))}</p>${c.practice ? `<p><strong>Additional practice:</strong> ${esc(c.practice)}</p>` : ""}</details>
           <div class="cl-reference"><b>Command reference</b><span>Try <code>help</code>, then experiment with <code>pwd</code>, <code>ls</code>, <code>cat</code>, <code>grep</code>, <code>find</code>, <code>wc</code> and pipelines.</span></div>
         </section>
-      </div>`;
+      </div>
+      </details>`;
   }
   function append(lines, isCommand, error) {
     const out=document.getElementById("cl-terminal-output"); if(!out)return;
