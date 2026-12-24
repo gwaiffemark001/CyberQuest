@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-offline-academy-v21-r29";
+const CACHE_NAME = "cyberquest-offline-academy-v21-r30";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -63,7 +63,6 @@ const APP_FILES = [
   "./labs/ranges/office-network/web/Dockerfile",
   "./labs/ranges/office-network/records/Dockerfile",
   "./labs/ranges/office-network/records/server.py",
-  "./labs/ranges/office-network/analyst/Dockerfile",
   "./labs/ranges/office-network/analyst/network-check.py",
   "./labs/ranges/office-network/prepare-offline.sh",
   "./labs/ranges/blue-team-incident/README.md",
@@ -77,7 +76,6 @@ const APP_FILES = [
   "./labs/ranges/blue-team-incident/events/Dockerfile",
   "./labs/ranges/blue-team-incident/events/server.py",
   "./labs/ranges/blue-team-incident/events/events.json",
-  "./labs/ranges/blue-team-incident/analyst/Dockerfile",
   "./labs/ranges/blue-team-incident/analyst/network-check.py",
   "./labs/ranges/blue-team-incident/analyst/triage.py",
   "./TERMINAL_ARCHITECTURE.md",
@@ -152,7 +150,15 @@ const APP_FILES = [
   "./labs/professional-evidence/vulnerability-management/findings.csv",
   "./labs/professional-evidence/IR-2026-014/rules/README.md",
   "./labs/professional-evidence/IR-2026-014/rules/training-marker.yar",
-  "./labs/professional-evidence/IR-2026-014/host/training-artifact.txt"
+  "./labs/professional-evidence/IR-2026-014/host/training-artifact.txt",
+  "./labs/windows-ad/README.md",
+  "./labs/windows-ad/EXERCISES.md",
+  "./labs/windows-ad/network.xml",
+  "./labs/windows-ad/scripts/cyberquest-ad-lab.sh",
+  "./labs/windows-ad/scripts/Configure-DomainController.ps1",
+  "./labs/windows-ad/scripts/Seed-DemoDirectory.ps1",
+  "./labs/windows-ad/scripts/Join-WindowsClient.ps1",
+  "./labs/windows-ad/scripts/Audit-Directory.ps1",
 ];
 
 self.addEventListener("install", (event) => {

@@ -1246,6 +1246,11 @@ class ComposeRangeManager:
             return False
 
     def detect_engine(self) -> dict | None:
+        docker_host = os.environ.get("DOCKER_HOST", "").strip().lower()
+        if docker_host and not (docker_host.startswith("unix://") or docker_host.startswith("npipe://") or docker_host.startswith("tcp://127.0.0.1:") or docker_host.startswith("tcp://localhost:")):
+            return None
+        if os.environ.get("CONTAINER_CONNECTION", "").strip():
+            return None
         docker = shutil.which("docker")
         if docker:
             try:
@@ -1491,6 +1496,183 @@ class ComposeRangeManager:
                 pass
 
 
+
+
+class AnalystContainerTerminalManager(TerminalLabManager):
+    """Connects xterm.js to the analyst service in one fixed, running Compose range.
+
+    The browser never receives an engine socket, container ID, manifest path or
+    command selector. The only host process launched is the reviewed Compose
+    CLI with a fixed manifest, project, service and Bash executable.
+    """
+
+    def __init__(self, range_manager: ComposeRangeManager):
+        super().__init__()
+        self.range_manager = range_manager
+        self._launch_context_lock = threading.RLock()
+        self._creation_lock = threading.Lock()
+        self._launch_lab_id: str | None = None
+
+    @staticmethod
+    def _seed_terminal_workspace(workspace: Path) -> None:
+        # The actual writable scratch area is the analyst container's bounded
+        # /tmp tmpfs. This host directory is retained only to reuse the common
+        # bounded PTY/session lifecycle implementation.
+        (workspace / "reports").mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    def available(self) -> bool:
+        return bool(
+            sys.platform.startswith("linux")
+            and resource is not None
+            and self.range_manager.detect_engine()
+        )
+
+    @staticmethod
+    def _engine_environment() -> dict[str, str]:
+        # Keep only the settings required by local rootless engines. In
+        # particular, never inherit arbitrary COMPOSE_FILE, profile, endpoint
+        # or remote-container context overrides into a terminal session.
+        environment = {
+            "PATH": os.environ.get("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
+            "HOME": str(Path.home()),
+            "TERM": "xterm-256color",
+            "LANG": "C.UTF-8",
+        }
+        for name in ("XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_CONFIG", "DOCKER_CONTEXT", "DOCKER_HOST", "CONTAINER_HOST"):
+            value = os.environ.get(name)
+            if value:
+                environment[name] = value
+        return environment
+
+    def _compose_command(self, lab_id: str, engine: dict, *, tty: bool) -> list[str]:
+        lab, manifest = self.range_manager._manifest(lab_id)
+        command = [
+            *engine["command"],
+            "-f", str(manifest),
+            "-p", lab["project"],
+            "exec",
+        ]
+        if tty:
+            # No -T: Compose sees the local PTY and allocates a remote PTY.
+            command.extend([
+                "--interactive",
+                "--workdir", "/lab",
+                "--env", "TERM=xterm-256color",
+                "--env", "PS1=cyberquest$ ",
+                "analyst",
+                "/bin/bash", "--noprofile", "--norc", "-i",
+            ])
+        else:
+            command.extend(["-T", "analyst", "/usr/bin/true"])
+        return command
+
+    def _launch(self, workspace: Path) -> tuple[subprocess.Popen, int]:
+        # The inherited launch worker gives a single place to start processes
+        # safely. Serialize the selected, validated range while it launches.
+        with self._launch_context_lock:
+            if self._launch_lab_id not in self.range_manager.LABS:
+                raise SidecarError(400, "An allow-listed analyst range must be selected.")
+            return super()._launch(workspace)
+
+    def _launch_process(self, workspace: Path) -> tuple[subprocess.Popen, int]:
+        lab_id = self._launch_lab_id
+        if lab_id not in self.range_manager.LABS:
+            raise SidecarError(400, "An allow-listed analyst range must be selected.")
+        lab, _ = self.range_manager._manifest(lab_id)
+        engine = self.range_manager.detect_engine()
+        if not engine:
+            raise SidecarError(503, "A reachable local Docker or Podman Compose engine is required.")
+        command = self._compose_command(lab_id, engine, tty=True)
+        master_fd, slave_fd = pty.openpty()
+        fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+        tty.setraw(slave_fd)
+        try:
+            process = subprocess.Popen(
+                command,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                env=self._engine_environment(),
+                close_fds=True,
+                start_new_session=True,
+                pass_fds=(slave_fd,),
+            )
+        except OSError:
+            os.close(master_fd)
+            raise
+        finally:
+            os.close(slave_fd)
+        os.set_blocking(master_fd, False)
+        return process, master_fd
+
+    def create_session(self, lab_id: str) -> dict:
+        with self._creation_lock:
+            lab, manifest = self.range_manager._manifest(lab_id)
+            engine = self.range_manager.detect_engine()
+            if not engine:
+                raise SidecarError(503, "A local Docker or Podman Compose engine is required.")
+            with self.lock:
+                if any(session.get("state") == "running" for session in self.sessions.values()):
+                    raise SidecarError(409, "Only one analyst-container terminal may be active at a time.")
+            # Check that the chosen fixed analyst service is already running.
+            # This probe executes only /usr/bin/true; it accepts no user command.
+            self.range_manager._execute(self._compose_command(lab_id, engine, tty=False), timeout=8)
+            self._launch_lab_id = lab_id
+            try:
+                session = super().create_session()
+            finally:
+                self._launch_lab_id = None
+            session_record = self.sessions.get(session["id"])
+            if session_record is None:
+                raise SidecarError(500, "The analyst-container terminal session could not be registered.")
+            session_record["labId"] = lab_id
+            return {
+                **session,
+                "provider": "compose-analyst",
+                "labId": lab_id,
+                "terminal": f"Interactive Bash inside the {lab['title']} analyst service",
+                "isolation": "Fixed local Compose service; non-root UID 65532; internal-only training network",
+                "filesystem": "Read-only image and evidence; temporary writes limited to the analyst container's bounded /tmp tmpfs",
+            }
+
+    def _require_range_session(self, session_id: str, lab_id: str) -> dict:
+        if lab_id not in self.range_manager.LABS:
+            raise SidecarError(404, "Unknown CyberQuest range.")
+        session = self._get_session(session_id)
+        if session.get("labId") != lab_id:
+            raise SidecarError(404, "Analyst terminal session not found in this range.")
+        return session
+
+    def poll_for_range(self, lab_id: str, session_id: str, payload: dict) -> dict:
+        self._require_range_session(session_id, lab_id)
+        return super().poll(session_id, payload)
+
+    def input_for_range(self, lab_id: str, session_id: str, payload: dict) -> dict:
+        self._require_range_session(session_id, lab_id)
+        return super().send_input(session_id, payload)
+
+    def resize_for_range(self, lab_id: str, session_id: str, payload: dict) -> dict:
+        self._require_range_session(session_id, lab_id)
+        return super().resize(session_id, payload)
+
+    def stop_for_range(self, lab_id: str, session_id: str) -> dict:
+        self._require_range_session(session_id, lab_id)
+        return super().stop_session(session_id)
+
+    def reset_for_range(self, lab_id: str, session_id: str) -> dict:
+        self._require_range_session(session_id, lab_id)
+        with self._creation_lock:
+            self._launch_lab_id = lab_id
+            try:
+                return super().reset_session(session_id)
+            finally:
+                self._launch_lab_id = None
+
+    def destroy_for_range(self, lab_id: str, session_id: str) -> dict:
+        self._require_range_session(session_id, lab_id)
+        return super().destroy_session(session_id)
+
+
 class CyberQuestSidecar:
     def __init__(
         self,
@@ -1518,6 +1700,7 @@ class CyberQuestSidecar:
         self.python_lab = PythonLabManager()
         self.terminal_lab = TerminalLabManager()
         self.range_manager = ComposeRangeManager(Path(__file__).resolve().parent.parent)
+        self.analyst_terminal = AnalystContainerTerminalManager(self.range_manager)
         self._migrate()
         self.db_path.chmod(0o600)
 
@@ -1602,6 +1785,8 @@ class CyberQuestSidecar:
             "nativePythonIsolated": sandbox_ready,
             "pythonIsolationProvider": "bubblewrap" if sandbox_ready else None,
             "containerRanges": range_engine is not None,
+            "analystContainerTerminal": bool(range_engine and sys.platform.startswith("linux")),
+            "analystTerminalProvider": range_engine["name"] if range_engine and sys.platform.startswith("linux") else None,
             "rangeProvider": range_engine["name"] if range_engine else None,
             "virtualMachines": False,
             "storage": "sqlite",
@@ -1650,6 +1835,7 @@ class CyberQuestSidecar:
         }
 
     def close(self) -> None:
+        self.analyst_terminal.close()
         self.range_manager.close()
         self.python_lab.close()
         self.terminal_lab.close()
@@ -1899,6 +2085,38 @@ class SidecarHandler(BaseHTTPRequestHandler):
                 self.send_json(201, self.server.sidecar.create_session(self.read_json()))
             elif parsed.path == "/api/v1/ranges" and self.command == "GET":
                 self.send_json(200, self.server.sidecar.range_manager.catalog())
+            elif parsed.path.startswith("/api/v1/ranges/") and "/terminal/sessions" in parsed.path:
+                parts = parsed.path.strip("/").split("/")
+                if len(parts) == 6 and parts[:3] == ["api", "v1", "ranges"] and parts[4:] == ["terminal", "sessions"] and self.command == "POST":
+                    payload = self.read_json()
+                    if payload:
+                        raise SidecarError(400, "Analyst terminal session creation takes an empty JSON object.")
+                    self.send_json(201, self.server.sidecar.analyst_terminal.create_session(parts[3]))
+                elif len(parts) == 8 and parts[:3] == ["api", "v1", "ranges"] and parts[4:6] == ["terminal", "sessions"] and self.command == "POST":
+                    lab_id, session_id, action = parts[3], parts[6], parts[7]
+                    manager = self.server.sidecar.analyst_terminal
+                    if action == "poll":
+                        self.send_json(200, manager.poll_for_range(lab_id, session_id, self.read_json()))
+                    elif action == "input":
+                        self.send_json(200, manager.input_for_range(lab_id, session_id, self.read_json()))
+                    elif action == "resize":
+                        self.send_json(200, manager.resize_for_range(lab_id, session_id, self.read_json()))
+                    elif action == "stop":
+                        if self.read_json():
+                            raise SidecarError(400, "The stop action takes an empty JSON object.")
+                        self.send_json(200, manager.stop_for_range(lab_id, session_id))
+                    elif action == "reset":
+                        if self.read_json():
+                            raise SidecarError(400, "The reset action takes an empty JSON object.")
+                        self.send_json(200, manager.reset_for_range(lab_id, session_id))
+                    elif action == "destroy":
+                        if self.read_json():
+                            raise SidecarError(400, "The destroy action takes an empty JSON object.")
+                        self.send_json(200, manager.destroy_for_range(lab_id, session_id))
+                    else:
+                        raise SidecarError(404, "Unknown analyst terminal action.")
+                else:
+                    raise SidecarError(404, "Unknown analyst terminal route.")
             elif parsed.path.startswith("/api/v1/ranges/"):
                 parts = parsed.path.strip("/").split("/")
                 if len(parts) != 5 or parts[:3] != ["api", "v1", "ranges"]:

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import unittest
 
@@ -21,6 +22,46 @@ class ComposeIsolationPolicyTests(unittest.TestCase):
             self.assertNotIn("network_mode: host", text.lower(), relative)
             self.assertNotIn("docker.sock", text.lower(), relative)
             self.assertNotIn("pid: host", text.lower(), relative)
+
+
+    def test_tauri_bundle_contains_every_analyst_build_context(self):
+        config = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        resources = config["bundle"]["resources"]
+        required = {
+            "../labs/ranges/": "labs/ranges/",
+            "../labs/web-security-lab/": "labs/web-security-lab/",
+            "../labs/analyst-workstation/": "labs/analyst-workstation/",
+            "../labs/professional-evidence/": "labs/professional-evidence/",
+            "../labs/professional-scripts/": "labs/professional-scripts/",
+            "../labs/real-world/evidence/auth-incident/": "labs/real-world/evidence/auth-incident/",
+            "../labs/real-world/scripts/": "labs/real-world/scripts/",
+        }
+        for source, destination in required.items():
+            self.assertEqual(resources.get(source), destination)
+        dockerfile = (ROOT / "labs/analyst-workstation/Dockerfile").read_text(encoding="utf-8")
+        for source in (
+            "labs/professional-evidence/",
+            "labs/professional-scripts/",
+            "labs/real-world/evidence/auth-incident/",
+            "labs/real-world/scripts/",
+            "labs/ranges/office-network/analyst/network-check.py",
+            "labs/ranges/blue-team-incident/analyst/network-check.py",
+        ):
+            self.assertIn(source, dockerfile)
+
+
+    def test_windows_ad_network_is_private_and_has_no_forwarding(self):
+        import xml.etree.ElementTree as ET
+        network = ET.parse(ROOT / "labs/windows-ad/network.xml").getroot()
+        self.assertEqual(network.findtext("name"), "cyberquest-ad-isolated")
+        self.assertIsNotNone(network.find("bridge[@name='virbr-cqad']"))
+        self.assertIsNone(network.find("forward"))
+        self.assertEqual(network.findtext("ip"), "10.77.0.1")
+        script = (ROOT / "labs/windows-ad/scripts/cyberquest-ad-lab.sh").read_text(encoding="utf-8")
+        self.assertIn("grep -Eiq '<forward", script)
+        self.assertIn('network=$NETWORK_NAME,model=e1000', script)
+        self.assertNotIn("network=default", script)
+        self.assertNotIn("network=host", script)
 
     def test_superseded_per_range_analyst_dockerfiles_are_removed(self):
         self.assertFalse((ROOT / "labs/ranges/office-network/analyst/Dockerfile").exists())

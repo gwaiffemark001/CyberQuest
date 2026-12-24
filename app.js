@@ -217,6 +217,8 @@ let isolatedTerminal = {
   baseUrl: "http://127.0.0.1:8765",
   token: "",
   sessionId: "",
+  provider: "bubblewrap",
+  rangeId: "",
   cursor: 0,
   state: "",
   polling: false,
@@ -1861,6 +1863,17 @@ function performPyodideAction(action) {
   }
 }
 
+function isolatedTerminalCollectionPath() {
+  if (isolatedTerminal.provider === "analyst-container" && isolatedTerminal.rangeId) {
+    return "/api/v1/ranges/" + encodeURIComponent(isolatedTerminal.rangeId) + "/terminal/sessions";
+  }
+  return "/api/v1/terminal/sessions";
+}
+
+function isolatedTerminalActionPath(action) {
+  if (!isolatedTerminal.sessionId) throw new Error("No isolated terminal session is active.");
+  return isolatedTerminalCollectionPath() + "/" + encodeURIComponent(isolatedTerminal.sessionId) + "/" + action;
+}
 async function isolatedTerminalRequest(path, { method = "GET", body } = {}) {
   if (!isolatedTerminal.token) throw new Error("Connect to the local sidecar first.");
   const response = await fetch(`${isolatedTerminal.baseUrl}${path}`, {
@@ -1930,7 +1943,7 @@ function mountIsolatedTerminal() {
     window.clearTimeout(isolatedTerminal.resizeTimer);
     isolatedTerminal.resizeTimer = window.setTimeout(() => {
       void isolatedTerminalRequest(
-        `/api/v1/terminal/sessions/${encodeURIComponent(sessionId)}/resize`,
+        isolatedTerminalActionPath("resize"),
         { method: "POST", body: { columns: cols, rows } }
       ).catch((error) => {
         if (sessionId === isolatedTerminal.sessionId) setIsolatedTerminalStatus(error.message || "Terminal resize failed.", true);
@@ -1957,8 +1970,16 @@ function syncIsolatedTerminalControls() {
       ? connected || (IS_DESKTOP_SHELL && !desktopSidecar.ready)
       : !connected || (["interrupt", "stop"].includes(action) && isolatedTerminal.state !== "running"));
   });
+  const providerSelect = document.getElementById("terminal-provider");
+  if (providerSelect) {
+    providerSelect.disabled = connected || isolatedTerminal.actionPending;
+    if (!connected) providerSelect.value = isolatedTerminal.provider === "analyst-container" ? isolatedTerminal.rangeId : "bubblewrap";
+  }
   if (connected) {
-    setIsolatedTerminalStatus(`Isolated Bash PTY ${isolatedTerminal.state}. xterm.js terminal; session expires after 30 minutes.`);
+    const label = isolatedTerminal.provider === "analyst-container"
+      ? isolatedTerminal.rangeId + " analyst container"
+      : "isolated Bubblewrap Bash sandbox";
+    setIsolatedTerminalStatus(label + ": " + isolatedTerminal.state + ". The session expires after 30 minutes.");
   }
 }
 
@@ -1980,7 +2001,7 @@ function scheduleIsolatedTerminalInput() {
     isolatedTerminal.inputQueue = isolatedTerminal.inputQueue.slice(characterCount);
     try {
       await isolatedTerminalRequest(
-        `/api/v1/terminal/sessions/${encodeURIComponent(sessionId)}/input`,
+        isolatedTerminalActionPath("input"),
         { method: "POST", body: { text } }
       );
     } catch (error) {
@@ -2015,7 +2036,7 @@ function startIsolatedTerminalPolling() {
     let delay = 0;
     try {
       const result = await isolatedTerminalRequest(
-        `/api/v1/terminal/sessions/${encodeURIComponent(sessionId)}/poll`,
+        isolatedTerminalActionPath("poll"),
         { method: "POST", body: { cursor: isolatedTerminal.cursor, waitMs: 750 } }
       );
       if (sessionId !== isolatedTerminal.sessionId || generation !== isolatedTerminal.generation) {
@@ -2084,13 +2105,33 @@ async function performIsolatedTerminalAction(action) {
       if (!token) throw new Error("Paste the private launch token from the sidecar token file.");
       isolatedTerminal.baseUrl = base;
       isolatedTerminal.token = token;
-      setIsolatedTerminalStatus("Checking Linux sandbox capability…");
+      const selectedProvider = document.getElementById("terminal-provider")?.value || "bubblewrap";
       const capabilities = await isolatedTerminalRequest("/api/v1/capabilities");
-      if (!capabilities.realPty || capabilities.terminalIsolationProvider !== "bubblewrap") {
-        isolatedTerminal.token = "";
-        throw new Error("A tested Bubblewrap PTY is unavailable. Use the virtual command simulator below.");
+      let sessionPath = "/api/v1/terminal/sessions";
+      if (selectedProvider === "bubblewrap") {
+        isolatedTerminal.provider = "bubblewrap";
+        isolatedTerminal.rangeId = "";
+        setIsolatedTerminalStatus("Checking Linux Bubblewrap sandbox capability…");
+        if (!capabilities.realPty || capabilities.terminalIsolationProvider !== "bubblewrap") {
+          isolatedTerminal.token = "";
+          throw new Error("A tested Bubblewrap PTY is unavailable. Use the browser simulator or a supported Linux host.");
+        }
+      } else if (["office-network", "blue-team-incident"].includes(selectedProvider)) {
+        isolatedTerminal.provider = "analyst-container";
+        isolatedTerminal.rangeId = selectedProvider;
+        setIsolatedTerminalStatus("Checking the selected analyst container…");
+        if (!capabilities.analystContainerTerminal) {
+          throw new Error("The local analyst-container terminal is unavailable on this Linux host.");
+        }
+        const rangeStatus = await isolatedTerminalRequest("/api/v1/ranges/" + encodeURIComponent(selectedProvider) + "/status");
+        if (rangeStatus.state !== "running") {
+          throw new Error("Start this range in Labs & practice first, then connect to its analyst workstation.");
+        }
+        sessionPath = isolatedTerminalCollectionPath();
+      } else {
+        throw new Error("Choose one of the packaged CyberQuest terminal environments.");
       }
-      const session = await isolatedTerminalRequest("/api/v1/terminal/sessions", { method: "POST", body: {} });
+      const session = await isolatedTerminalRequest(sessionPath, { method: "POST", body: {} });
       isolatedTerminal.sessionId = session.id;
       isolatedTerminal.generation += 1;
       isolatedTerminal.cursor = 0;
@@ -2100,12 +2141,12 @@ async function performIsolatedTerminalAction(action) {
       terminal?.writeln(`Connected: ${session.terminal}`);
       terminal?.writeln(session.isolation);
       terminal?.writeln(session.filesystem);
-      terminal?.writeln("No host files or network are available.");
-      setIsolatedTerminalStatus("Connected. Input and output use xterm.js and a private, no-network Bash PTY.");
+      terminal?.writeln(isolatedTerminal.provider === "analyst-container" ? "Network access is restricted to this isolated training range; no host folders or engine socket are mounted." : "The Bubblewrap workspace has no network access and no personal host folders.");
+      setIsolatedTerminalStatus("Connected. xterm.js is attached to the selected local Bash environment.");
       syncIsolatedTerminalControls();
       if (terminal) {
         await isolatedTerminalRequest(
-          `/api/v1/terminal/sessions/${encodeURIComponent(session.id)}/resize`,
+          isolatedTerminalActionPath("resize"),
           { method: "POST", body: { columns: terminal.cols, rows: terminal.rows } }
         );
       }
@@ -2113,39 +2154,40 @@ async function performIsolatedTerminalAction(action) {
       return;
     }
     if (!isolatedTerminal.sessionId) throw new Error("Connect to the local sidecar before using Bash.");
-    const endpoint = `/api/v1/terminal/sessions/${encodeURIComponent(isolatedTerminal.sessionId)}`;
     if (action === "interrupt") {
       isolatedTerminal.inputQueue += "\u0003";
       scheduleIsolatedTerminalInput();
     } else if (action === "stop") {
       await invalidateIsolatedTerminalIO();
       isolatedTerminal.state = "stopping";
-      const result = await isolatedTerminalRequest(`${endpoint}/stop`, { method: "POST", body: {} });
+      const result = await isolatedTerminalRequest(isolatedTerminalActionPath("stop"), { method: "POST", body: {} });
       isolatedTerminal.state = result.state;
       setIsolatedTerminalStatus("Shell stopped. Reset to start a clean session.");
     } else if (action === "reset") {
       await invalidateIsolatedTerminalIO();
       isolatedTerminal.state = "resetting";
-      const result = await isolatedTerminalRequest(`${endpoint}/reset`, { method: "POST", body: {} });
+      const result = await isolatedTerminalRequest(isolatedTerminalActionPath("reset"), { method: "POST", body: {} });
       isolatedTerminal.state = result.state;
       isolatedTerminal.cursor = 0;
       isolatedTerminal.outputHistory = "";
       terminal.clear();
-      terminal.writeln("Workspace reset. A new isolated Bash shell was started.");
-      setIsolatedTerminalStatus("Workspace reset; the isolated shell is ready.");
+      terminal.writeln("A new isolated Bash shell was started. Container scratch files remain until the range itself is reset.");
+      setIsolatedTerminalStatus("Shell restarted. Reset the entire range to clear its temporary filesystem.");
       startIsolatedTerminalPolling();
     } else if (action === "destroy") {
       await invalidateIsolatedTerminalIO();
-      await isolatedTerminalRequest(`${endpoint}/destroy`, { method: "POST", body: {} });
+      await isolatedTerminalRequest(isolatedTerminalActionPath("destroy"), { method: "POST", body: {} });
       isolatedTerminal.sessionId = "";
       isolatedTerminal.token = "";
+      isolatedTerminal.provider = "bubblewrap";
+      isolatedTerminal.rangeId = "";
       isolatedTerminal.cursor = 0;
       isolatedTerminal.state = "";
       isolatedTerminal.outputHistory = "";
       isolatedTerminal.inputQueue = "";
       terminal.clear();
-      terminal.writeln("Session destroyed. Its private workspace was deleted.");
-      setIsolatedTerminalStatus("Disconnected. Connect again to start another isolated shell.");
+      terminal.writeln("Session disconnected. Range scratch data remains until you reset or stop the range.");
+      setIsolatedTerminalStatus("Disconnected. The container range remains available until you stop it.");
     }
   } catch (error) {
     setIsolatedTerminalStatus(error.message || "The isolated terminal request failed.", true);

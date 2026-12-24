@@ -623,7 +623,7 @@ h3 { font-size: 15px; letter-spacing: -.2px; font-weight: 630; }
 .isolated-terminal>p,.isolated-terminal>small{display:block;color:#a6b3a4;font-size:10px;line-height:1.7}
 .isolated-terminal-connect{display:grid;grid-template-columns:minmax(180px,1fr) minmax(210px,1fr) auto;align-items:end;gap:10px;margin:12px 0}
 .isolated-terminal-connect label,.isolated-terminal-input label{display:grid;gap:5px;color:#aab8a7;font-size:9px;font-weight:650}
-.isolated-terminal-connect input,.isolated-terminal-input input{min-width:0;padding:9px 10px;border:1px solid #39483b;border-radius:6px;color:#e5eee2;background:#101812;font:11px ui-monospace,SFMono-Regular,Consolas,monospace}
+.isolated-terminal-connect input,.isolated-terminal-connect select,.isolated-terminal-input input{min-width:0;padding:9px 10px;border:1px solid #39483b;border-radius:6px;color:#e5eee2;background:#101812;font:11px ui-monospace,SFMono-Regular,Consolas,monospace}
 .isolated-terminal-controls{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
 .isolated-terminal button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .isolated-terminal-host{height:340px;max-height:55vh;min-height:180px;overflow:hidden;margin:12px 0;padding:8px;border:1px solid #2e3b31;border-radius:7px;background:#0b100d}

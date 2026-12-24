@@ -50,7 +50,7 @@ On Windows, use `py launch_cyberquest.py --web-port 8001`. The app will print/op
 
 ### Check setup and readiness
 
-On the first launch for this CyberQuest local address in a browser, CyberQuest opens its **Setup & readiness** wizard automatically. Follow its five steps in order: start the local app, verify the browser's offline cache, optionally check the Linux sidecar, check optional container ranges, then review the Windows VM and desktop-sidecar limitations. You can skip the wizard and reopen it later from the navigation; that choice is remembered only for this browser and local address.
+On the first launch for this CyberQuest local address in a browser, CyberQuest opens its **Setup & readiness** wizard automatically. Follow its five steps in order: start the local app, verify the browser's offline cache, optionally check the Linux sidecar, check optional container ranges, then review the Windows VM prerequisites and desktop-sidecar limitations. You can skip the wizard and reopen it later from the navigation; that choice is remembered only for this browser and local address.
 
 The offline check looks for the local app shell, app script, stylesheet, Pyodide worker and Pyodide loader in CyberQuest's service-worker cache, and confirms that the active service worker controls this page. It runs only in this browser. If it reports missing files, stay online, reload the local app once and retry. Browser lessons work without Docker, a VM or the optional Linux sidecar.
 
@@ -72,7 +72,7 @@ Read each result precisely:
 - **Host probe passed** means the sidecar's capability probe passed at that moment. It is not a guarantee that every lab workflow or target browser works.
 - **Not implemented** means installing another program will not create that missing CyberQuest feature.
 
-The sidecar check does not install software, alter system settings, create VMs, validate a container lab's network isolation or build a desktop installer. Start each available range and verify its health separately before use.
+The sidecar check does not install software, alter system settings or create VMs. It reports whether the host can use the optional local runtime; each range and VM lab must still be tested separately. Start each available range and verify its health separately before use.
 
 ## 2. Follow the learning sequence
 
@@ -220,11 +220,11 @@ The minimal Bubblewrap Bash environment uses the host's read-only /usr runtime. 
 
 ### Use the real analyst workstation for Nmap and TShark
 
-For the full toolset, start **Office Network** in **Labs & practice**. It includes a separate non-root Debian analyst container with Bash, GNU core utilities, GNU grep/Awk/sed, findutils, jq, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace and binutils.
+For the full toolset, start **Office Network** or **Blue-team Incident** in **Labs & practice → Local container lab manager**. Each includes a non-root Debian analyst container with Bash, GNU core utilities, GNU grep/Awk/sed, findutils, jq, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace, Git, ripgrep, SQLite and YARA.
 
-Open a separate terminal on the project computer from the repository root.
+Open **Labs & practice → Command laboratory**. In **Terminal environment**, choose **Office Network analyst workstation** or **Blue-team Incident analyst workstation**, then press **Connect & create session**. Enter the private sidecar launch token if the browser asks for it. The in-app xterm.js display is connected to Bash inside that fixed analyst container; it does not start a shell on your host computer.
 
-Docker Engine:
+The command-line fallback is available for diagnostics. Docker Engine:
 
 ~~~bash
 docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash
@@ -319,7 +319,9 @@ For rootless Podman:
 podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
 ~~~
 
-For the Blue-team Incident workstation, replace the manifest path with labs/ranges/blue-team-incident/compose.yaml. Do not run Docker/Podman commands inside the analyst container; the local engine is managed by the host/sidecar, not exposed to the learner.
+For the Blue-team Incident fallback, replace the manifest path with `labs/ranges/blue-team-incident/compose.yaml`. Do not run Docker/Podman commands inside the analyst container; the local engine is managed by the host/sidecar, not exposed to the learner.
+
+The in-app terminal is limited to one active session. **Stop** or **Destroy** closes the shell. Terminal **Reset** starts a fresh shell but does not erase files written to the container tmpfs. Use the range manager **Reset** action to recreate the disposable range and clear that temporary filesystem. Sessions expire after 30 minutes and are removed on sidecar shutdown.
 
 The first image build needs network access to retrieve the Debian base image and package repositories. For fully offline operation, build the images while connected, export them with Docker/Podman image-save, transfer the trusted archive, verify its SHA-256 digest and load it on the offline computer. Read DOCKER_SETUP.md and labs/analyst-workstation/README.md for the exact image names and steps.
 
@@ -327,14 +329,14 @@ Runtime isolation must be checked on the actual engine and host; passing static 
 
 ## 8. What is not supplied as a working provider
 
-- A Windows/Active Directory VM provider and real domain are not implemented. The lessons and simulated scenarios do not create Windows machines.
+- A real Windows/Active Directory VM lab is included under `labs/windows-ad/`. It is a manual Ubuntu/libvirt workflow, not an in-app VM provider: the learner supplies licensed/evaluation Windows Server and Windows 11 Pro/Enterprise/Education media, creates the private network and VMs with the helper script, then runs the PowerShell provisioning and audit scripts. The browser and sidecar do not create or manage these VMs.
 - A Linux/amd64 Tauri desktop shell and Debian installer have been built on the development host. Build it from the source checkout with `npm run tauri:build -- --bundles deb`; the package is created at `src-tauri/target/release/bundle/deb/CyberQuest_6.0.0_amd64.deb`. To install that generated package on a compatible Debian/Ubuntu system, run `sudo apt install ./src-tauri/target/release/bundle/deb/CyberQuest_6.0.0_amd64.deb` from the project directory. Apt installs the declared GTK 3 and WebKitGTK 4.1 runtime dependencies.
-- The desktop shell contains the offline learning UI, but it does not package or start a managed Python sidecar. Use the browser launcher for isolated Linux Bash/native Python and container-range controls. Windows desktop installers and recipient-computer verification remain outstanding.
+- The Linux Tauri desktop shell packages and starts its authenticated local sidecar; the Compose range build contexts and Windows/AD lab source are included as resources. The Windows MSI workflow has not been validated and does not provide a Windows-native Bash, container or VM provider. A clean-recipient install and full authenticated terminal workflow still require verification.
 - Installing Docker, Podman, QEMU, Rust or a hypervisor by itself will not add those missing CyberQuest features.
-- Both packaged Compose ranges were verified with rootless Podman on the development host. Each recipient computer still needs a compatible local engine and its own runtime-isolation verification.
-- The packaged container ranges are not Windows/Active Directory VMs; a host capability report is a snapshot, not proof of an end-to-end VM or installer on another computer.
+- Previous range builds were tested on a development host, but the newly pinned shared analyst image and in-app terminal integration still require a fresh run. Every recipient computer needs its own local engine and live runtime-isolation verification.
+- The Windows/AD lab is separate from the Compose ranges. It requires a working KVM/libvirt host and real Windows guest installation media. A capability report is not proof that VMs have been provisioned or joined to a domain.
 
-For the exact current implementation and verification status, read [`IMPLEMENTATION_STATUS.md`](./IMPLEMENTATION_STATUS.md). VM/provider constraints are documented in [`VIRTUALIZATION_SETUP.md`](./VIRTUALIZATION_SETUP.md).
+For the exact current implementation and verification status, read [`IMPLEMENTATION_STATUS.md`](./IMPLEMENTATION_STATUS.md). The real Windows/AD VM setup is documented in [`labs/windows-ad/README.md`](./labs/windows-ad/README.md) and [`VIRTUALIZATION_SETUP.md`](./VIRTUALIZATION_SETUP.md).
 
 ## 9. Safety and privacy
 

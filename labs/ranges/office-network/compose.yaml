@@ -45,6 +45,7 @@ services:
     restart: "no"
   analyst:
     image: cyberquest/office-analyst:2.0
+    platform: linux/amd64
     build:
       context: ../../..
       dockerfile: labs/analyst-workstation/Dockerfile

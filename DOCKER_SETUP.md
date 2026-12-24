@@ -5,7 +5,7 @@ CyberQuest has two fixed local multi-container scenarios:
 - **Office Network:** deliberately vulnerable web target, private fictional records service and a genuine analyst workstation.
 - **Blue-team Incident:** synthetic identity telemetry dashboard, private event service and a genuine analyst workstation.
 
-Each Compose network is internal-only. Only the web target (127.0.0.1:8088) or incident dashboard (127.0.0.1:8090) is published on the host. The sidecar accepts only the packaged scenario IDs and start/stop/reset/status actions; it does not expose the container-engine socket or arbitrary manifest paths to the browser.
+Each Compose network is internal-only. Only the web target (127.0.0.1:8088) or incident dashboard (127.0.0.1:8090) is published on the host. The sidecar accepts only the packaged scenario IDs and fixed start/stop/reset/status and analyst-terminal actions. It does not expose the container-engine socket, arbitrary container IDs, arbitrary commands, host mounts or arbitrary manifest paths to the browser.
 
 ## Which host OS?
 
@@ -17,7 +17,7 @@ Use Ubuntu as your primary CyberQuest host. Kali is optional; it is not required
 - Permission to use the local engine.
 - Enough free disk space for the Debian analyst image and target images (allow several GB).
 - Network access for the first build. A fully offline machine must receive the trusted, prebuilt images.
-- The Linux Bash PTY is a separate feature requiring Python 3, Bash, Bubblewrap and working unprivileged user/network namespaces.
+- The Linux Bubblewrap Bash PTY requires Python 3, Bash, Bubblewrap and working unprivileged user/network namespaces. The analyst-container terminal requires a local Docker or Podman Compose provider and a running packaged range.
 
 Prefer **rootless Podman** on Linux. If Docker is already installed, prefer Docker rootless mode rather than casually adding your account to the traditional docker group; on many Linux systems that group grants root-equivalent control. Do not run the engine with sudo as a workaround for user-permission errors.
 
@@ -61,9 +61,11 @@ The web port is bound only to loopback. The records service and analyst workstat
 
 ## Open a real analyst Bash workstation
 
-This is the essential difference from the browser command simulator. The analyst is a genuine Debian-based Linux container with Bash, coreutils, GNU grep/Awk/sed, findutils, jq, procps, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace and binutils.
+This is the essential difference from the browser command simulator. The analyst is a genuine Debian-based Linux container with Bash, coreutils, GNU grep/Awk/sed, findutils, jq, procps, iproute2, DNS tools, curl, Nmap, TShark, tcpdump, file, Python 3, lsof, strace, Git, ripgrep, SQLite and YARA.
 
-After Office Network is running, open a **separate terminal on the host** from the CyberQuest repository root:
+After the desired range is running, open **Labs & practice → Command laboratory**. Choose **Office Network analyst workstation** or **Blue-team Incident analyst workstation** in the **Terminal environment** selector, then choose **Connect & create session**. The xterm.js display is attached to Bash in that fixed analyst container. The private sidecar token is requested only in browser mode; the Linux desktop shell supplies its managed token.
+
+For troubleshooting, a separate host terminal can still use Compose exec:
 
 ~~~bash
 podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash
@@ -157,13 +159,13 @@ For Podman, use podman save and podman load. Do not load images from an unknown 
 
 ## Isolation and verification boundary
 
-The manifests include internal-only networks, loopback-only published ports, non-root users, capability drops, no-new-privileges, read-only root filesystems, bounded tmpfs and resource/PID limits. These are necessary settings, not proof of runtime isolation. Verify both ranges with your own engine and host before using them. Do not add privileged mode, host networking, host PID, host path mounts, a Docker socket, extra capabilities or public targets.
+The manifests include internal-only networks, loopback-only published ports, non-root users, capability drops, no-new-privileges, read-only root filesystems, bounded tmpfs and resource/PID limits. These are necessary settings, not proof of runtime isolation. Run `bash scripts/verify-recipient-machine.sh --runtime podman` or `--runtime docker` to run the suite, validate both manifests and build both analyst images. Then start each range through CyberQuest and verify that the in-app terminal accepts keyboard input, returns output, resizes, handles Ctrl+C and cleans up on Stop/Destroy/expiry. Check that each terminal reaches only the selected analyst service. Do not add privileged mode, host networking, host PID, host path mounts, a Docker socket, extra capabilities or public targets.
 
-The analyst workstation is a real container, not a VM. Windows VMs, an Active Directory domain, additional enterprise topologies and desktop-sidecar work remain separate host-dependent tasks in COPILOT_EXPERT_RANGE_HANDOFF.md.
+The analyst workstation is a real container, not a VM. A separate real Windows/Active Directory VM lab is supplied in `labs/windows-ad/`; it requires Ubuntu KVM/libvirt and licensed or evaluation Windows media. It is not managed by the browser or sidecar. See `labs/windows-ad/README.md` and `VIRTUALIZATION_SETUP.md`.
 
 ## Analyst workstation toolset
 
-The shared Debian Bookworm analyst image includes Bash, Git, GNU core utilities, GNU grep/ripgrep/Awk/sed, findutils, SQLite, jq, iproute2, DNS tools, curl/wget/netcat, Nmap, TShark, tcpdump, YARA, OpenSSL, xxd, file, Python 3, lsof and strace. The exact installation list is in `labs/analyst-workstation/Dockerfile`.
+The shared analyst image is pinned to `debian:bookworm-20261218-slim` by its linux/amd64 manifest digest and installs from the Debian snapshot `20261218T000000Z`. Both ranges declare the same linux/amd64 platform. The image writes `/usr/share/cyberquest/build-manifest.txt`, recording the snapshot and exact installed Debian package versions. It includes Bash, Git, GNU core utilities, GNU grep/ripgrep/Awk/sed, findutils, SQLite, jq, iproute2, DNS tools, curl/wget/netcat, Nmap, TShark, tcpdump, YARA, OpenSSL, xxd, file, Python 3, lsof and strace.
 
 Inside the container, run:
 

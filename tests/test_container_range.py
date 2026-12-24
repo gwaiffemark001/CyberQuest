@@ -35,6 +35,26 @@ class ContainerRangePolicyTests(unittest.TestCase):
                     r"(?m)^FROM python:3\.12-alpine@sha256:[0-9a-f]{64}$",
                 )
 
+
+    def test_shared_analyst_image_is_digest_and_snapshot_pinned(self):
+        dockerfile = (ROOT / "labs/analyst-workstation/Dockerfile").read_text(encoding="utf-8")
+        self.assertRegex(
+            dockerfile,
+            r"(?m)^FROM --platform=linux/amd64 debian:bookworm-20261218-slim@sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b$",
+        )
+        self.assertIn("snapshot.debian.org/archive/debian/${CQ_DEBIAN_SNAPSHOT}", dockerfile)
+        self.assertIn("snapshot.debian.org/archive/debian-security/${CQ_DEBIAN_SNAPSHOT}", dockerfile)
+        self.assertIn("dpkg-query -W", dockerfile)
+        self.assertIn("build-manifest.txt", dockerfile)
+
+    def test_analyst_services_declare_the_pinned_amd64_platform(self):
+        for path in (
+            "labs/ranges/office-network/compose.yaml",
+            "labs/ranges/blue-team-incident/compose.yaml",
+        ):
+            manifest = (ROOT / path).read_text(encoding="utf-8")
+            self.assertRegex(manifest, r"(?ms)^  analyst:\n(?:.*\n)*?    platform: linux/amd64\n")
+
     def test_container_healthchecks_use_bundled_scripts(self):
         manifest = (ROOT / "labs/ranges/office-network/compose.yaml").read_text(encoding="utf-8")
         normalized_manifest = re.sub(r"\s+", "", manifest)

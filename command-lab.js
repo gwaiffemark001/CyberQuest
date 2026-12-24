@@ -302,7 +302,7 @@ sha256sum -c reports/session-001/SHA256SUMS</code></pre>
         </section>
         <section class="real-world-command-workflows" aria-labelledby="analyst-workstation-title">
           <h3 id="analyst-workstation-title">Professional analyst workstation — real Linux tools</h3>
-          <p>The Bash PTY above runs genuine Bash but is a deliberately minimal, network-isolated environment. For Nmap, TShark, jq and the complete evidence case, start the fixed Office Network range from <strong>Labs &amp; practice</strong>, then open a separate terminal on the project computer and run:</p>
+          <p>The in-app Bash terminal below can connect either to a minimal no-network Bubblewrap sandbox or directly to the analyst service in a fixed CyberQuest Compose range. Start the desired range in <strong>Labs &amp; practice</strong>, then choose it in the terminal selector. The normal analyst workflow no longer requires a separate host terminal.</p>
           <pre tabindex="0"><code>docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
           <p>With rootless Podman, use:</p>
           <pre tabindex="0"><code>podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
@@ -328,12 +328,20 @@ bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"</code></pre>
         </section>
         <div class="terminal-setup-links"><button class="button button-primary button-small" type="button" data-document-path="./LEARNER_HANDBOOK.md">Read the beginner setup section first →</button><a class="text-link" href="https://ubuntu.com/desktop/docs/en/latest/tutorial/the-linux-command-line-for-beginners/" target="_blank" rel="noopener noreferrer">Ubuntu: learn the command line from zero ↗</a><a class="text-link" href="https://www.gnu.org/software/bash/manual/" target="_blank" rel="noopener noreferrer">GNU Bash reference manual ↗</a></div>
         <div class="isolated-terminal-connect">
+          <label for="terminal-provider">Terminal environment
+            <select id="terminal-provider" aria-label="Choose an isolated terminal environment">
+              <option value="bubblewrap">Minimal Bubblewrap Bash sandbox</option>
+              <option value="office-network">Office Network analyst workstation</option>
+              <option value="blue-team-incident">Blue-team Incident analyst workstation</option>
+            </select>
+          </label>
           ${desktopRuntime.enabled
             ? `<p class="section-intro">${esc(desktopRuntime.error || (desktopRuntime.ready ? "The managed local Linux sidecar is running." : "Starting the managed local Linux sidecar…"))}</p>`
             : `<label>Local sidecar address<input id="terminal-sidecar-url" type="url" value="http://127.0.0.1:8765" autocomplete="url" aria-label="Local terminal sidecar address"></label>
-              <label>Private launch token<input id="terminal-sidecar-token" type="password" autocomplete="off" spellcheck="false" aria-label="Private terminal sidecar token"></label>`}
+              <label>Private launch token<input id="terminal-sidecar-token" type="password" autocomplete="off" spellcheck="false" aria-label="Private terminal token"></label>`}
           <button class="button button-secondary button-small" data-shell-action="connect" ${desktopRuntime.enabled && !desktopRuntime.ready ? "disabled" : ""}>Connect &amp; create session</button>
         </div>
+        <p class="section-intro">For either analyst workstation, start the matching range first in Labs &amp; practice. The in-app shell connects only to that fixed, non-root analyst service. It can reach internal lab services and evidence, not the public internet or your host folders. Reset the whole range to remove temporary container files.</p>
         <div class="isolated-terminal-controls">
           <button class="button button-secondary button-small" data-shell-action="interrupt" disabled>Send Ctrl+C</button>
           <button class="button button-secondary button-small" data-shell-action="stop" disabled>Stop shell</button>
@@ -341,8 +349,8 @@ bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"</code></pre>
           <button class="button button-secondary button-small" data-shell-action="destroy" disabled>Destroy session</button>
         </div>
         <div id="isolated-terminal-status" class="saved-label" role="status" aria-live="polite">Not connected. The virtual simulator remains available below.</div>
-        <div id="isolated-terminal-host" class="isolated-terminal-host" role="application" aria-label="xterm.js terminal connected only to the isolated Bash PTY"></div>
-        <small>Only use this after reading the setup guide. The session has no network access, no mounted personal folders and no administrator privileges. Files are temporary and deleted on reset, destroy, expiry (30 minutes), or sidecar shutdown.</small>
+        <div id="isolated-terminal-host" class="isolated-terminal-host" role="application" aria-label="xterm.js terminal connected to the selected isolated CyberQuest Bash environment"></div>
+        <small>Bubblewrap has no network. Analyst containers are non-root, have no host mounts or engine socket, and can reach only internal lab services. Sessions expire after 30 minutes. Use Stop or Destroy to close the shell; reset the entire range to clear its temporary filesystem.</small>
       </section>
       <details class="cl-concept cl-simulator-panel">
         <summary>Optional beginner browser simulator — this is not Bash or a real Linux machine</summary>

@@ -22,7 +22,7 @@ The analyst runs as UID/GID 65532, has all Linux capabilities dropped, no-new-pr
 
 The supplied Nmap workflow has fixed targets (the Office Network service aliases web and records) and uses TCP connect scans (-sT); it does not accept arbitrary user-supplied targets. The TShark/tcpdump workflows use a saved PCAP with -r. The analyst image is not granted CAP_NET_RAW or CAP_NET_ADMIN for live packet capture or raw-packet scans.
 
-The analyst container is currently entered from a separate host terminal using docker compose exec or podman compose exec. The dedicated browser xterm.js-to-analyst-container PTY connection is not yet implemented. Do not claim the in-app xterm terminal is already attached to the analyst container.
+The Command Laboratory now includes an xterm.js provider selector for the fixed Office Network and Blue-team Incident analyst services. The sidecar attaches to the selected running analyst service using a local Compose exec PTY. This is implemented in source but still requires live acceptance for both ranges, keyboard I/O, resize, Ctrl+C, Stop, Reset, Destroy, expiry and cleanup. Do not claim it is runtime-verified until those checks pass.
 
 ### Synthetic IR-2026-014 case
 
@@ -34,7 +34,7 @@ The vulnerable profile endpoint intentionally omits object-level authorization. 
 
 ### Container/runtime caveats
 
-The analyst Dockerfile currently uses the debian:bookworm-slim tag rather than a pinned digest and version-locked apt package snapshot. For an immutable release, Copilot must resolve and pin the base-image digest, record installed package versions, rebuild, and rerun the runtime verification. The image and Compose changes in this feature branch have not yet been built and tested on the learner's own engine. Static YAML text is not proof of a running network boundary.
+The shared analyst Dockerfile is now pinned to the official Debian Bookworm 12.15 linux/amd64 manifest digest and the fixed APT snapshot `20261218T000000Z`. It records exact installed package versions in `/usr/share/cyberquest/build-manifest.txt`. The new image has not yet been built or tested on the learner's own engine. Static YAML text is not proof of a running network boundary. The host acceptance sequence is in `COPILOT_NEXT_STEPS.md`.
 
 ## Requirements before adding real execution
 
@@ -52,3 +52,12 @@ The analyst Dockerfile currently uses the debian:bookworm-slim tag rather than a
 - The current Bubblewrap runner is a Linux Python/Bash sandbox, not a Windows VM. The new Compose range runs genuine containers when a compatible local engine is present, but a container is not a VM. The Compose source has static policy tests; runtime isolation must be verified on the learner's installed engine and host. The local web workshop's `actor` query parameter is a teaching stand-in, not real authentication, and its reflected HTML preview is sandboxed with scripts and network disabled. Pyodide is available separately for browser practice only.
 
 Security testing must include negative tests that attempt to cross each boundary. A successful start is not proof of isolation.
+
+
+## Analyst-container terminal boundary
+
+The in-app terminal selector may attach to only the `analyst` service in the fixed Office Network or Blue-team Incident Compose manifest. The browser never supplies a Compose file, project name, container ID, host command, mount or image. The sidecar resolves a reviewed manifest from its allow-list and invokes local Compose exec through a PTY. The analyst container has no host mounts or engine socket, runs as UID/GID 65532, drops capabilities, has a read-only root and bounded tmpfs/resources, and connects only to its selected internal training network. Local Docker/Podman endpoints are required; remote contexts are rejected.
+
+## Windows / Active Directory VM boundary
+
+The Windows/AD lab is a manual Ubuntu/libvirt workflow. Its private libvirt network has no forwarding/NAT, and the helper creates only the fixed DC/client VMs on that network. Windows media and licenses are supplied by the learner. No VM manager or arbitrary hypervisor API is exposed to the browser or sidecar. Inspect guest NICs and libvirt network XML before every exercise.
