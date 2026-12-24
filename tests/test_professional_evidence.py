@@ -31,4 +31,24 @@ class ProfessionalEvidenceTests(unittest.TestCase):
    self.assertTrue(row["success_after_failure_burst"])
    self.assertEqual(result["data_quality"],{"malformed_auth":0,"malformed_nginx":0,"malformed_jsonl":0})
    self.assertIn("not proof",result["interpretation"])
+
+ def test_real_bash_awk_and_hash_workflows(self):
+  scripts = ROOT / "labs" / "professional-scripts"
+  with tempfile.TemporaryDirectory() as temp:
+   output = Path(temp)
+   ssh = subprocess.run(["bash",str(scripts/"ssh-auth-summary.sh"),str(EVIDENCE/"logs/auth.log"),str(output/"ssh")],check=True,capture_output=True,text=True)
+   normalized = (output/"ssh"/"ssh-auth-normalized.tsv").read_text(encoding="utf-8")
+   self.assertEqual(normalized.count("\\tFAIL\\n"),4)
+   self.assertIn("198.51.100.35",ssh.stdout)
+   web = subprocess.run(["bash",str(scripts/"nginx-access-summary.sh"),str(EVIDENCE/"logs/nginx_access.log"),str(output/"web")],check=True,capture_output=True,text=True)
+   self.assertIn("2\\t401",web.stdout)
+   manifest = output/"SHA256SUMS"
+   subprocess.run(["bash",str(scripts/"hash-evidence.sh"),"create",str(EVIDENCE),str(manifest)],check=True,capture_output=True,text=True)
+   self.assertTrue(manifest.is_file())
+   verified = subprocess.run(["bash",str(scripts/"hash-evidence.sh"),"verify",str(EVIDENCE),str(manifest)],check=True,capture_output=True,text=True)
+   self.assertIn("OK",verified.stdout)
+   nmap_script = (scripts/"nmap-office-inventory.sh").read_text(encoding="utf-8")
+   self.assertIn("for target in web records",nmap_script)
+   self.assertIn("-sT",nmap_script)
+   self.assertNotIn("read -r target",nmap_script)
 if __name__=="__main__": unittest.main()
