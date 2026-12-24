@@ -6,6 +6,10 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 
 - [`CyberQuest learner handbook`](./LEARNER_HANDBOOK.md) — single chronological guide for setup, course order, Bash and Python labs, readiness checks, offline use, labs and troubleshooting.
 - [`README.md`](./README.md) — short overview of the application and its capability boundaries.
+- [`HOST_OS_GUIDE.md`](./HOST_OS_GUIDE.md) — choose Ubuntu or Kali, prepare a rootless container engine and verify the Linux host.
+- [`labs/PROFESSIONAL_REAL_WORLD_LABS.md`](./labs/PROFESSIONAL_REAL_WORLD_LABS.md) — genuine Bash and analyst-container workflows for SSH, Nginx, JSONL, PCAP, hashing and scoped Nmap.
+- [`labs/analyst-workstation/README.md`](./labs/analyst-workstation/README.md) — real Debian analyst workstation, tool boundaries, container access and offline image preparation.
+- [`labs/professional-evidence/IR-2026-014/README.md`](./labs/professional-evidence/IR-2026-014/README.md) — scope, evidence manifest, expected observations and reporting requirements for the synthetic incident case.
 - [`CAREER_PATHS_AND_RESOURCES.md`](./CAREER_PATHS_AND_RESOURCES.md) — comparison of eight careers, shared foundations and curated resources.
 - [`career-resource-packs/README.md`](./career-resource-packs/README.md) — index of eight local career handbooks.
 - [`EXPERT_TRACK.md`](./EXPERT_TRACK.md) — five levels of hands-on work from beginner to advanced, with a pass test for each.
