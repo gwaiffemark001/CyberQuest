@@ -42,8 +42,8 @@ class ContainerRangePolicyTests(unittest.TestCase):
             dockerfile,
             r"(?m)^FROM --platform=linux/amd64 debian:bookworm-20261218-slim@sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b$",
         )
-        self.assertIn("snapshot.debian.org/archive/debian/\${CQ_DEBIAN_SNAPSHOT}", dockerfile)
-        self.assertIn("snapshot.debian.org/archive/debian-security/\${CQ_DEBIAN_SNAPSHOT}", dockerfile)
+        self.assertIn("snapshot.debian.org/archive/debian/${CQ_DEBIAN_SNAPSHOT}", dockerfile)
+        self.assertIn("snapshot.debian.org/archive/debian-security/${CQ_DEBIAN_SNAPSHOT}", dockerfile)
         self.assertIn("dpkg-query -W", dockerfile)
         self.assertIn("build-manifest.txt", dockerfile)
 
