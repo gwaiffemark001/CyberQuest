@@ -92,6 +92,10 @@ bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"
 
 The script uses the fixed Compose service aliases `web` and `records`, checks that they resolve on the internal lab DNS and then uses `-sT` TCP connect scanning, limited service detection and conservative timeouts. It does not accept arbitrary user-supplied targets. A responding port is not automatically a vulnerability.
 
+## Beginner case CQ-IR-004 — SSH authentication and web access triage
+
+A smaller starter dataset is bundled at `labs/real-world/evidence/auth-incident/` and copied into the existing shared analyst image at `/lab/evidence/CQ-IR-004`. It is not a second Compose environment. Start Office Network, enter the existing analyst workstation and follow `labs/real-world/workflows/auth-incident.md`. The case introduces integrity verification, line counts, GNU Awk aggregation by source/account, Nginx status review, a Python JSON summary and careful separation of observations from hypotheses. The script and tests are part of the root test suite. This complements the richer IR-2026-014 evidence set.
+
 ## Professional reporting
 
 Separate observed facts (file, line, timestamp and command), interpretation and alternative explanations, confidence and its basis, potential impact, missing evidence, and proportionate next action. Never attribute an address to a person or country using synthetic records. A successful SSH key authentication is not an intrusion unless the key, account, source and timing are shown to be unauthorized.
