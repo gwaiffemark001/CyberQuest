@@ -79,3 +79,8 @@ A strong cloud security practitioner can explain shared responsibility for the s
 ## Offline references already in the project
 
 Use cloud lessons in the core curriculum, Python JSON/CSV exercises, the `engineer-cloud-identity` Expert module and this handbook's synthetic configuration review. Provider-specific labs and accounts are optional. When using a real cloud tenant, create a dedicated low-privilege sandbox with budget alerts and explicit owner approval; never place production credentials in CyberQuest.
+
+
+## Professional cloud review boundary
+
+CyberQuest currently teaches cloud-security concepts through offline lessons and synthetic configuration examples; it does not provision a real AWS/Azure tenant or include cloud credentials. Use the [cloud IAM review template](../labs/professional-workflows/report-templates/cloud-iam-review.md) to document identity scope, read-only audit permissions, least privilege, public exposure, audit logging, findings and retest. AWS CLI, Azure CLI, Terraform, Prowler and Checkov are optional and are not bundled by default; use a dedicated approved sandbox, temporary least-privilege identities and budget alerts before any real provider exercise. Label design work as design work, not a completed live cloud audit.

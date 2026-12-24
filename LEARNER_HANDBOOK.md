@@ -412,3 +412,10 @@ These checks validate the code and static lab policies available in the checkout
 - [`labs/ranges/office-network/README.md`](./labs/ranges/office-network/README.md) — container range lifecycle and offline image preparation.
 - [`TERMINAL_ARCHITECTURE.md`](./TERMINAL_ARCHITECTURE.md) — simulator, real Bash and Python execution differences.
 - [`COPILOT_SETUP_REQUIRED.md`](./COPILOT_SETUP_REQUIRED.md) — development milestones that need additional host capabilities.
+
+
+## Professional tool practice and portfolio evidence
+
+Use [PROFESSIONAL_TOOLKIT.md](./PROFESSIONAL_TOOLKIT.md) to see which tools are actually bundled in the Debian analyst workstation and which require separate installation. Run the local tool inventory before beginning a case. Follow [labs/professional-workflows/README.md](./labs/professional-workflows/README.md) for SOC, DFIR, vulnerability, network and web-security workflows. Save evidence, exact commands, tool versions, findings, remediation and retest output under the lab report directory.
+
+For job preparation, build work samples with [PROFESSIONAL_PORTFOLIO_GUIDE.md](./PROFESSIONAL_PORTFOLIO_GUIDE.md). Be honest about synthetic lab work and clearly distinguish it from production experience. A finished portfolio artifact should show authorization/scope, repeatable method, source evidence, limitations, business impact, remediation and verification.

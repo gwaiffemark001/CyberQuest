@@ -1,28 +1,70 @@
-# CyberQuest v6 — current Copilot continuation instructions
+# CyberQuest — Copilot continuation and local polish instructions
 
-This file supersedes the original v5 task list. The current implementation state is recorded in `IMPLEMENTATION_STATUS.md`; the detailed host-dependent specification is `COPILOT_EXPERT_RANGE_HANDOFF.md`.
+This document describes the remaining work after PR #5 (consolidated workstation and investigation cases) and PR #6 (sandbox/test repairs), plus the professional-toolkit expansion on the existing `update` branch.
 
-## Do not recreate existing work
+## Repository working rule
 
-The current package already contains the integrated Expert Track (20 modules / five levels), eight offline career handbooks, the bundled Pyodide browser runtime, xterm.js and the existing Linux sidecar, a loopback vulnerable web workshop, and two fixed three-container Compose scenarios (Office Network and Blue-team Incident). The professional-real-world-labs feature branch adds a real Debian analyst workstation, the IR-2026-014 evidence case and scripts, a session-protected IDOR example, and a separate Ubuntu/Kali host guide. These changes are in PR #2 and are not yet merged to main. Preserve all existing course content and progress data.
+- Do not create branches. The only working branch is `update`; `main` is the merge target.
+- The owner permits multiple pull requests, but every future commit for this work must be pushed to `update`.
+- Open any follow-up PR with base `main` and compare/head `update`. Never create a differently named branch.
+- Do not force-push or rewrite history. Fetch, inspect the current heads and use a normal fast-forward update.
+- Do not remove user data, untracked files or local configuration without checking what they contain first.
 
-## Remaining priorities
+## Current project capabilities
 
-1. **Complete review and validation of PR #2** (https://github.com/gwaiffemark001/CyberQuest/pull/2). Do not merge it while checks are red or the workstation image is unverified. The new Actions workflow currently reports failed jobs with no assigned runner and no recorded steps/log output; determine whether repository Actions/runner execution is available, then run equivalent local checks if required. Record actual outcomes in IMPLEMENTATION_STATUS.md.
-2. **Build and verify the new analyst workstation on a real host.** On Ubuntu, build both Compose images with rootless Podman (preferred) and, separately, Docker if installed. Validate internal service DNS, analyst-to-service connectivity, loopback port publishing, non-root UID/GID, dropped capabilities, read-only filesystem, effective PID limits and report writes to /tmp. The earlier v6 Podman checks do not verify the new Debian image. Do not weaken isolation to make a test pass.
-3. **Pin release image inputs.** The shared analyst Dockerfile currently uses debian:bookworm-slim and live APT repositories. Resolve the base-image digest, record package versions or use a dated package snapshot, rebuild both analyst images, rerun tests, and export/hash a matching offline image archive before calling the workstation reproducible.
-4. **Finish the analyst terminal integration.** The genuine Bash PTY and the analyst Compose workstation are currently separate: learners enter the latter from a host terminal with docker compose exec analyst bash or podman compose exec analyst bash. If adding an in-app xterm.js connection, make the sidecar attach only to the fixed analyst service of the two allow-listed ranges, use a real PTY, enforce session TTL and resource limits, verify read-only evidence and preserve the current no-socket/no-arbitrary-command boundary.
-5. **Resolve the existing Docker host-port issue.** Earlier Docker Engine checks built the ranges and reached internal services, but host ports 8088/8090 did not publish correctly and Blue-team health remained starting. Retest with the new image and current Docker networking/firewall backend. Keep loopback-only publishing and internal networks; do not grant root-equivalent Docker socket access to the browser.
-6. **Verify the Linux desktop release on a clean recipient machine.** The .deb and sidecar passed development-host checks, but a clean recipient install and authenticated action in the actual Tauri webview remain unverified. Run the Windows MSI workflow on Windows; do not claim Windows sidecar or native shell support until implemented and tested.
-7. **Keep larger virtualization work separate.** Windows/Active Directory, multi-machine Linux infrastructure, reverse-engineering VM and hypervisor providers need allow-listed provider APIs, supported host capability detection, learner-supplied licensed media, snapshots/revert, cleanup and true multi-VM runtime tests. Simulated exercises must be clearly labeled when VMs are unavailable.
-8. **Complete manual accessibility and offline checks.** The automated browser matrix passed previously, but manual screen-reader/visual checks and import of offline container-image archives remain. Re-run the browser matrix only when browser-facing code changes.
+- Offline academy with common foundations, eight specialist career routes and an integrated Expert Track.
+- Real Linux Bash PTY and isolated Python runner using Bubblewrap on compatible Linux hosts.
+- Two fixed, internal-only three-container ranges: Office Network and Blue-team Incident.
+- Shared Debian analyst workstation with Bash/GNU tools, Git, ripgrep, SQLite, Nmap, TShark, tcpdump, YARA, Python and offline analysis scripts.
+- Synthetic IR-2026-014 and CQ-IR-004 investigation data, plus a synthetic vulnerability register.
+- Local web security workshop with intentionally vulnerable examples and corrected server-side examples.
+- Local tool inventory, IOC extraction, transparent synthetic vulnerability triage, SSH/Nginx summaries, evidence hashing, saved-PCAP summaries, fixed-alias Nmap inventory and cross-source correlation.
+- Professional toolkit, role-to-tool matrix, job-style workflows, report templates and portfolio guide.
 
-## Required work discipline
+## First task — run the current suite after merging the update PR
 
-- Read `IMPLEMENTATION_STATUS.md`, `COPILOT_EXPERT_RANGE_HANDOFF.md`, `LAB_SECURITY.md` and `VIRTUALIZATION_SETUP.md` before coding.
-- Inspect actual source before editing; do not rely on old v5 notes.
-- Do not expose arbitrary shell execution, arbitrary Compose paths, Docker sockets or user-supplied VM commands through the browser.
-- Keep all targets local and isolated. Never test public systems from a lab.
-- Preserve existing course progress and include database migrations for future changes.
-- Run `npm run check:js`, `npm run check:python` and `npm test` after changes. Add host integration tests only when the corresponding engine is actually available; otherwise mark them skipped with an explicit reason.
-- Update `IMPLEMENTATION_STATUS.md` and `COPILOT_IMPLEMENTATION_LOG.md` with actual work and test outcomes.
+Use the learner's own Ubuntu host:
+
+~~~bash
+git switch main
+git pull --ff-only origin main
+git status --short
+npm ci
+npm run check:js
+npm run check:python
+npm test
+~~~
+
+If the generated stray directory beginning with the literal text `${2:-` still appears, inspect it first. It was produced by an earlier Nginx output-path bug. Only remove that exact generated path after confirming it contains no learner data.
+
+Do not change a security test merely to make it pass. For PTY failures, capture the actual terminal output, cursor offsets, command echo and shell prompt sequence. Do not weaken network isolation or expose host files.
+
+## High-priority engineering tasks still not complete
+
+1. **In-app analyst-container PTY integration.** The current xterm.js terminal is a real Bash PTY in Bubblewrap, while the more complete Nmap/TShark workstation is entered from a separate host terminal using Compose exec. Implement a narrow authenticated sidecar API for the fixed analyst container terminal only if it can be done without exposing the engine socket, arbitrary container IDs, arbitrary commands, arbitrary Compose manifests or host mounts. Add tests for authentication, origin checks, lifecycle, timeout, output/input limits, fixed range selection, cleanup and failure states. Keep the current host-terminal path as a fallback until the new path passes on Linux.
+2. **Reproducible workstation build.** Pin the Debian base image to an immutable digest, record exact package versions and an APT snapshot date, generate a build manifest/SBOM, and rebuild both ranges. Verify architecture compatibility and the offline export/load path.
+3. **Container/host validation.** On the learner's selected Linux host, build, start and stop both ranges using the in-app range manager. Verify internal DNS, health, loopback publishing, UID/GID, effective capabilities, read-only roots, resource limits, no host mounts, and cleanup. Run all analyst scripts and compare outputs with the synthetic expected results.
+4. **Advanced environments.** Windows/Active Directory VMs, multi-host enterprise ranges, memory/disk forensics VMs and reverse-engineering environments require a separate provider design, licensed guest media, snapshots/revert, bounded resources and host-specific runtime tests. Do not describe them as implemented until they can be provisioned and tested.
+5. **Desktop and browser polish.** Re-run Playwright and accessibility tests after UI changes. Validate keyboard use, screen-reader labels, terminal resize, stale-session handling, offline reload and a clean Linux recipient install. Windows MSI and native Windows sidecar support remain separate work.
+
+## Professional learning-content quality bar
+
+For any new workflow or lesson:
+- identify the role task and prerequisites;
+- state authorization/scope, environment and safe reset method;
+- use supplied synthetic evidence or a local target;
+- explain each tool's purpose, exact command/query, important options and expected output;
+- include common failure modes and alternative explanations;
+- require evidence references, report, remediation and retest;
+- distinguish what is installed from optional tools and design exercises;
+- link authoritative, current resources and record the edition/access date where useful;
+- add offline cache/index entries and tests for every new Markdown file and local asset.
+
+## Verification and reporting discipline
+
+- Run `npm run check:js`, `npm run check:python`, `npm run check:shell` and `npm test`.
+- Run Compose config checks and both real image builds on an engine-enabled host.
+- Never mark a container, VM, YARA rule, tool integration or desktop package verified from source inspection alone.
+- Record exact test counts and skips; distinguish environment limitations from source failures.
+- Update `IMPLEMENTATION_STATUS.md`, `CyberQuest_Implementation_Status.md`, `COPILOT_IMPLEMENTATION_LOG.md`, `PACKAGE_MANIFEST.md` and `DOCUMENTATION_INDEX.md` together when the facts change.
+- Open subsequent pull requests from `update` to `main`; do not create another branch.

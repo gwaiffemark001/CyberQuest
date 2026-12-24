@@ -1,0 +1,6 @@
+CYBERQUEST SYNTHETIC TRAINING ARTIFACT
+Case: IR-2026-014
+Classification: harmless training text, not malware
+Marker: CQ-TRAINING-INDICATOR-POWERSHELL-DOWNLOAD
+Purpose: validate a local YARA rule and demonstrate evidence references.
+No executable content is present in this file.

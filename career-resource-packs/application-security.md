@@ -80,3 +80,8 @@ A strong AppSec practitioner can explain how the bug arises in source code, iden
 ## Offline references already in the project
 
 Use local OWASP materials in `offline-library/`, the web foundations and appsec modules, and Expert modules `web-app-mapping`, `web-access-control-injection`, `web-remediation-verification` and `engineer-threat-model-asvs`. PortSwigger Web Security Academy and OWASP ASVS are useful further references, but external sites are supplementary; the bundled app and local exercises are the offline core.
+
+
+## Professional AppSec workflow and deliverables
+
+Use the local vulnerable/fixed web-security lab to compare SQL injection, object-level authorization, output encoding and session handling. Use the [professional toolkit](../PROFESSIONAL_TOOLKIT.md) to separate bundled Git/Python tools from optional Semgrep, Gitleaks, Trivy, OWASP ZAP and Burp Suite. Those optional products are not installed or connected by default. For each issue, preserve a minimal request/response, explain the code-level root cause, produce a fix, add a regression test and demonstrate the corrected result. Use the [security finding template](../labs/professional-workflows/report-templates/security-finding.md) and include a sanitized code-review artifact in the portfolio.

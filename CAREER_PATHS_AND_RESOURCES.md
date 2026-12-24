@@ -87,3 +87,9 @@ Each career record should include at minimum:
 - Curated resources with title, provider, URL, access conditions, intended level, purpose and instructions for using the resource.
 
 Keep resource descriptions original. Link to official documentation or original training providers. Never copy proprietary course lessons or solutions.
+
+## Professional tools and portfolio work
+
+After reviewing the eight career routes, use `PROFESSIONAL_TOOLKIT.md` to distinguish tools included in the analyst workstation from optional tools that require separate installation. `labs/professional-workflows/role-to-tool-matrix.md` maps each career to typical tasks, tools and expected work products. The SOC/DFIR, network and vulnerability workflows use synthetic evidence and real Linux utilities; cloud reviews remain design/synthetic exercises until an approved cloud tenant exists.
+
+Use `PROFESSIONAL_PORTFOLIO_GUIDE.md` to turn finished labs into sanitized work samples. Each portfolio item should show authorization/scope, reproducible method, evidence references, limitations, risk reasoning, remediation and retest—not just a tool name or screenshot.

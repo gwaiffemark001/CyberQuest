@@ -357,14 +357,14 @@ class SidecarUnitTests(unittest.TestCase):
                     "else echo other-session-hidden; fi\n"
                     "if [ -S /run/docker.sock ]; then echo socket-visible; else echo socket-hidden; fi\n"
                     "python3 -c 'import socket; s=socket.socket(); s.settimeout(.2); "
-                    "exec(\"try:\\n s.connect((\\\"203.0.113.1\\\", 80))\\n print(\\\"network-visible\\\")\\n"
-                    "except OSError:\\n print(\\\"network-blocked\\\")\\nfinally:\\n s.close()\")'\n"
+                    "code=s.connect_ex((\"203.0.113.1\", 80)); "
+                    "print(\"network-blocked\" if code else \"network-visible\"); s.close()'\n"
                 )
                 manager.send_input(session_id, {"text": secret_command})
                 cursor = identity_result["cursor"]
                 received = ""
                 deadline = time.monotonic() + 3
-                while time.monotonic() < deadline and "cyberquest$ " not in received:
+                while time.monotonic() < deadline and "\r\nnetwork-blocked\r\n" not in received:
                     result = manager.poll(session_id, {"cursor": cursor, "waitMs": 250})
                     cursor = result["cursor"]
                     received += result["output"]

@@ -5,7 +5,7 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
   exit 64
 fi
 log_file=$1
-output_dir=\${2:-/tmp/reports/IR-2026-014}
+output_dir=${2:-${TMPDIR:-/tmp}/reports/IR-2026-014}
 [[ -f "$log_file" && -r "$log_file" ]] || {
   printf 'Readable log file required: %s\n' "$log_file" >&2
   exit 66

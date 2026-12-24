@@ -83,3 +83,8 @@ A strong examiner preserves originals, records reproducible steps, identifies ti
 ## Offline references already in the project
 
 Use Python file handling, hashing, log analysis, networking and Expert modules `dfir-evidence-acquisition`, `defender-incident-timeline` and `expert-enterprise-capstone`. Optional tools such as Autopsy, The Sleuth Kit, Volatility and Plaso are not bundled; install from official sources only, record version/licence/hash, and practise first on supplied or purpose-built sample data.
+
+
+## Professional evidence workflow and portfolio
+
+Follow the IR-2026-014 SOC/DFIR steps in [professional workflows](../labs/professional-workflows/README.md). The analyst workstation includes SHA-256, YARA, TShark, tcpdump, file and Python tools for the supplied harmless evidence. Use the [chain-of-custody template](../labs/professional-workflows/report-templates/chain-of-custody.csv), preserve original files, record tool versions and timezones, and analyse working copies. The included YARA rule only matches a harmless training marker; a match is not proof of malware or execution. Produce an evidence inventory, hash manifest, normalized timeline and incident report with limitations and alternative explanations.

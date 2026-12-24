@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, shutil, struct, subprocess, sys, tempfile, unittest
+import json, os, shutil, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 EVIDENCE=ROOT/"labs/professional-evidence/IR-2026-014"
@@ -32,6 +32,14 @@ class ProfessionalEvidenceTests(unittest.TestCase):
    self.assertEqual(result["data_quality"],{"malformed_auth":0,"malformed_nginx":0,"malformed_jsonl":0,"malformed_dns":0})
    self.assertIn("not proof",result["interpretation"])
 
+
+ @unittest.skipUnless(shutil.which("yara"), "YARA is not installed on this host")
+ def test_yara_training_rule_matches_harmless_sample(self):
+  rule = EVIDENCE / "rules/training-marker.yar"
+  sample = EVIDENCE / "host/training-artifact.txt"
+  result = subprocess.run(["yara", str(rule), str(sample)], check=True, capture_output=True, text=True)
+  self.assertIn("CyberQuest_Synthetic_Training_Marker", result.stdout)
+
  def test_hash_manifest_must_be_outside_evidence(self):
   script = ROOT / "labs" / "professional-scripts" / "hash-evidence.sh"
   with tempfile.TemporaryDirectory() as temp:
@@ -42,6 +50,18 @@ class ProfessionalEvidenceTests(unittest.TestCase):
    self.assertEqual(result.returncode,64)
    self.assertIn("outside the evidence source directory",result.stderr)
    self.assertFalse(inside.parent.exists())
+ def test_nginx_script_default_output_directory_is_expanded(self):
+  script = ROOT / "labs" / "professional-scripts" / "nginx-access-summary.sh"
+  with tempfile.TemporaryDirectory() as temp:
+   env = {**os.environ, "TMPDIR": temp}
+   subprocess.run(
+    ["bash", str(script), str(EVIDENCE / "logs/nginx_access.log")],
+    check=True, capture_output=True, text=True, env=env, cwd=temp
+   )
+   report = Path(temp) / "reports" / "IR-2026-014" / "nginx-summary.txt"
+   self.assertTrue(report.is_file())
+   self.assertIn("2\t401", report.read_text(encoding="utf-8"))
+
  def test_real_bash_awk_and_hash_workflows(self):
   scripts = ROOT / "labs" / "professional-scripts"
   with tempfile.TemporaryDirectory() as temp:

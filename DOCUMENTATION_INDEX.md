@@ -37,6 +37,34 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 - [`labs/real-world/README.md`](./labs/real-world/README.md) — beginner SSH/web investigation using the shared real Linux analyst workstation.
 - [`labs/real-world/workflows/auth-incident.md`](./labs/real-world/workflows/auth-incident.md) — command-by-command investigation workflow and limitations.
 
+- [`PROFESSIONAL_TOOLKIT.md`](./PROFESSIONAL_TOOLKIT.md) — bundled versus optional security tools, safe usage boundaries, role-to-tool guidance and authoritative technical references.
+
+- [`PROFESSIONAL_PORTFOLIO_GUIDE.md`](./PROFESSIONAL_PORTFOLIO_GUIDE.md) — role-based portfolio projects, evidence standards, assessment rubric and interview preparation.
+
+- [`labs/professional-workflows/README.md`](./labs/professional-workflows/README.md) — step-by-step SOC, vulnerability, network, AppSec, DFIR, cloud and GRC workflows with expected work products.
+
+- [`labs/professional-workflows/role-to-tool-matrix.md`](./labs/professional-workflows/role-to-tool-matrix.md) — maps eight cybersecurity career routes to bundled/optional tools and portfolio evidence.
+
+- [`labs/professional-evidence/vulnerability-management/README.md`](./labs/professional-evidence/vulnerability-management/README.md) — synthetic vulnerability register, fields, transparent scoring caveats and exercises.
+
+- [`labs/professional-workflows/report-templates/security-finding.md`](./labs/professional-workflows/report-templates/security-finding.md) — reproducible security-finding report with scope, evidence, impact, remediation and retest.
+
+- [`labs/professional-workflows/report-templates/incident-report.md`](./labs/professional-workflows/report-templates/incident-report.md) — incident response report and UTC timeline template.
+
+- [`labs/professional-workflows/report-templates/chain-of-custody.csv`](./labs/professional-workflows/report-templates/chain-of-custody.csv) — evidence acquisition, handling, integrity and access register.
+
+- [`labs/professional-workflows/report-templates/vulnerability-exception.md`](./labs/professional-workflows/report-templates/vulnerability-exception.md) — time-bound risk exception, compensating controls and approval template.
+
+- [`labs/professional-workflows/report-templates/cloud-iam-review.md`](./labs/professional-workflows/report-templates/cloud-iam-review.md) — cloud identity and configuration review template for an authorized sandbox.
+
+- [`labs/professional-workflows/portfolio-submission-checklist.md`](./labs/professional-workflows/portfolio-submission-checklist.md) — checklist for sanitized, reproducible cybersecurity work samples.
+
+- [`labs/professional-evidence/IR-2026-014/rules/README.md`](./labs/professional-evidence/IR-2026-014/rules/README.md) — scope and safe interpretation of the harmless YARA training marker.
+
+- [`labs/real-world/evidence/auth-incident/CASE_NOTES.md`](./labs/real-world/evidence/auth-incident/CASE_NOTES.md) — beginner case notes, scope, synthetic context and expected evidence observations.
+
+- [`labs/real-world/tests/acceptance.md`](./labs/real-world/tests/acceptance.md) — acceptance criteria for the CQ-IR-004 starter investigation.
+
 ## Lab and technical reference
 
 - [`DOCKER_SETUP.md`](./DOCKER_SETUP.md) — setup, isolation checks and offline preparation for both current container ranges.

@@ -160,3 +160,17 @@ For Podman, use podman save and podman load. Do not load images from an unknown 
 The manifests include internal-only networks, loopback-only published ports, non-root users, capability drops, no-new-privileges, read-only root filesystems, bounded tmpfs and resource/PID limits. These are necessary settings, not proof of runtime isolation. Verify both ranges with your own engine and host before using them. Do not add privileged mode, host networking, host PID, host path mounts, a Docker socket, extra capabilities or public targets.
 
 The analyst workstation is a real container, not a VM. Windows VMs, an Active Directory domain, additional enterprise topologies and desktop-sidecar work remain separate host-dependent tasks in COPILOT_EXPERT_RANGE_HANDOFF.md.
+
+## Analyst workstation toolset
+
+The shared Debian Bookworm analyst image includes Bash, Git, GNU core utilities, GNU grep/ripgrep/Awk/sed, findutils, SQLite, jq, iproute2, DNS tools, curl/wget/netcat, Nmap, TShark, tcpdump, YARA, OpenSSL, xxd, file, Python 3, lsof and strace. The exact installation list is in `labs/analyst-workstation/Dockerfile`.
+
+Inside the container, run:
+
+~~~bash
+python3 /lab-tools/tool-inventory.py --output-dir /tmp/reports/tool-inventory
+~~~
+
+This reports the installed tools and any missing required packages. Optional products such as Semgrep, Gitleaks, Trivy, Suricata, Zeek, Burp Suite, OWASP ZAP, AWS/Azure CLIs, Terraform and Checkov are not part of the base image. They require a separate, approved installation and validation.
+
+The full job-oriented exercise sequence is in `labs/professional-workflows/README.md`. The image contains only local synthetic data and has no host filesystem mounts, container socket or permission for live packet capture. Do not make it privileged or attach it to public networks to enable optional tools.

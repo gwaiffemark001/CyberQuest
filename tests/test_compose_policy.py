@@ -38,7 +38,7 @@ class ComposeIsolationPolicyTests(unittest.TestCase):
 
     def test_workstation_contains_real_tools_and_restricts_live_capture(self):
         dockerfile = (ROOT / "labs/analyst-workstation/Dockerfile").read_text(encoding="utf-8")
-        for package in ("bash", "coreutils", "findutils", "grep", "gawk", "jq", "nmap", "tshark", "tcpdump", "python3"):
+        for package in ("bash", "git", "coreutils", "findutils", "grep", "ripgrep", "gawk", "jq", "sqlite3", "yara", "nmap", "tshark", "tcpdump", "python3"):
             self.assertIn(package, dockerfile)
         self.assertIn("USER 65532:65532", dockerfile)
         self.assertIn("chmod -R a-w /lab/evidence", dockerfile)

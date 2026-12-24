@@ -83,3 +83,8 @@ A strong tester can show authorization and scope, explain each tool argument, re
 ## Offline references already in the project
 
 Use the networking, Linux, web foundations, application security, Python and Expert Track modules `network-service-verification`, `web-app-mapping`, `web-access-control-injection`, `web-remediation-verification`, `engineer-active-directory-audit` and `expert-enterprise-capstone`. Optional tools such as Nmap, Wireshark and Burp Suite must be obtained from their official sources and used only against the local packaged target or another explicitly authorized system.
+
+
+## Professional testing workflow and reporting
+
+Use the [professional toolkit](../PROFESSIONAL_TOOLKIT.md) to distinguish Nmap and curl tools actually included in the analyst workstation from optional tools such as Burp Suite, OWASP ZAP, ffuf and sqlmap. Practise only against the local CyberQuest web-security target and the fixed internal range aliases. Begin with authorization and rules of engagement, record target scope, reproduce a single issue, capture minimal request/response evidence, explain preconditions and impact, recommend a root-cause fix, add a regression test and retest. Use the [security finding template](../labs/professional-workflows/report-templates/security-finding.md). A scanner result or open port alone is not a confirmed vulnerability.

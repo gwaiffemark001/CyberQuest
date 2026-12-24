@@ -116,3 +116,15 @@ A smaller starter dataset is bundled at `labs/real-world/evidence/auth-incident/
 ## Professional reporting
 
 Separate observed facts (file, line, timestamp and command), interpretation and alternative explanations, confidence and its basis, potential impact, missing evidence, and proportionate next action. Never attribute an address to a person or country using synthetic records. A successful SSH key authentication is not an intrusion unless the key, account, source and timing are shown to be unauthorized.
+
+## Additional professional tools and workflows
+
+The shared analyst image now includes Git, ripgrep, SQLite and YARA in addition to Bash/GNU tools, Python, Nmap, TShark and tcpdump. The local `tool-inventory.py` reports actual executable presence/version and distinguishes required workstation tools from optional tools. New offline scripts provide candidate IOC extraction with source-line references and transparent synthetic vulnerability triage.
+
+A harmless YARA training rule under the IR-2026-014 evidence tree matches a training marker only. A match does not establish malware or execution. The synthetic vulnerability-management register uses invented SIM identifiers and synthetic KEV/EPSS fields; use current authoritative feeds and vendor advisories for real tickets.
+
+For full workflows and job-oriented artifacts, read:
+- `PROFESSIONAL_TOOLKIT.md` — bundled vs optional tools and authoritative references.
+- `labs/professional-workflows/README.md` — SOC/DFIR, web, network and vulnerability-management command sequences.
+- `labs/professional-workflows/report-templates/` — incident, security-finding, chain-of-custody, exception and cloud IAM templates.
+- `PROFESSIONAL_PORTFOLIO_GUIDE.md` — role-based portfolio projects and review standards.
