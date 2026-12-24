@@ -1,0 +1,8 @@
+192.0.2.44 - - [18/Nov/2026:08:00:04 +0000] "GET / HTTP/1.1" 200 612 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0"
+198.51.100.35 - - [18/Nov/2026:08:01:58 +0000] "GET / HTTP/1.1" 200 612 "-" "CyberQuest-Lab/1.0"
+198.51.100.35 - - [18/Nov/2026:08:02:03 +0000] "GET /robots.txt HTTP/1.1" 404 153 "-" "CyberQuest-Lab/1.0"
+198.51.100.35 - - [18/Nov/2026:08:02:07 +0000] "GET /admin HTTP/1.1" 401 188 "-" "CyberQuest-Lab/1.0"
+198.51.100.35 - - [18/Nov/2026:08:02:10 +0000] "GET /wp-login.php HTTP/1.1" 404 153 "-" "CyberQuest-Lab/1.0"
+198.51.100.35 - - [18/Nov/2026:08:02:15 +0000] "GET /admin HTTP/1.1" 401 188 "-" "CyberQuest-Lab/1.0"
+198.51.100.35 - - [18/Nov/2026:08:08:20 +0000] "GET /health HTTP/1.1" 200 48 "-" "CyberQuest-Lab/1.0"
+192.0.2.44 - - [18/Nov/2026:08:07:20 +0000] "GET /dashboard HTTP/1.1" 200 2048 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0"

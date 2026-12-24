@@ -1,0 +1,2 @@
+2026-11-18T08:02:11.000Z resolver=training-dns client=198.51.100.35 query=portal.training.example.test type=A answer=192.0.2.10 rcode=NOERROR
+2026-11-18T08:07:18.000Z resolver=training-dns client=192.0.2.44 query=portal.training.example.test type=A answer=192.0.2.10 rcode=NOERROR

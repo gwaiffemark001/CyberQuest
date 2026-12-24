@@ -9,12 +9,10 @@ services:
       CQ_LAB_CONTAINER: "1"
       CQ_LAB_PORT: "8080"
       PYTHONDONTWRITEBYTECODE: "1"
-    ports:
-      - "127.0.0.1:8088:8080"
+    ports: ["127.0.0.1:8088:8080"]
     networks: [training]
     read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 64
@@ -24,12 +22,11 @@ services:
     init: true
     restart: "no"
     healthcheck:
-      test: ["CMD", "python", "/app/healthcheck.py"]
+      test: ["CMD","python","/app/healthcheck.py"]
       interval: 15s
       start_period: 15s
       timeout: 3s
       retries: 3
-
   records:
     image: cyberquest/office-records:1.0
     build:
@@ -37,8 +34,7 @@ services:
     networks: [training]
     expose: ["9000"]
     read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=8m
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=8m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 48
@@ -47,25 +43,25 @@ services:
     user: "65532:65532"
     init: true
     restart: "no"
-
   analyst:
-    image: cyberquest/office-analyst:1.0
+    image: cyberquest/office-analyst:2.0
     build:
-      context: ./analyst
+      context: ../../..
+      dockerfile: labs/analyst-workstation/Dockerfile
+      args:
+        CQ_RANGE: office-network
     networks: [training]
-    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    command: ["/usr/bin/sleep","infinity"]
     read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=8m
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 48
-    mem_limit: 128m
-    cpus: 0.25
+    mem_limit: 384m
+    cpus: 0.50
     user: "65532:65532"
     init: true
     restart: "no"
-
 networks:
   training:
     internal: true
