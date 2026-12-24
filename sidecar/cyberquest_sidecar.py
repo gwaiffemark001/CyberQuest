@@ -180,8 +180,6 @@ class PythonLabManager:
             self.bwrap,
             "--die-with-parent",
             "--unshare-all",
-            "--hostname",
-            "cq-linux-lab",
             "--cap-drop",
             "ALL",
             "--ro-bind",
@@ -216,11 +214,6 @@ class PythonLabManager:
                 "--dir",
                 "/home/cyberquest",
                 "--dir",
-                "/etc",
-                "--ro-bind",
-                str(self._seed_system_etc(workspace)),
-                "/etc",
-                "--dir",
                 "/workspace",
                 "--bind",
                 str(workspace),
@@ -231,21 +224,6 @@ class PythonLabManager:
                 "--setenv",
                 "HOME",
                 "/home/cyberquest",
-                "--setenv",
-                "USER",
-                "cq-sandbox",
-                "--setenv",
-                "LOGNAME",
-                "cq-sandbox",
-                "--setenv",
-                "HOSTNAME",
-                "cq-linux-lab",
-                "--setenv",
-                "SHELL",
-                "/usr/bin/bash",
-                "--setenv",
-                "LANG",
-                "C.UTF-8",
                 "--setenv",
                 "PATH",
                 "/usr/bin:/bin",
@@ -655,8 +633,8 @@ class TerminalLabManager:
         (workspace / "README.txt").write_text(
             (workspace / "README.txt").read_text(encoding="utf-8")
             + "\nProfessional synthetic case: evidence/IR-2026-014/\n"
-            + "Analysis scripts: tools/ (run shell scripts with bash tools/name.sh).\\n"
-            + "Nmap and TShark are provided in the analyst container, not guaranteed in this minimal host sandbox.\\n",
+            + "Analysis scripts: tools/ (run shell scripts with bash tools/name.sh).\n"
+            + "Nmap and TShark are provided in the analyst container, not guaranteed in this minimal host sandbox.\n",
             encoding="utf-8",
         )
 
@@ -692,6 +670,8 @@ class TerminalLabManager:
             self.bwrap,
             "--die-with-parent",
             "--unshare-all",
+            "--hostname",
+            "cq-linux-lab",
             "--cap-drop",
             "ALL",
             "--ro-bind",
@@ -714,6 +694,11 @@ class TerminalLabManager:
                 "--dir",
                 "/home/cyberquest",
                 "--dir",
+                "/etc",
+                "--ro-bind",
+                str(self._seed_system_etc(workspace)),
+                "/etc",
+                "--dir",
                 "/workspace",
                 "--bind",
                 str(workspace),
@@ -725,6 +710,18 @@ class TerminalLabManager:
                 "HOME",
                 "/home/cyberquest",
                 "--setenv",
+                "USER",
+                "cq-sandbox",
+                "--setenv",
+                "LOGNAME",
+                "cq-sandbox",
+                "--setenv",
+                "SHELL",
+                "/usr/bin/bash",
+                "--setenv",
+                "LANG",
+                "C.UTF-8",
+                "--setenv",
                 "PATH",
                 "/usr/bin:/bin",
                 "--setenv",
@@ -733,9 +730,6 @@ class TerminalLabManager:
                 "--setenv",
                 "PS1",
                 "cyberquest$ ",
-                "--setenv",
-                "LC_ALL",
-                "C.UTF-8",
                 "--setenv",
                 "CQ_PROCESS_LIMIT",
                 str(PythonLabManager._process_limit() + 64),
@@ -1130,6 +1124,7 @@ class TerminalLabManager:
             timer.cancel()
         self._terminate(session)
         shutil.rmtree(session["workspace"], ignore_errors=True)
+        shutil.rmtree(self._system_etc_path(session["workspace"]), ignore_errors=True)
         return {"id": session_id, "state": "destroyed"}
 
     def close(self) -> None:
