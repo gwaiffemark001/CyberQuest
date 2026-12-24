@@ -1971,8 +1971,9 @@ function syncIsolatedTerminalControls() {
       : !connected || (["interrupt", "stop"].includes(action) && isolatedTerminal.state !== "running"));
   });
   const providerSelect = document.getElementById("terminal-provider");
-  if (providerSelect && !connected) {
-    providerSelect.value = isolatedTerminal.provider === "analyst-container" ? isolatedTerminal.rangeId : "bubblewrap";
+  if (providerSelect) {
+    providerSelect.disabled = connected || isolatedTerminal.actionPending;
+    if (!connected) providerSelect.value = isolatedTerminal.provider === "analyst-container" ? isolatedTerminal.rangeId : "bubblewrap";
   }
   if (connected) {
     const label = isolatedTerminal.provider === "analyst-container"
@@ -2159,13 +2160,13 @@ async function performIsolatedTerminalAction(action) {
     } else if (action === "stop") {
       await invalidateIsolatedTerminalIO();
       isolatedTerminal.state = "stopping";
-      const result = await isolatedTerminalRequest(`${endpoint}/stop`, { method: "POST", body: {} });
+      const result = await isolatedTerminalRequest(isolatedTerminalActionPath("stop"), { method: "POST", body: {} });
       isolatedTerminal.state = result.state;
       setIsolatedTerminalStatus("Shell stopped. Reset to start a clean session.");
     } else if (action === "reset") {
       await invalidateIsolatedTerminalIO();
       isolatedTerminal.state = "resetting";
-      const result = await isolatedTerminalRequest(`${endpoint}/reset`, { method: "POST", body: {} });
+      const result = await isolatedTerminalRequest(isolatedTerminalActionPath("reset"), { method: "POST", body: {} });
       isolatedTerminal.state = result.state;
       isolatedTerminal.cursor = 0;
       isolatedTerminal.outputHistory = "";
@@ -2175,7 +2176,7 @@ async function performIsolatedTerminalAction(action) {
       startIsolatedTerminalPolling();
     } else if (action === "destroy") {
       await invalidateIsolatedTerminalIO();
-      await isolatedTerminalRequest(`${endpoint}/destroy`, { method: "POST", body: {} });
+      await isolatedTerminalRequest(isolatedTerminalActionPath("destroy"), { method: "POST", body: {} });
       isolatedTerminal.sessionId = "";
       isolatedTerminal.token = "";
       isolatedTerminal.provider = "bubblewrap";
@@ -2185,8 +2186,8 @@ async function performIsolatedTerminalAction(action) {
       isolatedTerminal.outputHistory = "";
       isolatedTerminal.inputQueue = "";
       terminal.clear();
-      terminal.writeln("Session destroyed. Its private workspace was deleted.");
-      setIsolatedTerminalStatus("Disconnected. Connect again to start another isolated shell.");
+      terminal.writeln("Session disconnected. Range scratch data remains until you reset or stop the range.");
+      setIsolatedTerminalStatus("Disconnected. The container range remains available until you stop it.");
     }
   } catch (error) {
     setIsolatedTerminalStatus(error.message || "The isolated terminal request failed.", true);
