@@ -1,3 +1,34 @@
+## 24 December 2026 — PR #2 professional analyst workstation and evidence workflow
+
+### Changed in professional-real-world-labs
+
+- Replaced the analyst services in both fixed Compose ranges with a shared Debian workstation image containing genuine Bash, GNU core utilities, grep, GNU Awk, sed, findutils, jq, procps, iproute2, DNS utilities, curl, Nmap, TShark, tcpdump, Python, lsof, strace and binutils. The analyst runs as UID/GID 65532, drops all capabilities, uses a read-only root filesystem and bounded tmpfs/resources, has no host mounts or engine socket, and joins only the internal training network.
+- Added synthetic incident case IR-2026-014: OpenSSH auth logs, Nginx combined access logs, application JSONL, DNS events, an asset inventory and a nine-frame Ethernet PCAP. All addresses use documentation-only ranges and the domain ends in .test.
+- Added Bash/Awk scripts for SSH and Nginx summary, a SHA-256 evidence manifest create/verify tool, a TShark offline PCAP summary tool, a fixed-alias TCP connect Nmap inventory script and a Python UTC timeline/correlation script.
+- Corrected the Nginx parser after discovering that the timestamp and quoted request shift AWK whitespace fields; status extraction now occurs after the closing quoted request.
+- Hardened the hash helper so manifests must be outside the source evidence directory and rejected paths are checked before directories are created.
+- Seeded the real Bash PTY workspace with the IR-2026-014 evidence and scripts; nested evidence and tools are read-only mounts. Added a synthetic /etc identity database for whoami/id/getent/hostname while keeping the host's actual /etc, home, network and container socket out of the sandbox.
+- Corrected the fixed web profile route to use an expiring server-side session cookie and object-owner check. A query-string actor cannot escalate a student session; vulnerable and protected routes remain side-by-side for teaching.
+- Made the real Bash PTY the primary Command Laboratory path and collapsed the browser-only JS command simulator as an optional beginner aid.
+- Updated the terminal and learner guides, both range READMEs, Docker/Podman setup, architecture/security docs, Ubuntu/Kali host guide, package manifest, documentation index, service-worker cache and Copilot continuation notes.
+- Added tests for evidence/PCAP/correlation, shell summaries/hash, evidence-write rejection, Compose security policy, web sessions and Bash PTY identity/evidence mounts. Added GitHub Actions quality and container-range workflow.
+
+### Local smoke checks performed
+
+- Confirmed the saved PCAP header is valid Ethernet PCAP and contains nine complete frames.
+- Ran the Nginx summary against the supplied eight-line case and confirmed counts: 2 x 401, 2 x 404, 4 x 200.
+- Ran the hash helper to create and verify an external manifest; confirmed a manifest path inside the evidence source is rejected without creating its parent directory.
+- Confirmed the documentation index covers all 42 Markdown files in the branch and every indexed item is included in the service-worker cache.
+
+### Verification blocked / remaining
+
+- GitHub Actions jobs for PR #2 end before assigning a runner: runner_id 0, no executed steps and no logs. This provides no test result and does not diagnose a source-code test failure.
+- The full Python/Node suite and new Compose builds have not been executed in CI or on a live Docker/Podman host in this environment.
+- Bubblewrap identity/mount tests have not yet been run on a host with the required namespaces.
+- The Debian analyst base is still the floating debian:bookworm-slim tag with live APT repositories; pin the digest and package versions before producing a reproducible release/offline archive.
+- The analyst container is currently entered from a separate host terminal; xterm.js still connects to the isolated Bash PTY, not to the analyst Compose container.
+- The PR remains draft and unmerged. main is unchanged.
+
 # Copilot implementation log
 
 ## 24 December 2026 — real Bash workflows instead of teaching shorthand
