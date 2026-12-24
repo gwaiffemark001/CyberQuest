@@ -180,6 +180,8 @@ class PythonLabManager:
             self.bwrap,
             "--die-with-parent",
             "--unshare-all",
+            "--hostname",
+            "cq-linux-lab",
             "--cap-drop",
             "ALL",
             "--ro-bind",
