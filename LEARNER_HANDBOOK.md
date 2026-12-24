@@ -193,10 +193,10 @@ Summarize Nginx access records:
 grep -nE '"(GET|POST|HEAD) ' "$CASE/logs/nginx_access.log" | head -n 20
 awk '{
   source=$1
-  time_end=index($0, "] \\"")
+  time_end=index($0, "] \"")
   if (!time_end) next
   request=substr($0, time_end + 3)
-  request_end=index(request, "\\" ")
+  request_end=index(request, "\" ")
   if (!request_end) next
   request_line=substr(request, 1, request_end - 1)
   split(request_line, fields, " ")
