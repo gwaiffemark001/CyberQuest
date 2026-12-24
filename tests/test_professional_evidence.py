@@ -37,11 +37,11 @@ class ProfessionalEvidenceTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as temp:
    copied = Path(temp) / "evidence-copy"
    shutil.copytree(EVIDENCE,copied)
-   inside = copied / "SHA256SUMS"
+   inside = copied / "new" / "nested" / "SHA256SUMS"
    result = subprocess.run(["bash",str(script),"create",str(copied),str(inside)],capture_output=True,text=True)
    self.assertEqual(result.returncode,64)
    self.assertIn("outside the evidence source directory",result.stderr)
-   self.assertFalse(inside.exists())
+   self.assertFalse(inside.parent.exists())
  def test_real_bash_awk_and_hash_workflows(self):
   scripts = ROOT / "labs" / "professional-scripts"
   with tempfile.TemporaryDirectory() as temp:
