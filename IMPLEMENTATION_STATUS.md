@@ -120,3 +120,10 @@ The current Playwright matrix passed all 54 scenarios across Chromium, Firefox a
 ## Release rule
 
 CyberQuest v6 is an offline-first learning application with a prerequisite-ordered academy, integrated Expert Track, expanded role handbooks, a genuine isolated Linux Bash/Python sidecar, a local vulnerable web workshop, two packaged multi-container scenarios and a Linux/amd64 Tauri installer with managed sidecar lifecycle verified on this development host. Podman ranges passed live checks here; Docker ranges remain partial because host port publishing failed. CyberQuest is **not** a full Hack The Box replacement, a job-readiness guarantee or a fully verified multi-VM cyber range. Never label a container, VM, operating-system sandbox or installer operational on a target computer until its runtime has actually been exercised there.
+
+
+## Real-world analyst workstation update (branch: real-world-labs-2026-12)
+
+Added an optional genuine Debian analyst workstation under `labs/real-world/`. Unlike the browser command simulator, it runs actual packaged Bash/GNU/Linux utilities in a disposable non-root container. The pack includes an internal-only Compose network, read-only synthetic evidence, a SHA-256 manifest, an SSH/Nginx investigation workflow, a standard-library Python parser and unit tests. The root test command now discovers the new parser tests.
+
+**Not yet verified in a live host environment:** Docker/Podman image build, container runtime policy, Nmap/TShark runtime availability, actual container isolation and browser UI integration. Do not mark these as passed until run on Ubuntu/Kali with the selected container engine. This container shares the host kernel and is not a VM. The new lab is currently a documented/CLI-accessible optional pack, not yet wired into the main application navigation.
