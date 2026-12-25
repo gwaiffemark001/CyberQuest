@@ -1,5 +1,6 @@
 import functools
 import json
+import os
 import platform
 import signal
 import shutil
@@ -80,6 +81,34 @@ class AnalystContainerTerminalPolicyTests(unittest.TestCase):
         self.assertIn(ComposeRangeManager.LABS["blue-team-incident"]["project"], command)
         self.assertNotIn("--privileged", command)
         self.assertNotIn("--volume", command)
+
+    def test_analyst_terminal_resize_signals_compose_to_resize_remote_pty(self):
+        master_fd, slave_fd = os.openpty()
+        process = mock.Mock()
+        process.pid = 54321
+        process.poll.return_value = None
+        session_id = "resize-test-session"
+        self.manager.sessions[session_id] = {
+            "id": session_id,
+            "labId": "office-network",
+            "state": "running",
+            "expiresAt": time.time() + 60,
+            "process": process,
+            "masterFd": master_fd,
+        }
+        try:
+            with mock.patch("sidecar.cyberquest_sidecar.os.killpg") as signal_process_group:
+                result = self.manager.resize_for_range(
+                    "office-network",
+                    session_id,
+                    {"columns": 71, "rows": 22},
+                )
+            self.assertEqual((result["columns"], result["rows"]), (71, 22))
+            signal_process_group.assert_called_once_with(process.pid, signal.SIGWINCH)
+        finally:
+            self.manager.sessions.pop(session_id, None)
+            os.close(master_fd)
+            os.close(slave_fd)
 
     def test_container_session_creation_requires_running_fixed_analyst(self):
         self.range_manager._execute.side_effect = SidecarError(502, "analyst service is not running")
@@ -410,10 +439,10 @@ class SidecarUnitTests(unittest.TestCase):
                 host_secret.write_text("host-only", encoding="utf-8")
                 other_workspace = manager.sessions[other_id]["workspace"]
                 secret_command = (
-                    f"if [ -e {str(host_secret)!r} ]; then echo host-visible; else echo host-hidden; fi\n"
+                    f"if [ -e {str(host_secret)!r} ]; then echo host-visible; else echo host-hidden; fi; "
                     f"if [ -e {str(other_workspace / 'private.txt')!r} ]; then echo other-visible; "
-                    "else echo other-session-hidden; fi\n"
-                    "if [ -S /run/docker.sock ]; then echo socket-visible; else echo socket-hidden; fi\n"
+                    "else echo other-session-hidden; fi; "
+                    "if [ -S /run/docker.sock ]; then echo socket-visible; else echo socket-hidden; fi; "
                     "python3 -c 'import socket; s=socket.socket(); s.settimeout(.2); "
                     "code=s.connect_ex((\"203.0.113.1\", 80)); "
                     "print(\"network-blocked\" if code else \"network-visible\"); s.close()'\n"
@@ -422,7 +451,9 @@ class SidecarUnitTests(unittest.TestCase):
                 cursor = identity_result["cursor"]
                 received = ""
                 deadline = time.monotonic() + 3
-                while time.monotonic() < deadline and "\r\nnetwork-blocked\r\n" not in received:
+                while time.monotonic() < deadline and (
+                    "\r\nnetwork-blocked\r\n" not in received or "cyberquest$ " not in received
+                ):
                     result = manager.poll(session_id, {"cursor": cursor, "waitMs": 250})
                     cursor = result["cursor"]
                     received += result["output"]
@@ -430,6 +461,7 @@ class SidecarUnitTests(unittest.TestCase):
                 self.assertIn("\r\nother-session-hidden\r\n", received)
                 self.assertIn("\r\nsocket-hidden\r\n", received)
                 self.assertIn("\r\nnetwork-blocked\r\n", received)
+                self.assertIn("cyberquest$ ", received)
                 self.assertNotIn("host-only", received)
 
             workspace = manager.sessions[session_id]["workspace"]
@@ -458,11 +490,16 @@ class SidecarUnitTests(unittest.TestCase):
 
             manager.reset_session(session_id)
             self.assertFalse(workspace.exists())
-            clean = manager.poll(session_id, {"cursor": 0, "waitMs": 250})
-            self.assertIn("cyberquest$ ", clean["output"])
+            clean_output = ""
+            clean_cursor = 0
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and "cyberquest$ " not in clean_output:
+                clean = manager.poll(session_id, {"cursor": clean_cursor, "waitMs": 250})
+                clean_cursor = clean["cursor"]
+                clean_output += clean["output"]
+            self.assertIn("cyberquest$ ", clean_output)
             manager.send_input(session_id, {"text": "if [ -e note.txt ]; then echo stale; else echo clean; fi\n"})
             clean_output = ""
-            clean_cursor = clean["cursor"]
             deadline = time.monotonic() + 2
             while time.monotonic() < deadline and "cyberquest$ " not in clean_output:
                 clean_result = manager.poll(session_id, {"cursor": clean_cursor, "waitMs": 250})

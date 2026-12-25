@@ -20,7 +20,7 @@ const assets = [...list[1].matchAll(/"(\.\/[^"]+)"/g)].map((match) => match[1]);
 assert.equal(new Set(assets).size, assets.length, "Cache.addAll paths must be unique");
 const missing = assets.filter((asset) => !fs.existsSync(path.join(root, asset.replace(/^\.\//, ""))));
 assert.deepEqual(missing, [], `Cached assets missing from package: ${missing.join(", ")}`);
-assert.match(worker, /cyberquest-offline-academy-v21-r30/);
+assert.match(worker, /cyberquest-offline-academy-v21-r32/);
 assert.match(worker, /new Request\(new URL\(file, self\.registration\.scope\), \{ cache: "reload" \}\)/, "Service-worker updates should bypass stale browser HTTP cache entries.");
 assert.ok(assets.includes("./documentation.js"));
 assert.ok(assets.includes("./expert-track.js"));

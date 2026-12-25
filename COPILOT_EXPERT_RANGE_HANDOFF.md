@@ -2,7 +2,7 @@
 
 Last updated: 25 December 2026
 
-This file describes the source already implemented on the existing `update` branch and the host acceptance still required. The consolidated, copy-ready Copilot Agent prompt is in `COPILOT_NEXT_STEPS.md`.
+This file describes the source implemented on the existing `update` branch, measured development-host acceptance and remaining host-only work. The current checklist is in `COPILOT_NEXT_STEPS.md`.
 
 ## Existing branch and repository baseline
 
@@ -18,7 +18,7 @@ The Command Laboratory selector now includes the fixed Office Network and Blue-t
 
 The analyst container remains non-root with a read-only root filesystem, dropped capabilities, no-new-privileges, bounded temporary storage/resources and an internal-only training network. Stop/Destroy closes the exec session; the range manager Reset is required to discard the analyst container's temporary filesystem.
 
-**Acceptance still required:** both ranges, keyboard input/output, cursor ordering, resize, Ctrl+C, Stop, Reset, Destroy, expiry, sidecar shutdown, process cleanup, range boundary enforcement and browser console/network checks on the actual supported runtime/browser.
+**Host acceptance completed:** both ranges started through CyberQuest on rootless Podman. Analyst input/output, PTY resize, Ctrl+C and range/session lifecycle were exercised. Blue-team triage and range-boundary rejection were checked; see `IMPLEMENTATION_STATUS.md` for measured results. Session-expiry behavior and clean-recipient lifecycle remain unverified.
 
 ### Windows / Active Directory VM lab
 
@@ -30,22 +30,21 @@ This is **not** an in-app VM manager and the sidecar's `virtualMachines` capabil
 
 The common analyst Dockerfile is pinned to `debian:bookworm-20261218-slim` for `linux/amd64`, manifest digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b`, with APT snapshot `20261218T000000Z`. Both Compose analyst services declare `linux/amd64`. The image build writes a package inventory manifest.
 
-**Acceptance still required:** build both images and inspect the resulting architecture, base-image reference, APT snapshot, package-version manifest and actual runtime isolation.
+**Host acceptance completed:** both images were built and their manifests read back. Live range inspection confirmed loopback-only publication, internal networking, non-root identity, zero effective analyst capabilities, read-only filesystems, no host bind mounts and effective resource bounds. Docker Engine itself was unavailable to the current user.
 
 ### Recipient and desktop verification
 
-`scripts/verify-recipient-machine.sh` performs the standard Linux checks and optionally builds the analyst images, Linux .deb and Playwright suite. The Tauri resource mapping now includes every required Compose build context and the Windows/AD lab. Offline cache version is `cyberquest-offline-academy-v21-r30`.
+`scripts/verify-recipient-machine.sh` performs the standard Linux checks and optionally builds the analyst images, Linux .deb and Playwright suite. The Tauri resource mapping now includes every required Compose build context and the Windows/AD lab. Offline cache version is `cyberquest-offline-academy-v21-r32`.
 
-**Acceptance still required:** build/inspect/install the .deb and run the authenticated workflow on a separate clean recipient computer. The unsigned Windows MSI workflow is not a Windows-native Bash, container or VM provider.
+The Linux .deb was rebuilt, inspected and smoke-launched from its extracted package root on this development host. No separate clean-recipient installation was performed. The unsigned Windows MSI workflow is not a Windows-native Bash, container or VM provider.
 
 ## Verification boundaries
 
-- The learner's earlier PR #6 baseline run passed JS/Python syntax and shell checks; 63/64 Python tests passed. The corrected PTY marker and Nginx path fixes await a new full run.
-- The current Actions push run failed before any job steps/logs were exposed. Do not report it as source-test failure or success.
-- No current Docker/Podman image build or analyst-terminal runtime acceptance has been recorded.
-- No Windows guest has been provisioned and no domain has been created here.
-- No clean-recipient installation has been performed for the current source.
-- Existing 54-scenario browser matrix and extracted Linux desktop package checks describe the historical v6 baseline, not these new changes.
+- Recipient verification passed: 93 Python tests, 2 explicit skips (YARA and PowerShell unavailable), both analyst image builds, JS/Python/shell checks and offline asset validation.
+- The Playwright matrix passed 57/57 tests on Chromium, Firefox and WebKit; Rust formatting passed. See `IMPLEMENTATION_STATUS.md` for exact commands and observations.
+- Docker Engine was denied at the local socket. A separate recipient installation and actual Tauri WebView analyst workflow remain unverified.
+- No Windows guest/domain was provisioned: libvirt/QEMU/OVMF/swtpm/PowerShell tools and learner-supplied licensed ISOs were unavailable.
+- Manual screen-reader/visual validation, ARM64, and Windows MSI execution remain unverified.
 
 ## Strict engineering constraints
 
@@ -55,4 +54,4 @@ Do not silently install host packages, change firewall rules, enable daemons, mo
 
 ## Next action
 
-Use the complete instruction in `COPILOT_NEXT_STEPS.md` on the learner's Ubuntu checkout. It checks the exact branch state and preserves user changes, runs tests, builds and validates both analyst images, exercises the in-app terminal, provisions Windows only when the learner supplies media and permits it, and validates the desktop package/recipient machine. Have Copilot fix only issues it can reproduce, document every unavailable environment and commit only on `update`.
+Use `COPILOT_NEXT_STEPS.md` for the measured status and remaining host-only work. Do not repeat the completed Podman/browser acceptance unless later code changes affect it; do not modify unrelated worktree files.

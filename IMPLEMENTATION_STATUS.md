@@ -2,13 +2,13 @@
 
 Last updated: 25 December 2026
 
-This status describes the current source in the existing `update` branch. PRs #5, #6 and #7 are merged into `main`. The work described below is in the next `update` review set. Source changes and static tests are not equivalent to a successful runtime or clean-recipient acceptance test.
+This status describes the current source on the existing `update` branch. The branch was fast-forwarded to the current `main` tip before this acceptance work; the new work remains unmerged. The distinction between local development-host acceptance and clean-recipient or unavailable-platform tests is recorded below.
 
 ## Branch and review state
 
-- Only the existing `main` and `update` branches are used.
-- At the last repository comparison, `update` was 20 commits ahead of `main` and zero commits behind. This feature set has not been merged.
-- PR #7 (professional cybersecurity tools, workflows and portfolio resources) is already merged. The present changes are a separate review set.
+- Only the existing `main` and `update` branches are used; no new branch was created.
+- The local `update` branch includes the latest `main` merge before this review set. This feature set remains unmerged.
+- The current work is a review set for `update`; it does not change `main`.
 - GitHub Actions push run `51679864074` failed for jobs `container-ranges` and `quality`, but GitHub returned no job steps or log URL. Previous runs had the same runner-assignment problem. This is an Actions execution blocker; it is not evidence that source tests passed or failed.
 
 ## Implemented in source on update
@@ -26,7 +26,7 @@ The analyst containers use UID/GID 65532, dropped capabilities, no-new-privilege
 
 Stop or Destroy closes the interactive exec session. Terminal Reset restarts the shell but does not clear the container's temporary filesystem; use the range manager Reset action to recreate the range and discard that state.
 
-Static tests were added for fixed service selection, unknown range rejection, cross-range session rejection and command boundaries. The integrated terminal still needs live tests for keyboard input/output, resize, Ctrl+C, Stop, Reset, Destroy, expiry and cleanup on real supported engines and browsers.
+Static tests cover fixed service selection, unknown range rejection, cross-range session rejection and command boundaries. Live analyst-terminal acceptance on rootless Podman is recorded below; session expiry, Docker Engine and a clean-recipient workflow remain unverified.
 
 ### 2. Windows / Active Directory practice lab
 
@@ -50,7 +50,7 @@ The shared analyst Dockerfile now uses:
 - `platform: linux/amd64` on both Compose analyst services.
 - A generated `/usr/share/cyberquest/build-manifest.txt` containing the base-image reference, snapshot, platform and exact installed Debian package versions.
 
-The digest and tag were checked against Docker Hub's official Debian image listing on 25 December 2026. The pinned analyst images have not yet been built and runtime-tested after these changes on a learner/recipient host.
+The digest and tag were checked against Docker Hub's official Debian image listing on 25 December 2026. Both pinned analyst images were built locally with rootless Podman and their embedded manifests were read back from the resulting images. Both report `linux/amd64`, the pinned base digest and APT snapshot `20261218T000000Z`; `/usr/bin/python3 --version` reports Python 3.11.2.
 
 ### 4. Recipient verification and offline desktop resources
 
@@ -60,54 +60,46 @@ The digest and tag were checked against Docker Hub's official Debian image listi
 - Optional local Docker or rootless Podman Compose validation and analyst-image builds.
 - Optional Linux .deb build and Playwright run.
 
-The script does not install operating-system packages, alter firewall settings, enable services, add privileged group membership or create VMs.
+The script does not install operating-system packages, alter firewall settings, enable services, add privileged group membership or create VMs. The standard Podman run completed successfully on the development host; it is not a clean-recipient test.
 
-The Tauri resource list includes the sidecar, both Compose ranges, the shared analyst Docker build context, evidence/scripts, web lab and Windows/AD lab. The service-worker cache is `cyberquest-offline-academy-v21-r30`. Its entries are checked for uniqueness and existence by the offline-asset tests. The cache was audited against the source tree; obsolete references to deleted per-range analyst Dockerfiles have been removed.
+The Tauri resource list includes the sidecar, both Compose ranges, the shared analyst Docker build context, evidence/scripts, web lab and Windows/AD lab. The service-worker cache is `cyberquest-offline-academy-v21-r32`. Its entries are checked for uniqueness and existence by the offline-asset tests. The cache was audited against the source tree; obsolete references to deleted per-range analyst Dockerfiles have been removed.
 
 ## Verification evidence and limitations
 
-### Tests reported by the learner
+### Automated validation on 25 December 2026
 
-On the earlier merged PR #6 baseline, the learner reported:
-- `npm ci`: 11 packages installed, zero reported vulnerabilities.
-- `npm run check:js`: passed.
-- `npm run check:python`: passed.
-- Shell syntax checks: passed.
-- `npm test`: 63 of 64 Python tests passed; one PTY network-marker test failed.
+- `bash scripts/verify-recipient-machine.sh --runtime podman` completed successfully on Ubuntu 24.04.5 LTS, x86-64, with rootless Podman 4.9.3 and Docker Compose provider 2.40.3.
+- The helper ran `npm ci` (11 locked packages, zero reported vulnerabilities), JavaScript syntax, Python compilation, shell syntax, the complete project test set and the offline desktop asset checks.
+- Python tests: **93 passed, 2 skipped**. YARA was skipped because YARA is not installed; PowerShell parsing was skipped because PowerShell 7 is not installed. The additional auth-incident test passed.
+- Curriculum and offline checks passed: 26 curriculum paths, 101 lessons, 93 glossary terms and 158 allow-listed offline/desktop assets.
+- `npm run test:browser -- --reporter=dot` completed with **57 passed** across Chromium, Firefox and WebKit. The suite covers axe-based primary-view checks, five setup steps, keyboard-only navigation, laptop viewport overflow, cache refresh and desktop-origin sidecar API behavior. A service-worker readiness race in the cache-refresh test was fixed; its focused Chromium rerun passed before the full matrix.
+- `cargo fmt --check --manifest-path src-tauri/Cargo.toml` passed.
 
-The PTY network-test command and Nginx default-output-path issue were corrected on `update`. The learner has not yet reported a rerun after the current changes. The previous result is historical baseline evidence only; it does not verify this feature set.
+### Rootless Podman image and live range acceptance
 
-### Current feature-set validation
+- Both analyst images were built from the shared digest-pinned Dockerfile. Each manifest reports Debian Bookworm 12.15, base digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b`, APT snapshot `20261218T000000Z` and `linux/amd64`. Both provide `/usr/bin/python3` 3.11.2.
+- Both ranges were started through the CyberQuest UI. Office exposed only `127.0.0.1:8088`; Blue-team exposed only `127.0.0.1:8090`. Records/events and analyst services had no published host ports. The attached networks reported `internal: true`.
+- Runtime inspection of all six containers showed UID/GID 65532, read-only root filesystems, `no-new-privileges`, dropped capabilities and no host bind mounts. Both analyst processes had `CapEff=0000000000000000`, `NoNewPrivs=1`, effective `pids.max=48`, `memory.max=402653184`, `cpu.max=50000 100000` (0.5 CPU), and a bounded 64 MiB `/tmp`.
+- Office UI acceptance returned HTTP 200 from the web and topology views. Its in-app Bash reported UID/GID 65532; resize changed remote `stty size` to 22 rows by 71 columns. Ctrl+C recovered the shell; Stop, Reset and Destroy completed.
+- Blue-team's in-app analyst reached its dashboard/event services and returned the expected synthetic triage: 9 events, 6 failed sign-ins, accounts `backup-admin` and `j.smith`, repeated source `192.0.2.44` with 6 events. Cross-range session IDs and malformed/unknown actions were rejected with HTTP 404.
+- Both ranges were stopped through the UI and no app-owned containers remained. The pre-existing unrelated containers and networks were left untouched.
 
-No local `npm ci`, Python test suite, browser test, Docker/Podman build, libvirt VM build or recipient installation was executed by this session. Source edits were made through the GitHub repository API. The current GitHub Actions push attempt did not expose job steps or logs. Therefore the current source changes are **implemented but not runtime-accepted**.
+### Desktop and unavailable-host acceptance
 
-| Capability | Source status | Outstanding acceptance |
-|---|---|---|
-| In-app Bash into Office Network analyst | Implemented in UI and sidecar | Live range start, PTY, input/output, resize, Ctrl+C, lifecycle, cleanup |
-| In-app Bash into Blue-team analyst | Implemented in UI and sidecar | Same live acceptance on a second range |
-| Windows / AD lab | Manual Ubuntu/libvirt assets and PowerShell scripts added | Licensed/evaluation ISOs, hypervisor, real VM installation, domain promotion, client join, audit |
-| Reproducible analyst image | Digest and APT snapshot pinned; package manifest generated at build | Build both images, verify architecture, manifest contents and live isolation |
-| Linux Tauri bundle | Resource paths expanded and asset tests updated | Build .deb, inspect it, install and use on a clean recipient computer |
-| Windows MSI | Workflow only | Not a Windows-native sidecar, terminal, container runtime or VM provider |
-| Browser/accessibility | Existing historic v6 matrix passed | Rerun affected current suite; manual screen-reader and visual review remain |
+- The current Linux `.deb` (8.24 MiB) was rebuilt and inspected: 93 resource files, all required range/build/evidence/Windows resources, and zero generated `.pyc` files. It was smoke-launched from an extracted package root under Xvfb; the Tauri process remained running while its managed sidecar listened on `127.0.0.1:8765`, and the sidecar port closed after the app process stopped. This is not a clean-recipient installation. The browser desktop-origin test uses a mocked Tauri invoke bridge; a complete authenticated interaction in a separate recipient's actual Tauri WebView has not been performed.
+- Docker Engine testing was blocked because the local default Docker context could not access `/var/run/docker.sock` (`permission denied`). No system permissions or daemon settings were changed. Rootless Podman is the runtime actually tested.
+- `/dev/kvm` exists, but `virt-host-validate`, `virsh`, `virt-install`, QEMU, OVMF, `swtpm` and PowerShell 7 are unavailable. No Windows ISO paths were supplied; no VM, Windows guest or AD domain was provisioned. The lab remains a manual, learner-media-dependent libvirt workflow, not an in-app provider.
+- No Windows MSI was built or installed. The existing workflow is not a Windows-native Bash/container/VM provider.
+- Manual screen-reader, assistive-technology and visual review were not performed. Automated keyboard and accessibility checks are not a substitute for those reviews.
 
 ## Important scope boundaries
 
 - The Windows/AD implementation is a **manual VM lab**, not an automated in-app VM provider.
 - The analyst terminal executes inside the fixed analyst container, not on the host and not in a new independently provisioned VM.
 - The analyst image is pinned for `linux/amd64`; this source does not claim ARM image support.
-- A passing static test or CI syntax check does not prove runtime isolation.
-- A development-host package build is not a clean-recipient installation.
-- No current source change should be described as accepted until the host-dependent tests in `COPILOT_NEXT_STEPS.md` have actually run.
+- Podman live isolation passed; Docker Engine runtime and separate clean-recipient installation remain unverified.
+- The 57-test browser matrix does not establish screen-reader compatibility or replace manual visual review.
 
 ## Acceptance sequence
 
-1. On Ubuntu, inspect `git status`, fetch `main` and `update`, and work only on the existing `update` branch.
-2. Run `npm ci`, `npm run check:js`, `npm run check:python`, `npm run check:shell` and `npm test`.
-3. Run `bash scripts/verify-recipient-machine.sh --runtime podman` with local rootless Podman, or the Docker equivalent where the current user already has legitimate access.
-4. Start both ranges through CyberQuest and test the in-app terminal's complete lifecycle and isolation.
-5. If suitable licensed Windows media and a working Ubuntu KVM/libvirt host are available, provision the AD lab using `labs/windows-ad/README.md`.
-6. Build and inspect the Linux .deb, then test it on a separate clean recipient machine.
-7. Record pass/fail/skip evidence; do not claim a feature passed when its required host or guest was unavailable.
-
-See `COPILOT_NEXT_STEPS.md` for the single consolidated Copilot Agent instruction and exact acceptance commands.
+The development-host checks above are complete. Remaining acceptance requires a Docker daemon the current user may access, a separate clean Debian/Ubuntu recipient, a Windows host for the unsigned MSI workflow, or a properly configured Ubuntu KVM/libvirt host plus learner-supplied licensed Windows media. Do not report those boundaries as passed. See `COPILOT_NEXT_STEPS.md` for the exact remaining-host checklist.

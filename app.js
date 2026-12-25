@@ -1973,7 +1973,7 @@ function syncIsolatedTerminalControls() {
   const providerSelect = document.getElementById("terminal-provider");
   if (providerSelect) {
     providerSelect.disabled = connected || isolatedTerminal.actionPending;
-    if (!connected) providerSelect.value = isolatedTerminal.provider === "analyst-container" ? isolatedTerminal.rangeId : "bubblewrap";
+    if (connected) providerSelect.value = isolatedTerminal.provider === "analyst-container" ? isolatedTerminal.rangeId : "bubblewrap";
   }
   if (connected) {
     const label = isolatedTerminal.provider === "analyst-container"

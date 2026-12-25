@@ -1,9 +1,9 @@
 # CyberQuest source and package manifest
 
 Original archive snapshot: 23 December 2026  
-Current source update: 25 December 2026
+Current source update and host acceptance: 25 December 2026
 
-This repository's current source is being reviewed from the existing `update` branch against `main`. PRs #5, #6 and #7 are merged. This update set has not yet been merged and no new release ZIP, offline container image archive or new desktop installer is claimed.
+This repository's current source is on the existing `update` branch after the latest `main` merge. This acceptance work has not yet been merged into `main`. A development-host `.deb` was built; it is not a release or a clean-recipient installation.
 
 ## Current source additions on update
 
@@ -36,18 +36,20 @@ This repository's current source is being reviewed from the existing `update` br
 - Locally bundled Pyodide 0.29.3 and xterm.js assets.
 - Synthetic IR-2026-014 and CQ-IR-004 incident evidence.
 - Professional tool-inventory, IOC extraction, synthetic vulnerability triage, harmless YARA marker, workflow and portfolio templates.
-- Service-worker cache version `cyberquest-offline-academy-v21-r30`.
+- Service-worker cache version `cyberquest-offline-academy-v21-r32`.
 
-## Verification history and current boundary
+## Current verification on the development host
 
-The learner's earlier run against the merged PR #6 baseline passed JavaScript syntax checks, Python compilation and shell syntax, with 63/64 Python tests passing. The failing PTY network-marker test and a Bash output-directory default expansion were corrected on `update`, but the corrected suite has not yet been rerun by the learner.
-
-GitHub Actions push run `51679864074` failed for `container-ranges` and `quality`, with no job steps or logs exposed. That is not a test result. The new analyst image has not yet been built on a local runtime; the in-app analyst-terminal lifecycle has not been live-tested; the Windows VMs/domain have not been provisioned; and a separate clean-recipient installation has not occurred.
-
-Historical v6 results (earlier image version): rootless Podman tests exercised the then-current Compose ranges. Docker built and ran earlier range projects, but host port publishing did not pass. The previous 54-scenario Playwright matrix and an extracted-package smoke test were also run on the earlier development host. None of these historical results validates the newly pinned analyst image or the new in-app terminal integration.
+- `bash scripts/verify-recipient-machine.sh --runtime podman` completed on Ubuntu 24.04.5 x86-64 with rootless Podman 4.9.3 and Docker Compose 2.40.3. JavaScript/Python/shell checks, project tests and offline asset checks passed. Python tests: 93 passed, 2 skipped (YARA and PowerShell unavailable).
+- Both analyst images built and their manifests were read from the images: `linux/amd64`, pinned Debian digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b`, APT snapshot `20261218T000000Z`, exact installed package inventory.
+- Both ranges started and stopped through CyberQuest. Live inspection verified loopback-only publication at 8088/8090, internal networks, UID/GID 65532, zero effective analyst capabilities, no-new-privileges, read-only roots, no host bind mounts and effective analyst resource bounds. Both analyst workflows and the synthetic Blue-team triage output were exercised.
+- `npm run test:browser -- --reporter=dot`: 57 passed across Chromium, Firefox and WebKit. Rust formatting passed.
+- The current 8.24 MiB `.deb` was rebuilt, inspected (93 packaged resource files, zero `.pyc` files) and smoke-launched from its extracted package root on this same development host. Its managed sidecar listened on loopback and stopped when the app process stopped. This is not a clean-recipient installation. The browser-origin desktop API test uses a test native bridge, not the actual Tauri WebView.
+- Docker Engine was unavailable: the current user received permission denied for `/var/run/docker.sock`. No privileged changes were made.
+- No Windows guest/domain was built; KVM tooling, OVMF, `swtpm`, PowerShell and licensed media were unavailable/not supplied. No Windows MSI or separate clean-recipient install was performed. Manual screen-reader/visual review remains outstanding.
 
 ## Expected packaged Linux resources
 
 The Tauri Linux resource allow-list now includes the sidecar, both range directories, shared analyst Docker build context, web workshop, synthetic evidence and professional scripts, plus the Windows/AD lab. The clean-recipient procedure is documented in `scripts/verify-recipient-machine.sh` and `COPILOT_NEXT_STEPS.md`.
 
-No new `.deb`, Windows MSI, Docker image archive or release ZIP is claimed as built from this current update set.
+No Windows MSI, Docker image archive or release ZIP is claimed as built from this current update set. The development-host `.deb` is not a release or clean-recipient install.

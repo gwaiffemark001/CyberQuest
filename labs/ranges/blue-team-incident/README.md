@@ -2,7 +2,7 @@
 
 This is a real three-container practice range. It contains a read-only dashboard, a fixed synthetic sign-in event service, and a genuine Debian Bash analyst workstation with GNU tools, jq, Nmap, TShark, tcpdump and Python. It does not contact real identity systems or contain real people, passwords, tokens, or customer data.
 
-Only the dashboard is published, on `127.0.0.1:8090`. The `events` and `analyst` services are private to an internal-only Compose network. All containers run as UID/GID 65532, drop capabilities, use read-only root filesystems, have bounded CPU/memory/process counts, and have no host directory or container-socket mounts. The dashboard and event service retain their existing pinned x86_64 Python base. The shared Debian analyst image currently uses `debian:bookworm-slim` without an immutable digest; pin it before a reproducible release.
+Only the dashboard is published, on `127.0.0.1:8090`. The `events` and `analyst` services are private to an internal-only Compose network. All containers run as UID/GID 65532, drop capabilities, use read-only root filesystems, have bounded CPU/memory/process counts, and have no host directory or container-socket mounts. The dashboard and event service use pinned x86_64 Python base images. The shared analyst image is pinned to the Debian Bookworm 12.15 `linux/amd64` manifest digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b` and APT snapshot `20261218T000000Z`; its build manifest records the exact installed package versions.
 
 ## Start and study
 
@@ -30,8 +30,8 @@ Connect the app to its local sidecar from **Labs & practice** and use the **Blue
    bash --version
    nmap --version
    tshark --version
-   python /lab-tools/network-check.py
-   python /lab-tools/triage.py
+   python3 /lab-tools/network-check.py
+   python3 /lab-tools/triage.py
    ```
 
    The synthetic incident dataset is available in `/lab-tools` and its helper scripts are read-only. Write any additional report files under `/tmp/reports`.
@@ -49,7 +49,7 @@ For manual Docker use:
 ```bash
 docker compose -f compose.yaml config
 docker compose -f compose.yaml up --build -d
-docker compose -f compose.yaml exec analyst bash -lc 'python /lab-tools/network-check.py && python /lab-tools/triage.py'
+docker compose -f compose.yaml exec analyst bash -lc 'python3 /lab-tools/network-check.py && python3 /lab-tools/triage.py'
 docker compose -f compose.yaml down --remove-orphans --volumes
 ```
 
@@ -74,6 +74,6 @@ docker image load -i cyberquest-blue-team-incident.tar
 docker compose -f compose.yaml up -d
 ```
 
-Keep the archive with this project version. The shared Debian analyst image currently uses a floating Bookworm tag and APT repositories, so rebuild/export it when the workstation package list changes and pin the base digest before release. Do not load an image archive from an unknown source.
+Keep the archive with this project version. The analyst base digest and APT snapshot are immutable; rebuild and export a new archive only when the project intentionally changes those pins or its workstation package list. Do not load an image archive from an unknown source.
 
 This is a synthetic incident-response exercise, not an Active Directory domain or a production SIEM.

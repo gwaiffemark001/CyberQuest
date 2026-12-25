@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-offline-academy-v21-r30";
+const CACHE_NAME = "cyberquest-offline-academy-v21-r32";
 const APP_FILES = [
   "./",
   "./index.html",

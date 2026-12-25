@@ -65,4 +65,5 @@ services:
     restart: "no"
 networks:
   training:
+    name: cyberquest-office-training-v2
     internal: true

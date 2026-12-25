@@ -39,7 +39,7 @@ grep --version
 awk --version
 nmap --version
 tshark --version
-python /lab-tools/network-check.py
+python3 /lab-tools/network-check.py
 ```
 
 The analyst container is a genuine Debian Bash environment, not a command simulator. Its case evidence is read-only at `/lab/evidence/IR-2026-014`; helper scripts are in `/lab-tools`; store reports under `/tmp/reports`. The network check uses fixed in-range service names only. Do not change it to scan arbitrary public addresses. For the full evidence workflow, see `../../../labs/PROFESSIONAL_REAL_WORLD_LABS.md`.
@@ -79,7 +79,7 @@ Keep the archive with the CyberQuest version. The web/records Alpine digest is p
 ## Safety checks before a session
 
 - Confirm the browser URL starts with `http://127.0.0.1:`.
-- Confirm the Compose network is internal: `docker network inspect cyberquest-office-network_training` (the exact generated name can vary with project name).
+- Confirm the Compose network is internal: `docker network inspect cyberquest-office-training-v2`.
 - Confirm only the web service has a loopback-published port: `docker compose -f compose.yaml ps`.
 - Do not add privileged mode, host networking, host mounts, host PID namespace or Docker socket mounts.
 - Do not attach this training network to any public or home network segment.

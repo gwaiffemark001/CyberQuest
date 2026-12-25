@@ -23,7 +23,7 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 - [`career-resource-packs/security-engineering.md`](./career-resource-packs/security-engineering.md) — offline security-engineering career handbook.
 - [`career-resource-packs/soc-analyst.md`](./career-resource-packs/soc-analyst.md) — offline SOC analyst career handbook.
 - [`career-resource-packs/vulnerability-management.md`](./career-resource-packs/vulnerability-management.md) — offline vulnerability-management career handbook.
-- [`COPILOT_EXPERT_RANGE_HANDOFF.md`](./COPILOT_EXPERT_RANGE_HANDOFF.md) — implemented analyst-container terminal and Windows/AD lab architecture, plus the host acceptance still required.
+- [`COPILOT_EXPERT_RANGE_HANDOFF.md`](./COPILOT_EXPERT_RANGE_HANDOFF.md) — analyst-container terminal and Windows/AD lab architecture, measured host acceptance, and remaining platform limits.
 - [`labs/web-security-lab/README.md`](./labs/web-security-lab/README.md) — local vulnerable web workshop and its fixed-code comparisons.
 - [`labs/ranges/office-network/README.md`](./labs/ranges/office-network/README.md) — isolated three-container office network range and offline image preparation.
 - [`labs/ranges/blue-team-incident/README.md`](./labs/ranges/blue-team-incident/README.md) — synthetic incident triage range, analyst exercises and offline image preparation.
@@ -78,14 +78,14 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 
 ## Project development and architecture
 
-- [`COPILOT_SETUP_REQUIRED.md`](./COPILOT_SETUP_REQUIRED.md) — concrete remaining Copilot tasks, required laptop setup, verification commands and a ready-to-use Agent-mode instruction.
-- [`IMPLEMENTATION_STATUS.md`](./IMPLEMENTATION_STATUS.md) — verified, partially implemented, unavailable and not-yet-built capabilities.
+- [`COPILOT_SETUP_REQUIRED.md`](./COPILOT_SETUP_REQUIRED.md) — measured development-host acceptance and environment-specific limits.
+- [`IMPLEMENTATION_STATUS.md`](./IMPLEMENTATION_STATUS.md) — verified implementation, test evidence and host-dependent limitations.
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — source layout, data flow, career module mapping and sidecar architecture.
 - [`COPILOT_FULL_SPECIFICATION.md`](./COPILOT_FULL_SPECIFICATION.md) — the complete user-provided implementation directive, preserved verbatim.
-- [`COPILOT_NEXT_STEPS.md`](./COPILOT_NEXT_STEPS.md) — detailed instructions for Copilot to continue the unfinished milestones.
+- [`COPILOT_NEXT_STEPS.md`](./COPILOT_NEXT_STEPS.md) — consolidated acceptance status and the remaining host-specific work.
 - [`COPILOT_IMPLEMENTATION_LOG.md`](./COPILOT_IMPLEMENTATION_LOG.md) — work performed, tests run and limitations found.
-- [`CyberQuest_Copilot_Handoff.md`](./CyberQuest_Copilot_Handoff.md) — exact-name convenience copy of `COPILOT_NEXT_STEPS.md`.
-- [`CyberQuest_Implementation_Status.md`](./CyberQuest_Implementation_Status.md) — exact-name convenience copy of `IMPLEMENTATION_STATUS.md`.
+- [`CyberQuest_Copilot_Handoff.md`](./CyberQuest_Copilot_Handoff.md) — short handoff pointing to the canonical status and acceptance checklist.
+- [`CyberQuest_Implementation_Status.md`](./CyberQuest_Implementation_Status.md) — short compatibility summary of current acceptance evidence.
 - [`RESEARCH-AND-ROADMAP.md`](./RESEARCH-AND-ROADMAP.md) — research notes and longer-term development direction.
 
 ## Extending the academy
@@ -97,6 +97,6 @@ Start with the learner handbook. It combines first-run setup, the chronological 
 - [`docs/module-pack.schema.json`](./docs/module-pack.schema.json) — schema for importable course packs.
 - [`docs/sample-course-pack.json`](./docs/sample-course-pack.json) — an example educational content pack.
 
-## Convenience-copy maintenance
+## Canonical acceptance documents
 
-`COPILOT_NEXT_STEPS.md` and `IMPLEMENTATION_STATUS.md` are the canonical in-project versions. The two `CyberQuest_*.md` files are convenience copies of separately supplied documents. When either canonical document is materially changed, update its copy in the same commit.
+`COPILOT_NEXT_STEPS.md` and `IMPLEMENTATION_STATUS.md` are the canonical acceptance checklist and status. The two `CyberQuest_*.md` files are concise compatibility summaries; update them when the canonical status materially changes.

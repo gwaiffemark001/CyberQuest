@@ -7,13 +7,14 @@ ROOT = Path(__file__).resolve().parents[1]
 class ComposeIsolationPolicyTests(unittest.TestCase):
     def test_both_fixed_ranges_keep_internal_and_loopback_boundaries(self):
         expected = {
-            "labs/ranges/office-network/compose.yaml": "127.0.0.1:8088:8080",
-            "labs/ranges/blue-team-incident/compose.yaml": "127.0.0.1:8090:8080",
+            "labs/ranges/office-network/compose.yaml": ("127.0.0.1:8088:8080", "cyberquest-office-training-v2"),
+            "labs/ranges/blue-team-incident/compose.yaml": ("127.0.0.1:8090:8080", "cyberquest-blue-team-training-v2"),
         }
-        for relative, published in expected.items():
+        for relative, (published, network_name) in expected.items():
             text = (ROOT / relative).read_text(encoding="utf-8")
             self.assertIn("internal: true", text, relative)
             self.assertIn(published, text, relative)
+            self.assertIn(f"name: {network_name}", text, relative)
             self.assertIn("cap_drop: [ALL]", text, relative)
             self.assertIn("no-new-privileges:true", text, relative)
             self.assertIn("read_only: true", text, relative)
@@ -56,7 +57,14 @@ class ComposeIsolationPolicyTests(unittest.TestCase):
         self.assertEqual(network.findtext("name"), "cyberquest-ad-isolated")
         self.assertIsNotNone(network.find("bridge[@name='virbr-cqad']"))
         self.assertIsNone(network.find("forward"))
-        self.assertEqual(network.findtext("ip"), "10.77.0.1")
+        address = network.find("ip")
+        self.assertIsNotNone(address)
+        self.assertEqual(address.get("address"), "10.77.0.1")
+        self.assertEqual(address.get("netmask"), "255.255.255.0")
+        dhcp_range = address.find("dhcp/range")
+        self.assertIsNotNone(dhcp_range)
+        self.assertEqual(dhcp_range.get("start"), "10.77.0.100")
+        self.assertEqual(dhcp_range.get("end"), "10.77.0.199")
         script = (ROOT / "labs/windows-ad/scripts/cyberquest-ad-lab.sh").read_text(encoding="utf-8")
         self.assertIn("grep -Eiq '<forward", script)
         self.assertIn('network=$NETWORK_NAME,model=e1000', script)
@@ -76,6 +84,20 @@ class ComposeIsolationPolicyTests(unittest.TestCase):
             self.assertIn("dockerfile: labs/analyst-workstation/Dockerfile", text)
             self.assertIn(f"CQ_RANGE: {lab_id}", text)
             self.assertIn("image: cyberquest/", text)
+
+    def test_analyst_build_context_excludes_generated_artifacts(self):
+        ignored = set((ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines())
+        for path in (
+            "/.git",
+            "/.github",
+            "/node_modules",
+            "/dist-desktop",
+            "/src-tauri/target",
+            "/test-results",
+            "/playwright-report",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, ignored)
 
     def test_workstation_contains_real_tools_and_restricts_live_capture(self):
         dockerfile = (ROOT / "labs/analyst-workstation/Dockerfile").read_text(encoding="utf-8")

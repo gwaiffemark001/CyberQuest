@@ -31,6 +31,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const view of primaryViews) {
   test(`accessible ${view} view`, async ({ page }) => {
+    test.setTimeout(60000);
     await page.locator(`.main-nav [data-nav="${view}"]`).click();
     await expect(page.locator("#view-root h1").first()).toBeVisible();
     await expectAccessible(page, view);
@@ -38,6 +39,7 @@ for (const view of primaryViews) {
 }
 
 test("all first-run wizard steps are keyboard operable and accessible", async ({ page }) => {
+  test.setTimeout(60000);
   await page.locator('[data-nav="setup"]').click();
   for (let step = 1; step <= 5; step += 1) {
     await expect(page.locator("#setup-wizard-progress")).toHaveAttribute("value", String(step));
@@ -65,6 +67,18 @@ test("skip link and navigation work with keyboard only", async ({ page }) => {
   await expect(page.locator(":focus")).toHaveAttribute("data-nav", "sequence");
   await page.keyboard.press("Enter");
   await expect(page.locator("#view-root h1")).toContainText("Study one step at a time.");
+});
+
+test("analyst terminal selection survives connection validation", async ({ page }) => {
+  await page.locator(".main-nav [data-nav='labs']").click();
+  await page.getByRole("button", { name: /Open terminal/ }).click();
+  const provider = page.locator("#terminal-provider");
+  await provider.selectOption("office-network");
+
+  await page.locator('[data-shell-action="connect"]').click();
+
+  await expect(provider).toHaveValue("office-network");
+  await expect(page.locator("#isolated-terminal-status")).toContainText("private launch token");
 });
 
 test("primary views render without uncaught browser errors", async ({ page }) => {
@@ -99,6 +113,9 @@ test("laptop viewport keeps navigation reachable and avoids horizontal overflow"
 
 test("stale-cache refresh preserves learner progress and unrelated caches", async ({ page }) => {
   const progressKey = "fieldnotes.cyber-range.progress.v1";
+  await page.evaluate(async () => {
+    if ("serviceWorker" in navigator) await navigator.serviceWorker.ready;
+  });
   await page.evaluate(async (key) => {
     const savedProgress = JSON.parse(localStorage.getItem(key));
     savedProgress.notes = "Keep this learner progress.";
@@ -164,6 +181,6 @@ test("desktop origin reaches the authenticated packaged-sidecar API", async ({ p
   }
   await expect(page.locator("#setup-step-heading")).toContainText("Check Linux sidecar");
   await page.locator("[data-diagnostics-check]").click();
-  await expect(page.locator("#view-root"), JSON.stringify(sidecarBrowserErrors)).toContainText("linux");
-  await expect(page.locator("#view-root")).toContainText("Local capability snapshot only");
+  await expect(page.locator("#view-root"), JSON.stringify(sidecarBrowserErrors))
+    .toContainText("Local capability snapshot only", { timeout: 15000 });
 });

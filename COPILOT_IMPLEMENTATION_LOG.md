@@ -512,7 +512,7 @@ In the integrated browser, confirmed the documentation library lists 31 document
 
 ### Verification boundary
 
-The learner's 25 December run against the merged PR #6 baseline passed JavaScript syntax checks, Python compilation and shell syntax checks. Of 64 Python tests, 63 passed; one PTY socket test failed because the shell did not reliably execute the nested Python command string. A corrected, simpler test is on the update branch but has not yet been rerun on the learner's host. The Nginx default path regression is covered by a new test but also awaits a full rerun.
+Historical baseline only: the learner's 25 December run against merged PR #6 passed JavaScript syntax, Python compilation and shell syntax; 63/64 Python tests passed. The corrected PTY marker and Nginx path regression have since passed the full 93-test recipient suite recorded in the later host-acceptance section.
 
 The local Git status showed an untracked path beginning `${2:-`, caused by the escaped Bash parameter expansion that has now been fixed. The generated path was not deleted automatically; remove that exact generated path from the local project root only after confirming it contains no learner data.
 
@@ -521,7 +521,7 @@ The CI workflow has been extended to run the tool inventory, IOC extractor, synt
 
 ## 25 December 2026 — in-app analyst terminal, Windows/AD lab, reproducible image and recipient handoff
 
-The following source work is on the existing `update` branch. This section supersedes older implementation-log notes which described these same features as not implemented. Historical v6 runtime and package checks above remain historical and do not validate this source update.
+The following source work is on the existing `update` branch. This section supersedes older implementation-log notes which described these same features as not implemented. The initial "Verification boundary" below was written before this session's host acceptance; its status is superseded by the acceptance results that follow.
 
 ### Implemented in source
 
@@ -529,13 +529,20 @@ The following source work is on the existing `update` branch. This section super
 - Connected the terminal selector to range-status checks and session routes for input/output, PTY resize, Stop, Reset and Destroy. The range manager Reset is required to discard the analyst container's bounded temporary filesystem.
 - Added the real manual Windows/AD VM lab under `labs/windows-ad/`: private no-forwarding libvirt network, fixed DC/client VM creation helper, Windows Server AD DS promotion, fictional directory object seeding, Windows client join, read-only directory audit and exercises. Windows installation media and licenses are learner-supplied. There is no browser-side or sidecar VM manager.
 - Pinned the shared analyst image to the official Debian Bookworm 12.15 linux/amd64 manifest digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b`, pinned the Debian APT snapshot to `20261218T000000Z`, and added an image build manifest with exact installed package versions.
-- Expanded the Tauri resource mapping for the shared analyst Docker build context, evidence/scripts, Compose ranges and Windows/AD lab; updated the offline cache to v21-r30; removed stale cache entries for deleted per-range analyst Dockerfiles.
+- Expanded the Tauri resource mapping for the shared analyst Docker build context, evidence/scripts, Compose ranges and Windows/AD lab; updated the offline cache to v21-r32; removed stale cache entries for deleted per-range analyst Dockerfiles.
 - Added static regression tests for analyst terminal policy, Windows/AD network/script safety, pinned image configuration, desktop resources and the recipient verification helper.
 - Added `scripts/verify-recipient-machine.sh` with exact local checks and optional runtime, desktop and browser stages. It makes no privileged host changes.
 
 ### Verification boundary
 
-- The user has not reported a full test rerun after these latest source changes. The earlier PR #6 baseline result was 63/64 Python tests with a now-corrected PTY network-marker test; that remains historical.
-- GitHub Actions push run `51679864074` ended in failure for `container-ranges` and `quality`, with no job steps or log URLs exposed. This is a runner/Actions execution blocker, not an observed source test result.
-- No current Docker/Podman build, in-app PTY runtime, Windows guest/domain setup, Linux .deb build from the expanded resource list or clean-recipient installation has been recorded.
-- Keep all four areas marked implemented-in-source but runtime-unaccepted until the local acceptance stages produce real results.
+- Historical pre-acceptance note only: the earlier PR #6 baseline result was 63/64 Python tests; it does not represent the checks recorded below.
+- GitHub Actions push run `51679864074` ended before runner assignment, with no job steps or logs. That is not a source-test result.
+
+### Host acceptance results
+
+- `bash scripts/verify-recipient-machine.sh --runtime podman` passed on Ubuntu 24.04.5 x86-64 with rootless Podman 4.9.3 and Compose 2.40.3. The run completed JS/Python/shell checks, project tests and desktop-asset validation; 93 Python tests passed and two skipped because YARA and PowerShell 7 are unavailable.
+- Both `linux/amd64` analyst images built and their in-image manifests were read. Both record Debian base digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b`, APT snapshot `20261218T000000Z`, and exact installed package versions.
+- Both ranges started through the CyberQuest UI. Live inspection confirmed loopback-only ports 8088/8090, internal networks, non-root identity 65532, zero effective analyst capabilities, no-new-privileges, read-only roots, no host bind mounts, and effective analyst PID/CPU/memory limits. Office PTY resize returned 22x71; Ctrl+C and Stop/Reset/Destroy worked. Blue-team analyst returned the expected synthetic 9-event, 6-failure triage; cross-range and malformed requests were rejected. Both ranges were stopped with no app-owned containers left running.
+- `npm run test:browser -- --reporter=dot` passed 57 tests across Chromium, Firefox and WebKit. The stale-cache test now waits for service-worker readiness, avoiding the race seen in the first full run. `cargo fmt --check --manifest-path src-tauri/Cargo.toml` passed.
+- Docker Engine could not access `/var/run/docker.sock`; no permission or daemon changes were made. `/dev/kvm` is present, but libvirt/QEMU/OVMF/swtpm/PowerShell tools and licensed Windows ISO paths were unavailable, so no Windows VM/domain was created.
+- The current Linux .deb (8.24 MiB) was rebuilt and inspected from the final v21-r32 source: 93 packaged resource files, all required lab assets, and zero generated .pyc files. The extracted app started its managed sidecar on loopback under Xvfb and the port closed after app-process shutdown. It was not installed on a separate clean recipient. The actual Tauri WebView's complete authenticated analyst workflow, manual screen-reader/visual review, and Windows MSI build/install remain unverified.

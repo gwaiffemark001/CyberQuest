@@ -44,6 +44,13 @@ class ContainerRangePolicyTests(unittest.TestCase):
         )
         self.assertIn("snapshot.debian.org/archive/debian/${CQ_DEBIAN_SNAPSHOT}", dockerfile)
         self.assertIn("snapshot.debian.org/archive/debian-security/${CQ_DEBIAN_SNAPSHOT}", dockerfile)
+        bootstrap = "apt-get install -y --no-install-recommends ca-certificates"
+        switch_to_https = "sed -i 's#http://snapshot.debian.org/#https://snapshot.debian.org/#g' /etc/apt/sources.list"
+        self.assertLess(dockerfile.index(bootstrap), dockerfile.index(switch_to_https))
+        self.assertLess(
+            dockerfile.index(switch_to_https),
+            dockerfile.index("apt-get -o Acquire::Check-Valid-Until=false update", dockerfile.index(switch_to_https)),
+        )
         self.assertIn("dpkg-query -W", dockerfile)
         self.assertIn("build-manifest.txt", dockerfile)
 
@@ -126,6 +133,18 @@ class ContainerRangePolicyTests(unittest.TestCase):
                 ["podman", "exec", "container-id", "cat", "/sys/fs/cgroup/pids.max"],
             ],
         )
+        container_queries = [
+            call.args[0]
+            for call in run.call_args_list
+            if call.args[0][1:3] == ["ps", "--quiet"]
+        ]
+        self.assertEqual(len(container_queries), 3)
+        for query, service in zip(container_queries, ("web", "records", "analyst")):
+            self.assertIn(
+                f"label=com.docker.compose.project={self.manager.LABS['office-network']['project']}",
+                query,
+            )
+            self.assertIn(f"label=com.docker.compose.service={service}", query)
         wait_for_range.assert_called_once_with(
             engine,
             self.manager.LABS["office-network"],
@@ -149,6 +168,10 @@ class ContainerRangePolicyTests(unittest.TestCase):
             )
 
         self.assertEqual(execute.call_count, 2)
+        self.assertEqual(
+            execute.call_args_list[0].args[0],
+            ["podman", "exec", "analyst-id", "python3", "/lab-tools/network-check.py"],
+        )
         connect.assert_called_once_with(("127.0.0.1", 8088), timeout=2)
         sleep.assert_called_once_with(0.5)
 
@@ -172,7 +195,7 @@ class ContainerRangePolicyTests(unittest.TestCase):
 
         self.assertEqual(
             execute.call_args.args[0],
-            ["podman", "exec", "analyst-id", "python", "/lab-tools/network-check.py"],
+            ["podman", "exec", "analyst-id", "python3", "/lab-tools/network-check.py"],
         )
         self.assertEqual(execute.call_args.kwargs["timeout"], 30)
         connect.assert_called_once_with(("127.0.0.1", 8090), timeout=2)

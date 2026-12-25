@@ -5,6 +5,7 @@ ARG CQ_RANGE=office-network
 ARG CQ_DEBIAN_SNAPSHOT=20261218T000000Z
 
 # Digest-pinned Debian Bookworm 12.15 (linux/amd64) plus an immutable APT snapshot.
+# The slim base has no CA bundle; APT authenticates the bootstrap packages with Debian's signed repository metadata.
 RUN set -eux; \
     rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources; \
     printf '%s\n' \
@@ -13,6 +14,9 @@ RUN set -eux; \
       "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/${CQ_DEBIAN_SNAPSHOT}/ bookworm-security main" \
       > /etc/apt/sources.list; \
     echo "wireshark-common wireshark-common/install-setuid boolean false" | debconf-set-selections; \
+    apt-get -o Acquire::Check-Valid-Until=false update; \
+    apt-get install -y --no-install-recommends ca-certificates; \
+    sed -i 's#http://snapshot.debian.org/#https://snapshot.debian.org/#g' /etc/apt/sources.list; \
     apt-get -o Acquire::Check-Valid-Until=false update; \
     apt-get install -y --no-install-recommends \
       bash ca-certificates coreutils findutils grep ripgrep gawk sed mawk \

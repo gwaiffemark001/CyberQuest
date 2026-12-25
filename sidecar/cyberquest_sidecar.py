@@ -1177,7 +1177,7 @@ class ComposeRangeManager:
             "pid_limits": {"web": 64, "records": 48, "analyst": 48},
             "readiness": {
                 "container": "analyst",
-                "command": ["python", "/lab-tools/network-check.py"],
+                "command": ["python3", "/lab-tools/network-check.py"],
                 "expected": ("web: reachable at web:8080", "records: reachable at records:9000"),
             },
             "required_markers": (
@@ -1197,7 +1197,7 @@ class ComposeRangeManager:
             "pid_limits": {"dashboard": 64, "events": 48, "analyst": 48},
             "readiness": {
                 "container": "analyst",
-                "command": ["python", "/lab-tools/network-check.py"],
+                "command": ["python3", "/lab-tools/network-check.py"],
                 "expected": (
                     "dashboard: reachable at dashboard:8080",
                     "events: reachable at events:9001",
@@ -1399,7 +1399,7 @@ class ComposeRangeManager:
                     "ps",
                     "--quiet",
                     "--filter",
-                    f"label=io.podman.compose.project={lab['project']}",
+                    f"label=com.docker.compose.project={lab['project']}",
                     "--filter",
                     f"label=com.docker.compose.service={service}",
                 ],
@@ -1652,8 +1652,15 @@ class AnalystContainerTerminalManager(TerminalLabManager):
         return super().send_input(session_id, payload)
 
     def resize_for_range(self, lab_id: str, session_id: str, payload: dict) -> dict:
-        self._require_range_session(session_id, lab_id)
-        return super().resize(session_id, payload)
+        session = self._require_range_session(session_id, lab_id)
+        result = super().resize(session_id, payload)
+        process = session["process"]
+        if process is not None and process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGWINCH)
+            except ProcessLookupError as error:
+                raise SidecarError(409, "The analyst terminal process has stopped.") from error
+        return result
 
     def stop_for_range(self, lab_id: str, session_id: str) -> dict:
         self._require_range_session(session_id, lab_id)

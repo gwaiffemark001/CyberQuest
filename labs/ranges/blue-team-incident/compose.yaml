@@ -60,4 +60,5 @@ services:
     restart: "no"
 networks:
   training:
+    name: cyberquest-blue-team-training-v2
     internal: true
