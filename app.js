@@ -1142,7 +1142,7 @@ function renderStudySequence() {
   </article>`;
 
   return `<div class="eyebrow">YOUR CHRONOLOGICAL LEARNING ROUTE</div><h1>Study one step at a time.</h1>
-    <p class="subhead">New here? Follow the stages in order. Start with the shared foundations, practise Linux commands alongside the Linux lessons, choose one career, then unlock its specialist course. Advanced learning and optional labs come later.</p>
+    <p class="subhead">New here? Follow the stages in order. A lesson unlocks the next lesson only when you mark it complete. After the final lesson, do the topic practice, pass its checkpoint, then follow the lab-readiness instructions when a related lab is available.</p>
     <div class="learning-hierarchy sequence-learning-hierarchy" aria-label="How learning is organised">
       <div><span>PATH</span><strong>One route</strong><small>Foundation or career</small></div><b aria-hidden="true">›</b>
       <div><span>MODULE</span><strong>One subject</strong><small>In prerequisite order</small></div><b aria-hidden="true">›</b>
@@ -1165,7 +1165,7 @@ function renderStudySequence() {
       ${stage("04", "Unlock the Expert Track", expertDone ? "The selected career's Expert modules are complete. Revisit any passed module or continue with its practical capstone." : expertNext ? `Expert modules unlock after the specialist course. Next Expert module: ${window.CYBERQUEST_EXPERT_TRACK?.modules.find((item) => item.id === expertNext)?.title || expertNext}.` : "The Expert Track is a later stage. Complete shared foundations and a specialist career course first.", expertDone ? "complete" : careerDone ? "current" : "locked", "expert", "Open Expert Track")}
       ${stage("05", "Apply your skills in practical labs", "Use guided labs after studying their related topics. Follow each lab’s prerequisites, safety boundary and evidence instructions; advanced environments are optional.", "available", "labs", "Explore practical labs")}
     </div>
-    <div class="callout"><strong>Exactly where to start:</strong> begin with the first foundation module marked NEXT. Read each numbered lesson, inspect its worked example, try the exercise, mark the lesson studied and pass the module checkpoint. Continue down the list in order. When you reach Linux basics, use the Command Gym alongside the lessons to repeat commands and understand their options.</div>
+    <div class="callout"><strong>Exactly where to start:</strong> open the first foundation module marked NEXT. For each lesson, read the explanation, follow the worked example, try the exercise and use the readiness checklist before marking it complete. The next lesson unlocks only after that step. After the final lesson, complete the topic practice, then answer the checkpoint. Pass it to unlock the next module. A related lab appears with its prerequisites only after the checkpoint is passed. When you reach Linux, use Command Gym alongside the lessons to build command memory and understand each option.</div>
     <div class="study-sequence-actions"><button class="button button-secondary button-small" data-view="labs">Explore guided labs →</button><button class="button button-secondary button-small" data-view="setup">Check this computer's setup →</button><button class="button button-secondary button-small" data-view="documents">Open the learner handbook →</button></div>`;
 }
 
