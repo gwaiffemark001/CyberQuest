@@ -735,7 +735,7 @@ h3 { font-size: 15px; letter-spacing: -.2px; font-weight: 630; }
 .study-sequence-companion > div > span { color: var(--green); font-size: 8px; font-weight: 800; letter-spacing: .75px; }
 .study-sequence-companion h3 { margin: 4px 0; font-size: 13px; }
 .study-sequence-companion p { margin: 0; color: #9eac9a; font-size: 10px; line-height: 1.55; }
-.learning-hierarchy { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; margin: 18px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.learning-hierarchy { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; margin: 18px 0; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .learning-hierarchy > div { min-width: 0; display: grid; gap: 3px; }
 .learning-hierarchy > div > span { color: var(--green); font-size: 8px; font-weight: 800; letter-spacing: .7px; }
 .learning-hierarchy strong { color: var(--text); font-size: 10px; }
@@ -1030,4 +1030,14 @@ h2 { font-weight: 630; }
   .module-lab-readiness { flex-direction: column; }
   .module-lab-readiness-action { justify-items: start; }
   .lesson-ready-check, .course-practice-flow, .module-lab-readiness { padding: 12px; }
+}
+
+
+.lab-practice-route { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0 20px; padding: 15px 17px; border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 10px; background: var(--panel); }
+.lab-practice-route > div { min-width: 0; }
+.lab-practice-route h2 { margin: 4px 0; color: var(--text); font-size: 14px; }
+.lab-practice-route p { max-width: 760px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }
+.lab-practice-route > button { flex: 0 0 auto; }
+@media (max-width: 700px) {
+  .lab-practice-route { align-items: flex-start; flex-direction: column; padding: 12px; }
 }
