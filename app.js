@@ -831,7 +831,7 @@ function renderLearningPath(scope = activeView) {
       </section>
       `
       : `<div class="lesson-next-gate"><strong>${isFinalLesson ? "Finish this lesson to unlock topic practice." : "Continue through the lessons in order."}</strong><span>${isFinalLesson ? "Mark the final lesson complete when you can explain the idea, follow the example and attempt its exercise. Module practice and the checkpoint will then appear." : `Complete the current lesson first. ${selectedModule.lessons.length - activeCourseLessonIndex - 1} lesson${selectedModule.lessons.length - activeCourseLessonIndex - 1 === 1 ? "" : "s"} remain in this topic.`}</span>${!isFinalLesson && activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex + 1}" ${lessonStudied ? "" : "disabled"}>Next lesson →</button>` : ""}</div>`}
-      ${checkpointPassed ? renderModuleLabGuidance(selectedModule.id, checkpointPassed) : ""}
+      ${(checkpointPassed || (isFinalLesson && lessonStudied)) ? renderModuleLabGuidance(selectedModule.id, checkpointPassed) : ""}
       </article></div>
       <div class="callout"><strong>Honest learning boundary:</strong> completing these pages does not by itself make someone job-ready or authorize testing. Practical capability requires repeated work in real, isolated, properly scoped environments and feedback from experienced practitioners.</div>`;
 }
