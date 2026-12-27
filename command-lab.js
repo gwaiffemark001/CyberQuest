@@ -260,7 +260,7 @@
     "correlate-incident.py": { "--evidence": "Select the supplied evidence folder. This is an argument for CyberQuest's script, not a Python flag.", "--year": "Set the calendar year used to interpret synthetic incident timestamps.", "--window-minutes": "Set the time window used to group related events.", "--output-dir": "Choose the folder where derived correlation reports are written." }
   };
   const EXTENDED_VALUE_FLAGS = {
-    head: ["-n"], tail: ["-n"], cut: ["-d", "-f"], find: ["-name", "-maxdepth", "-type", "-printf"],
+    head: ["-n"], tail: ["-n"], cut: ["-d", "-f"], find: ["-name", "-maxdepth", "-type", "-printf"], grep: ["-A", "-B", "-C"],
     awk: ["-F"], ps: ["-o"], stat: ["-c"], compose: ["-f"], nmap: ["-p", "-oN"],
     tshark: ["-r", "-Y", "-T"], curl: ["-o", "-H", "-d"], journalctl: ["-n", "-u", "-p", "--since", "--until"],
     tcpdump: ["-r", "-i", "-c", "-w"], tar: ["-f"], "correlate-incident.py": ["--evidence", "--year", "--window-minutes", "--output-dir"]
