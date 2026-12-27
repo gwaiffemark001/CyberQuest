@@ -161,8 +161,8 @@ const GLOSSARY = [
 
 const STORAGE_KEY = "fieldnotes.cyber-range.progress.v1";
 const SETUP_WIZARD_DISMISSED_KEY = "cyberquest.setup-wizard-dismissed.v1";
-const STORAGE_VERSION = 3;
-const INITIAL_STATE = { version: STORAGE_VERSION, completed: [], completedLabs: [], courseUnits: [], completedLessons: [], completedExpertLessons: [], xp: 0, notes: "", lastVisit: "", visitDays: [], selectedCareerId: null };
+const STORAGE_VERSION = 4;
+const INITIAL_STATE = { version: STORAGE_VERSION, completed: [], completedLabs: [], courseUnits: [], completedLessons: [], completedPractice: [], completedExpertLessons: [], xp: 0, notes: "", lastVisit: "", visitDays: [], selectedCareerId: null };
 let setupWizardStorageError = "";
 function initialView() {
   try {
@@ -237,7 +237,7 @@ let isolatedTerminal = {
 };
 
 function emptyState() {
-  return { ...INITIAL_STATE, completed: [], completedLabs: [], courseUnits: [], completedLessons: [], completedExpertLessons: [], visitDays: [] };
+  return { ...INITIAL_STATE, completed: [], completedLabs: [], courseUnits: [], completedLessons: [], completedPractice: [], completedExpertLessons: [], visitDays: [] };
 }
 
 function newRangeSession() {
@@ -261,6 +261,9 @@ function readState() {
       const module = COURSE_MODULES.find((item) => item.id === moduleId);
       return Boolean(module && Number.isInteger(Number(lessonIndex)) && Number(lessonIndex) >= 0 && Number(lessonIndex) < module.lessons.length);
     }) : [];
+    const completedPractice = Array.isArray(saved.completedPractice)
+      ? saved.completedPractice.filter((id) => COURSE_MODULES.some((module) => module.id === id))
+      : [];
     const expertModules = window.CYBERQUEST_EXPERT_TRACK?.modules || [];
     const completedExpertLessons = Array.isArray(saved.completedExpertLessons)
       ? saved.completedExpertLessons.filter((id) => expertModules.some((item) => item.id === id)) : [];
@@ -272,6 +275,8 @@ function readState() {
       completedLabs: [...new Set(completedLabs)],
       courseUnits: [...new Set(courseUnits)],
       completedLessons: [...new Set(completedLessons)],
+      // Previously passed modules are treated as practice-complete so this update never resets learner progress.
+      completedPractice: [...new Set([...completedPractice, ...courseUnits])],
       completedExpertLessons: [...new Set(completedExpertLessons)],
       xp,
       notes: typeof saved.notes === "string" ? saved.notes : "",
@@ -375,6 +380,87 @@ function canOpenCourseModule(moduleId, scope = activeCourseScope()) {
 function nextCourseModule(scope = activeCourseScope()) {
   const id = STUDY_SEQUENCE.firstIncomplete(courseSequenceForScope(scope), state.courseUnits);
   return COURSE_MODULES.find((module) => module.id === id) || null;
+}
+
+function canOpenCourseLesson(moduleId, lessonIndex) {
+  const module = COURSE_MODULES.find((item) => item.id === moduleId);
+  if (!module || !Number.isInteger(lessonIndex) || lessonIndex < 0 || lessonIndex >= module.lessons.length) return false;
+  const key = `${moduleId}:${lessonIndex}`;
+  if (state.completedLessons.includes(key)) return true;
+  return module.lessons.slice(0, lessonIndex)
+    .every((lesson, index) => state.completedLessons.includes(`${moduleId}:${index}`));
+}
+
+function firstIncompleteCourseLesson(module) {
+  return module.lessons.findIndex((lesson, index) => !state.completedLessons.includes(`${module.id}:${index}`));
+}
+
+const MODULE_LAB_GUIDANCE = Object.freeze({
+  "path-linux": {
+    title: "Genuine Linux Bash practice",
+    description: "Use the isolated Bash terminal after you understand navigation, files, permissions and basic shell syntax. The browser Command Gym remains available for command recall.",
+    environment: "A supported Linux host with the CyberQuest sidecar and Bubblewrap. The analyst workstation additionally needs a running local range and Docker or rootless Podman."
+  },
+  "networking": {
+    title: "Offline network fundamentals lab",
+    description: "Practise identifying fictional hosts, services and protocol behaviour. The browser range is simulated and cannot contact a real network.",
+    environment: "Browser only. No container engine, VM or internet connection is needed."
+  },
+  "path-networking": {
+    title: "Guided network analysis range",
+    description: "Apply addressing, routing and packet-analysis knowledge to the supplied fictional range. Record observations and uncertainty rather than guessing from a port number.",
+    environment: "Browser simulator for the introductory range; the analyst workstation requires a supported local Docker or rootless Podman setup."
+  },
+  "path-authorized-assessment": {
+    title: "Scope-controlled assessment practice",
+    description: "Use the supplied fictional range to practise written scope, proportionate observation, verification and reporting. Do not substitute a public IP or real target.",
+    environment: "Browser-only simulated range. No real network scanning is performed."
+  },
+  "path-web-security": {
+    title: "Local web security workshop",
+    description: "Compare intentionally vulnerable and corrected examples using fictional records. Follow the exercise scope and focus on explaining the cause and remediation.",
+    environment: "The browser explanations are available offline. The local multi-service workshop requires the optional local container runtime."
+  },
+  "path-blue-team": {
+    title: "Blue-team incident range",
+    description: "Investigate the synthetic events, correlate evidence, record confidence and prepare a handoff. Alerts are leads to investigate, not verdicts.",
+    environment: "Browser exercises are available first. The live analyst workstation requires a supported local Docker or rootless Podman range."
+  },
+  "path-forensics": {
+    title: "Digital forensics evidence lab",
+    description: "Practise evidence inventory, hashing, timeline reasoning and report writing with the supplied fictional case. Preserve originals and work on derived copies.",
+    environment: "The supplied evidence and browser lessons work offline. Real Bash/TShark practice requires the optional isolated analyst workstation."
+  },
+  "path-active-directory": {
+    title: "Windows and Active Directory practice",
+    description: "Build the private Windows domain lab only after reviewing its network boundary, guest requirements and exercise instructions.",
+    environment: "Ubuntu KVM/libvirt, supported firmware/TPM components, and learner-supplied appropriately licensed Windows Server and Windows client media."
+  }
+});
+
+function renderModuleLabGuidance(moduleId, checkpointPassed) {
+  const guidance = MODULE_LAB_GUIDANCE[moduleId];
+  if (!guidance) return "";
+  const action = guidance.documentPath
+    ? `<button class="button button-secondary button-small" data-document-path="${safeText(guidance.documentPath)}" ${checkpointPassed ? "" : "disabled"}>Read lab setup →</button>`
+    : `<button class="button button-secondary button-small" data-view="${safeText(guidance.view)}" ${checkpointPassed ? "" : "disabled"}>${safeText(guidance.button)} →</button>`;
+  return `<section class="module-lab-readiness ${checkpointPassed ? "ready" : "locked"}" aria-label="Lab readiness">
+    <div class="module-lab-readiness-copy">
+      <span class="eyebrow">${checkpointPassed ? "NEXT STEP · LAB PREREQUISITE MET" : "LAB STEP · COMPLETE THIS TOPIC FIRST"}</span>
+      <h3>${safeText(guidance.title)}</h3>
+      <p>${safeText(guidance.description)}</p>
+      <p><strong>Environment:</strong> ${safeText(guidance.environment)}</p>
+      <ol>
+        <li>Finish every lesson and the topic practice.</li>
+        <li>Pass this module checkpoint.</li>
+        <li>Read the lab scope and confirm the required environment before starting.</li>
+      </ol>
+    </div>
+    <div class="module-lab-readiness-action">
+      <span class="tag ${checkpointPassed ? "tag-green" : ""}">${checkpointPassed ? "READY TO PREPARE" : "LOCKED"}</span>
+      ${action}
+    </div>
+  </section>`;
 }
 
 function selectedExpertRoute() {
@@ -630,10 +716,16 @@ function renderLearningPath(scope = activeView) {
   const prerequisites = (selectedModule.prerequisites || []).map((id) => COURSE_MODULES.find((module) => module.id === id) || { id, title: id });
   const unmetPrerequisites = prerequisites.filter((module) => !state.courseUnits.includes(module.id));
   activeCourseLessonIndex = Math.min(Math.max(activeCourseLessonIndex, 0), selectedModule.lessons.length - 1);
+  if (!canOpenCourseLesson(selectedModule.id, activeCourseLessonIndex)) {
+    const firstIncomplete = firstIncompleteCourseLesson(selectedModule);
+    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : 0;
+  }
   const lesson = selectedModule.lessons[activeCourseLessonIndex];
   const lessonKey = `${selectedModule.id}:${activeCourseLessonIndex}`;
   const lessonStudied = state.completedLessons.includes(lessonKey);
   const isFinalLesson = activeCourseLessonIndex === selectedModule.lessons.length - 1;
+  const allLessonsComplete = selectedModule.lessons.every((item, index) => state.completedLessons.includes(`${selectedModule.id}:${index}`));
+  const practiceComplete = state.completedPractice.includes(selectedModule.id);
   const selectedIndex = visibleModules.findIndex((module) => module.id === selectedModule.id);
   const nextModule = visibleModules[selectedIndex + 1] || null;
   const nextRequiredModule = COURSE_MODULES.find((module) => module.id === preferredModule) || null;
@@ -676,37 +768,60 @@ function renderLearningPath(scope = activeView) {
         ${(selectedModule.coverage || []).length ? `<div class="module-coverage"><strong>Topics covered</strong><div class="coverage-chips">${selectedModule.coverage.map((topic) => `<span>${safeText(topic)}</span>`).join("")}</div></div>` : ""}
       </div>
       <div class="lesson-player">
-        <nav class="lesson-outline" aria-label="Lessons in this topic"><div class="section-title-row"><h3>In this topic</h3><span class="tag">${activeCourseLessonIndex + 1}/${selectedModule.lessons.length}</span></div>${selectedModule.lessons.map((item, index) => {
+        <nav class="lesson-outline" aria-label="Lessons in this topic"><div class="section-title-row"><h3>Lesson order</h3><span class="tag">${activeCourseLessonIndex + 1}/${selectedModule.lessons.length}</span></div>${selectedModule.lessons.map((item, index) => {
           const complete = state.completedLessons.includes(`${selectedModule.id}:${index}`);
-          return `<button class="lesson-outline-item ${index === activeCourseLessonIndex ? "selected" : ""} ${complete ? "complete" : ""}" data-course-lesson="${index}" aria-current="${index === activeCourseLessonIndex ? "step" : "false"}"><span>${complete ? "✓" : String(index + 1).padStart(2, "0")}</span><strong>${safeText(item.title)}</strong><small>${complete ? "STUDIED" : index === activeCourseLessonIndex ? "CURRENT LESSON" : "UP NEXT"}</small></button>`;
+          const open = canOpenCourseLesson(selectedModule.id, index);
+          const status = complete ? "COMPLETE" : open ? (index === activeCourseLessonIndex ? "CURRENT" : "NEXT") : "LOCKED";
+          return `<button class="lesson-outline-item ${index === activeCourseLessonIndex ? "selected" : ""} ${complete ? "complete" : ""} ${open ? "lesson-open" : "lesson-locked"}" data-course-lesson="${index}" ${open ? "" : "disabled"} aria-disabled="${!open}" aria-current="${index === activeCourseLessonIndex ? "step" : "false"}"><span>${complete ? "✓" : String(index + 1).padStart(2, "0")}</span><strong>${safeText(item.title)}</strong><small>${status}</small></button>`;
         }).join("")}</nav>
         <div class="course-lessons">
           <div class="lesson-reading-progress"><span>LESSON ${activeCourseLessonIndex + 1} OF ${selectedModule.lessons.length}</span><span>${Math.round(((activeCourseLessonIndex + 1) / selectedModule.lessons.length) * 100)}%</span><div><i style="width:${((activeCourseLessonIndex + 1) / selectedModule.lessons.length) * 100}%"></i></div></div>
           ${(() => {
             const text = lesson.body || "";
             const deeper = ["technical", "professional", "advanced"].map((key) => lesson.layers?.[key]).filter(Boolean);
-            return `<section class="course-lesson ${lessonStudied ? "lesson-studied" : ""}"><div class="lesson-heading"><span class="lesson-number">${String(activeCourseLessonIndex + 1).padStart(2, "0")}</span><h3>${safeText(lesson.title)}</h3><button class="lesson-study-toggle" data-lesson-mark="${safeText(lessonKey)}" aria-pressed="${lessonStudied}">${lessonStudied ? "✓ Studied" : "Mark studied"}</button></div>
+            return `<section class="course-lesson ${lessonStudied ? "lesson-studied" : ""}"><div class="lesson-heading"><span class="lesson-number">${String(activeCourseLessonIndex + 1).padStart(2, "0")}</span><h3>${safeText(lesson.title)}</h3><span class="tag ${lessonStudied ? "tag-green" : ""}">${lessonStudied ? "LESSON COMPLETE" : "IN PROGRESS"}</span></div>
               <p>${courseMarkup(text).replace(/\n/g, "<br>")}</p>
               ${deeper.length ? `<details class="module-references"><summary>Go deeper</summary>${deeper.map((part) => `<p>${courseMarkup(part)}</p>`).join("")}</details>` : ""}
               ${lesson.example ? renderLessonExample(lesson.example) : ""}
-              ${lesson.exercise ? `<div class="lesson-practice"><strong>Practice this lesson</strong><p>${courseMarkup(lesson.exercise)}</p></div>` : ""}
+              ${lesson.exercise ? `<div class="lesson-practice"><strong>Try this before moving on</strong><p>${courseMarkup(lesson.exercise)}</p></div>` : ""}
               ${lesson.takeaway ? `<div class="lesson-takeaway"><strong>Key point</strong><span>${courseMarkup(lesson.takeaway)}</span></div>` : ""}
-              <div class="lesson-navigation"><button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex - 1}" ${activeCourseLessonIndex === 0 ? "disabled" : ""}>← Previous lesson</button><span>Lesson ${activeCourseLessonIndex + 1} of ${selectedModule.lessons.length}</span>${activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-primary button-small" data-course-lesson="${activeCourseLessonIndex + 1}">Next lesson →</button>` : `<span class="tag tag-green">TOPIC CHECKPOINT NEXT</span>`}</div>
+              <section class="lesson-ready-check" aria-label="Lesson readiness check">
+                <span class="eyebrow">STEP 1 · CHECK YOU ARE READY</span>
+                <h4>Before moving to the next lesson, make sure you can:</h4>
+                <ul>
+                  <li>Explain the main idea in your own words, without copying the paragraph.</li>
+                  <li>Follow the worked example and explain what its command, code or output is doing.</li>
+                  <li>Try the practice prompt, or describe the steps you would take if no separate exercise is provided.</li>
+                </ul>
+                ${lessonStudied
+                  ? `<p class="lesson-ready-confirmation"><strong>Lesson complete.</strong> You can revisit it from the lesson list. Continue in order when you are ready.</p>`
+                  : `<button class="button button-primary button-small" data-lesson-mark="${safeText(lessonKey)}">I understand this lesson — mark it complete</button>`}
+              </section>
+              <div class="lesson-navigation"><button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex - 1}" ${activeCourseLessonIndex === 0 ? "disabled" : ""}>← Previous lesson</button><span>Lesson ${activeCourseLessonIndex + 1} of ${selectedModule.lessons.length}</span>${activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-primary button-small" data-course-lesson="${activeCourseLessonIndex + 1}" ${lessonStudied ? "" : "disabled"}>${lessonStudied ? "Next lesson →" : "Complete this lesson to unlock Next"}</button>` : `<span class="tag ${lessonStudied ? "tag-green" : ""}">${lessonStudied ? "TOPIC PRACTICE NEXT" : "COMPLETE THIS LESSON FIRST"}</span>`}</div>
             </section>`;
           })()}
         </div>
       </div>
-      ${isFinalLesson ? `<div class="course-practice"><span class="eyebrow">PUT THE TOPIC TO WORK</span><p>${courseMarkup(selectedModule.practice)}</p>
-        ${selectedModule.id === "linux-basics" || selectedModule.id === "path-linux" ? `<button class="button button-primary button-small" data-view="commandlab">Practise Linux commands →</button>` : ""}
-        ${selectedModule.id === "networking" || selectedModule.id === "path-networking" ? `<button class="button button-secondary button-small" data-view="range">Open the simulated network lab →</button>` : ""}
+      ${isFinalLesson && lessonStudied ? `<section class="course-practice-flow" aria-label="Module practice and checkpoint">
+        <div class="eyebrow">STEP 2 · PRACTISE THIS TOPIC</div><h3>Now apply what you have learned</h3>
+        <p class="course-practice-intro">${courseMarkup(selectedModule.practice)}</p>
+        ${selectedModule.id === "linux-basics" || selectedModule.id === "path-linux" ? `<div class="course-practice-resource"><strong>Linux command recall</strong><p>Use the Linux Command Gym to repeat commands in short tasks. Read the hint and option explanation, try the command yourself, then review the worked solution.</p><button class="button button-primary button-small" data-view="commandlab">Open Linux Command Gym →</button></div>` : ""}
+        ${selectedModule.id === "networking" || selectedModule.id === "path-networking" || selectedModule.id === "path-authorized-assessment" ? `<div class="course-practice-resource"><strong>Guided browser practice</strong><p>Use the fictional offline range. It is a simulator, not a real network scanner.</p><button class="button button-secondary button-small" data-view="range">Open the safe network range →</button></div>` : ""}
         ${selectedModule.id === "python-files" || selectedModule.id === "path-python-security" ? renderPythonLab() : ""}
-      </div>
+        <div class="practice-completion">
+          ${practiceComplete
+            ? `<p class="lesson-ready-confirmation"><strong>Topic practice recorded.</strong> Your checkpoint is now available.</p>`
+            : `<p><strong>When is practice complete?</strong> You have attempted the task, checked your result, and can explain what you did and what it demonstrates.</p><button class="button button-primary button-small" data-course-practice="${safeText(selectedModule.id)}">I have completed this topic's practice</button>`}
+        </div>
+      </section>
       ${selectedModule.projects?.length ? `<section class="project-list"><h3>Suggested portfolio projects</h3><p>Use fictional data and explain the limits of each project.</p><ol>${selectedModule.projects.map((project) => `<li>${safeText(project)}</li>`).join("")}</ol></section>` : ""}
       ${(selectedModule.references || []).length ? `<details class="module-references"><summary>References and further reading</summary><ul>${selectedModule.references.map((reference) => `<li>${safeText(reference)}</li>`).join("")}</ul><p>These are starting points, not a replacement for the lesson or a guarantee that an external resource is available offline.</p></details>` : ""}
-      <section class="checkpoint"><div class="eyebrow">TOPIC CHECKPOINT · PASS TO UNLOCK THE NEXT TOPIC</div><h3>${safeText(selectedModule.question)}</h3><div class="course-answer-list">${selectedModule.options.map((option, index) => `<button class="course-answer ${checkpointPassed && index === selectedModule.answer ? "correct" : ""}" data-course-answer="${selectedModule.id}:${index}" ${(checkpointPassed || !selectedCanOpen || unmetPrerequisites.length) ? "disabled" : ""}><span class="option-letter">${String.fromCharCode(65 + index)}</span><span>${safeText(option)}</span></button>`).join("")}</div>
-        <div class="course-feedback" id="course-feedback">${checkpointPassed ? `<div class="feedback"><strong>Path check passed.</strong>${safeText(selectedModule.explanation)} You can revisit this path whenever you like.</div>` : unmetPrerequisites.length ? `<span>Study and pass the prerequisite paths before opening this lesson and checkpoint.</span>` : `<span>Choose an answer to check your understanding. You can retry if needed.</span>`}</div>
-        ${nextRequiredModule && nextRequiredModule.id !== selectedModule.id ? `<button class="button button-secondary button-small next-unit" data-course-module="${safeText(nextRequiredModule.id)}">Continue in order: ${safeText(nextRequiredModule.title)} →</button>` : checkpointPassed && nextModule ? `<button class="button button-secondary button-small next-unit" data-course-module="${safeText(nextModule.id)}" disabled>Pass this checkpoint to unlock the next path</button>` : !nextRequiredModule && scope === "foundations" ? `<button class="button button-primary button-small" data-view="careerhub" ${foundationsComplete() ? "" : "disabled"}>Foundations complete — choose a career →</button>` : !nextRequiredModule && scope !== "foundations" && selectedCareer ? `<button class="button button-primary button-small" data-view="expert" ${careerCourseComplete(selectedCareer.id) ? "" : "disabled"}>Career course complete — continue to Expert Track →</button>` : `<div class="course-finish-note">Complete this checkpoint to unlock the next topic in your route.</div>`}
-      </section>` : `<div class="lesson-next-gate"><strong>Checkpoint comes after the last lesson.</strong><span>Finish the ${selectedModule.lessons.length - activeCourseLessonIndex - 1} remaining lesson${selectedModule.lessons.length - activeCourseLessonIndex - 1 === 1 ? "" : "s"}, then test your understanding to unlock the next topic.</span><button class="button button-secondary button-small" data-course-lesson="${selectedModule.lessons.length - 1}">Go to final lesson →</button></div>`}
+      <section class="checkpoint ${practiceComplete ? "checkpoint-ready" : "checkpoint-locked"}"><div class="eyebrow">STEP 3 · MODULE CHECKPOINT</div><h3>${safeText(selectedModule.question)}</h3>${!practiceComplete ? `<div class="checkpoint-requirement"><strong>Not ready yet.</strong> Complete the topic practice above before answering this checkpoint. The next module stays locked until you pass.</div>` : ""}<div class="course-answer-list">${selectedModule.options.map((option, index) => `<button class="course-answer ${checkpointPassed && index === selectedModule.answer ? "correct" : ""}" data-course-answer="${selectedModule.id}:${index}" ${(checkpointPassed || !selectedCanOpen || unmetPrerequisites.length || !practiceComplete) ? "disabled" : ""}><span class="option-letter">${String.fromCharCode(65 + index)}</span><span>${safeText(option)}</span></button>`).join("")}</div>
+        <div class="course-feedback" id="course-feedback">${checkpointPassed ? `<div class="feedback"><strong>Checkpoint passed.</strong>${safeText(selectedModule.explanation)} The next module in your path is now available.</div>` : unmetPrerequisites.length ? `<span>Study and pass the prerequisite paths before opening this topic and checkpoint.</span>` : practiceComplete ? `<span>Practice complete. Choose an answer to check your understanding. You can retry if needed.</span>` : `<span>Complete the lesson sequence and practice first.</span>`}</div>
+        ${checkpointPassed && nextModule ? `<button class="button button-primary button-small next-unit" data-course-module="${safeText(nextModule.id)}">Continue to next module: ${safeText(nextModule.title)} →</button>` : !nextRequiredModule && scope === "foundations" && checkpointPassed ? `<button class="button button-primary button-small" data-view="careerhub" ${foundationsComplete() ? "" : "disabled"}>Foundations complete — choose a career →</button>` : !nextRequiredModule && scope !== "foundations" && selectedCareer && checkpointPassed ? `<button class="button button-primary button-small" data-view="expert" ${careerCourseComplete(selectedCareer.id) ? "" : "disabled"}>Career course complete — continue to Expert Track →</button>` : `<div class="course-finish-note">${checkpointPassed ? "This route section is complete." : "Pass this checkpoint to unlock the next topic."}</div>`}
+      </section>
+      ${renderModuleLabGuidance(selectedModule.id, checkpointPassed)}`
+      : `<div class="lesson-next-gate"><strong>${isFinalLesson ? "Finish this lesson to unlock topic practice." : "Continue through the lessons in order."}</strong><span>${isFinalLesson ? "Mark the final lesson complete when you can explain the idea, follow the example and attempt its exercise. Module practice and the checkpoint will then appear." : `Complete the current lesson first. ${selectedModule.lessons.length - activeCourseLessonIndex - 1} lesson${selectedModule.lessons.length - activeCourseLessonIndex - 1 === 1 ? "" : "s"} remain in this topic.`}</span>${!isFinalLesson && activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex + 1}" ${lessonStudied ? "" : "disabled"}>Next lesson →</button>` : ""}</div>`}
       </article></div>
       <div class="callout"><strong>Honest learning boundary:</strong> completing these pages does not by itself make someone job-ready or authorize testing. Practical capability requires repeated work in real, isolated, properly scoped environments and feedback from experienced practitioners.</div>`;
 }
@@ -2295,6 +2410,10 @@ function answerCourseUnit(moduleId, selectedIndex) {
     showToast("Pass the previous checkpoint in your ordered route before answering this one.");
     return;
   }
+  if (!state.completedPractice.includes(moduleId)) {
+    showToast("Complete the topic practice first. The checkpoint unlocks after practice.");
+    return;
+  }
   const missingPrerequisites = (courseModule.prerequisites || []).filter((id) => !state.courseUnits.includes(id));
   const feedback = document.getElementById("course-feedback");
   const buttons = [...document.querySelectorAll("[data-course-answer]")];
@@ -2345,6 +2464,7 @@ function answerCourseUnit(moduleId, selectedIndex) {
     unitCard.querySelector(".course-unit-status").textContent = "PASSED";
   }
   updateSidebar();
+  renderView();
 }
 
 function renderTerminal(mission) {
@@ -2722,10 +2842,28 @@ document.addEventListener("click", (event) => {
   const lessonMark = event.target.closest("[data-lesson-mark]");
   if (lessonMark) {
     const key = lessonMark.dataset.lessonMark;
+    const [moduleId, lessonIndexText] = key.split(":");
+    const lessonIndex = Number(lessonIndexText);
+    if (!canOpenCourseLesson(moduleId, lessonIndex)) {
+      showToast("Complete the previous lesson before marking this one complete.");
+      return;
+    }
     state.completedLessons = state.completedLessons || [];
-    state.completedLessons = state.completedLessons.includes(key)
-      ? state.completedLessons.filter((item) => item !== key)
-      : [...state.completedLessons, key];
+    if (!state.completedLessons.includes(key)) state.completedLessons.push(key);
+    saveState();
+    renderView();
+    return;
+  }
+  const practiceComplete = event.target.closest("[data-course-practice]");
+  if (practiceComplete) {
+    const moduleId = practiceComplete.dataset.coursePractice;
+    const module = COURSE_MODULES.find((item) => item.id === moduleId);
+    const allLessonsComplete = Boolean(module) && module.lessons.every((item, index) => state.completedLessons.includes(`${moduleId}:${index}`));
+    if (!allLessonsComplete) {
+      showToast("Finish every lesson in this module before recording its practice.");
+      return;
+    }
+    if (!state.completedPractice.includes(moduleId)) state.completedPractice.push(moduleId);
     saveState();
     renderView();
     return;
@@ -2735,6 +2873,10 @@ document.addEventListener("click", (event) => {
     const lessonIndex = Number(lessonSelection.dataset.courseLesson);
     const module = COURSE_MODULES.find((item) => item.id === activeCourseModuleId);
     if (module && Number.isInteger(lessonIndex) && lessonIndex >= 0 && lessonIndex < module.lessons.length) {
+      if (!canOpenCourseLesson(module.id, lessonIndex)) {
+        showToast("Complete the current lesson before opening the next lesson in the outline.");
+        return;
+      }
       activeCourseLessonIndex = lessonIndex;
       renderView();
     }
@@ -2753,7 +2895,9 @@ document.addEventListener("click", (event) => {
       return;
     }
     activeCourseModuleId = courseModule.dataset.courseModule;
-    activeCourseLessonIndex = 0;
+    const selected = COURSE_MODULES.find((module) => module.id === activeCourseModuleId);
+    const firstIncomplete = selected ? firstIncompleteCourseLesson(selected) : -1;
+    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : 0;
     setView(activeView === "career" ? "career" : activeView === "foundations" ? "foundations" : "learn");
     return;
   }
