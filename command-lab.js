@@ -300,7 +300,9 @@
     const notes = [];
     const add = (command, flag, value) => {
       const description = EXTENDED_FLAG_HELP[command] && EXTENDED_FLAG_HELP[command][flag];
-      if (description) notes.push({ command, flag, value: value || "", description });
+      const quoted = typeof value === "string" && value.length >= 2 && (value[0] === String.fromCharCode(39) || value[0] === String.fromCharCode(34)) && value[value.length - 1] === value[0];
+      const cleanValue = quoted ? value.slice(1, -1) : value;
+      if (description) notes.push({ command, flag, value: cleanValue || "", description });
     };
     const tokenize = (line) => line.match(/[^\s"']+|"[^"]*"|'[^']*'/g) || [];
     for (const rawLine of String(sourceText || "").split(/\r?\n/)) {
