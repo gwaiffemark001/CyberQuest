@@ -521,9 +521,9 @@ function linkGlossaryTerms(escapedText) {
 function courseMarkup(text) {
   const markup = linkGlossaryTerms(safeText(text))
     .replace(/&lt;code&gt;/g, "<code>")
-    .replace(/&lt;\\/code&gt;/g, "</code>")
+    .replace(/&lt;\/code&gt;/g, "</code>")
     .replace(new RegExp(String.fromCharCode(96) + "([^" + String.fromCharCode(96) + "]+)" + String.fromCharCode(96), "g"), "<code>$1</code>")
-    .replace(/&lt;br\\s*\\/?&gt;/gi, "<br>");
+    .replace(/&lt;br\s*\/?&gt;/gi, "<br>");
   return markup.replace(new RegExp("<code>([^<]+)</code>", "g"), (codeMarkup, commandText) => {
     const notes = window.CYBERQUEST_COMMAND_REFERENCE?.explain(commandText) || [];
     if (!notes.length) return codeMarkup;
