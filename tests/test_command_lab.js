@@ -28,6 +28,7 @@ assert.match(html, /Understand the concept behind this task/);
 assert.match(html, /Show the full solution and reasoning/);
 assert.match(html, /Beginner Linux command challenges · 122 progressive tasks/);
 assert.match(html, /<details class="cl-concept cl-simulator-panel" open>/);
+assert.ok(html.indexOf("cl-simulator-panel") < html.indexOf("isolated-terminal"), "Beginner drills must appear before the optional analyst terminal.");
 const flags = (id) => Array.from(window.CYBERQUEST_GRADING.flagNotes(id)).map(([flag, , value]) => `${flag}${value ? ` ${value}` : ""}`);
 assert.deepEqual(flags("cl-05"), ["-n 3"], "Line-count options should be explained for tail.");
 assert.deepEqual(flags("cl-12"), ["-d ,", "-f 1"], "Delimiter and field options should be explained for cut.");
@@ -53,4 +54,24 @@ assert.match(html, /Real Bash workflows: examples and what to verify/);
 assert.match(html, /grep -nE/);
 assert.match(html, /sha256sum/);
 assert.ok(listeners.click && listeners.keydown, "Expected the command UI to register interaction handlers");
-console.log("Command laboratory render checks passed: 122 tasks and instruction/solution controls are present.");
+
+const optionDescriptions = (command) => window.CYBERQUEST_COMMAND_REFERENCE.explain(command)
+  .map((item) => item.command + " " + item.flag + (item.value ? " " + item.value : ""));
+assert.deepEqual(optionDescriptions("find . -maxdepth 2 -type f -print"), ["find -maxdepth 2", "find -type f", "find -print"]);
+assert.deepEqual(optionDescriptions("awk -F'[ =]' '/failed/{print $4, $6}' logs/auth.log"), ["awk -F '[ =]'"]);
+assert.deepEqual(optionDescriptions("ps -eo pid,ppid,user,stat --sort=pid"), ["ps -e", "ps -o pid,ppid,user,stat", "ps --sort pid"]);
+assert.deepEqual(optionDescriptions("ss -tulpn"), ["ss -t", "ss -u", "ss -l", "ss -p", "ss -n"]);
+assert.deepEqual(optionDescriptions("docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash"), ["compose -f labs/ranges/office-network/compose.yaml"]);
+assert.deepEqual(optionDescriptions("python3 correlate-incident.py --evidence sample --year 2026 --window-minutes 10 --output-dir reports"), ["correlate-incident.py --evidence sample", "correlate-incident.py --year 2026", "correlate-incident.py --window-minutes 10", "correlate-incident.py --output-dir reports"]);
+assert.deepEqual(optionDescriptions("grep -nF 'WARN.*' logs/auth.log"), ["grep -n", "grep -F"], "Combined grep options should each be explained.");
+assert.deepEqual(optionDescriptions("nmap -sT -Pn -p 22,80 192.0.2.10"), ["nmap -sT", "nmap -Pn", "nmap -p 22,80"], "Nmap host discovery and DNS options must not be confused.");
+assert.deepEqual(optionDescriptions("nmap -n -Pn -p 443 192.0.2.10"), ["nmap -n", "nmap -Pn", "nmap -p 443"]);
+for (const challenge of window.CYBERQUEST_GRADING.list) {
+  const solution = window.CYBERQUEST_GRADING.answer(challenge.id);
+  if (/\s-[A-Za-z]/.test(solution)) {
+    assert.ok(window.CYBERQUEST_GRADING.flagNotes(challenge.id).length > 0,
+      `Every option in the beginner challenge should have a learner-facing explanation: ${challenge.id} · ${solution}`);
+  }
+}
+
+console.log("Command laboratory render checks passed: 122 tasks, beginner-first layout and per-option explanations are present.");

@@ -519,11 +519,19 @@ function linkGlossaryTerms(escapedText) {
 }
 
 function courseMarkup(text) {
-  return linkGlossaryTerms(safeText(text))
+  const markup = linkGlossaryTerms(safeText(text))
     .replace(/&lt;code&gt;/g, "<code>")
     .replace(/&lt;\/code&gt;/g, "</code>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(new RegExp(String.fromCharCode(96) + "([^" + String.fromCharCode(96) + "]+)" + String.fromCharCode(96), "g"), "<code>$1</code>")
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+  return markup.replace(new RegExp("<code>([^<]+)</code>", "g"), (codeMarkup, commandText) => {
+    const notes = window.CYBERQUEST_COMMAND_REFERENCE?.explain(commandText) || [];
+    if (!notes.length) return codeMarkup;
+    const explanations = notes.map((item) =>
+      "<span><code>" + safeText(item.command + " " + item.flag + (item.value ? " " + item.value : "")) + "</code> " + safeText(item.description) + "</span>"
+    ).join("");
+    return codeMarkup + "<span class=\"inline-command-flag-help\" aria-label=\"Command option explanations\">" + explanations + "</span>";
+  });
 }
 
 function renderLessonExample(example) {
@@ -533,10 +541,15 @@ function renderLessonExample(example) {
   if (!example || typeof example !== "object") return "";
   const files = Array.isArray(example.files) ? example.files : [];
   const artifacts = Array.isArray(example.artifacts) ? example.artifacts : [];
+  const optionSource = [
+    example.script?.language === "bash" ? example.script.content : "",
+    example.command || ""
+  ].filter(Boolean).join("\n");
   return `<div class="lesson-example lesson-example-worked"><strong>Worked example</strong>
     ${example.context ? `<p class="lesson-example-context">${courseMarkup(example.context)}</p>` : ""}
     ${files.map((file) => `<div class="lesson-example-file"><span>${safeText(file.label || "File")} · <code>${safeText(file.path)}</code></span><pre><code>${safeText(file.content)}</code></pre></div>`).join("")}
     ${example.script ? `<div class="lesson-example-file"><span>Save as · <code>${safeText(example.script.path)}</code></span><pre><code class="language-${safeText(example.script.language || "python")}">${safeText(example.script.content)}</code></pre></div>` : ""}
+    ${optionSource ? (window.CYBERQUEST_COMMAND_REFERENCE?.renderNotes(optionSource) || "") : ""}
     ${example.command ? `<p class="lesson-example-instruction"><strong>Run in the practice folder:</strong> <code>${safeText(example.command)}</code></p>` : ""}
     ${example.output ? `<div class="lesson-example-file"><span>Expected result</span><pre><code>${safeText(example.output)}</code></pre></div>` : ""}
     ${artifacts.map((file) => `<div class="lesson-example-file"><span>Created file · <code>${safeText(file.path)}</code></span><pre><code>${safeText(file.content)}</code></pre></div>`).join("")}
@@ -544,7 +557,7 @@ function renderLessonExample(example) {
   </div>`;
 }
 
-function renderPythonLab() {
+function renderPythonLab() {function renderPythonLab() {
   return `<section class="python-lab-pack"><div class="lab-pack-head"><span class="career-symbol">Py</span><div><h3>Offline Python practice pack</h3><p>Real Python 3 scripts that read fictional sample files and write reports locally. Standard library only—no packages or internet.</p></div></div>
     <section class="python-sandbox" aria-labelledby="python-sandbox-title">
       <div class="section-title-row"><h3 id="python-sandbox-title">Isolated Python workspace</h3><span class="tag">${pythonSandbox.sessionId ? "CONNECTED" : "LOCAL SIDECAR REQUIRED"}</span></div>
@@ -644,8 +657,15 @@ function renderLearningPath(scope = activeView) {
       <div><strong>Extend the academy</strong><p>Import a validated JSON content pack or export a backup of the currently installed course modules. Imported content is data only; scripts and binaries are never executed.</p></div>
       <div class="course-tool-actions"><button class="button button-secondary button-small" data-pack-export>Export course pack</button><label class="button button-secondary button-small pack-import-label">Import course pack<input type="file" id="content-pack-input" accept=".json,application/json" hidden></label></div>
     </div>
-    <div class="course-layout"><aside class="course-outline"><div class="section-title-row"><h2>${scope === "career" ? "Your learning route" : scope === "foundations" ? "Foundation sequence" : "Course outline"}</h2><span class="tag">${visibleModules.length} PATHS</span></div>
-      <input class="search-box course-search" id="course-module-search" type="search" value="${safeText(courseSearch)}" placeholder="Search these learning paths..." aria-label="Search learning paths">
+    <div class="learning-hierarchy" aria-label="How the curriculum is organised">
+    <div><span>PATH</span><strong>A complete route</strong><small>Foundations or a chosen career</small></div><b aria-hidden="true">›</b>
+    <div><span>MODULE</span><strong>One subject</strong><small>Learned in prerequisite order</small></div><b aria-hidden="true">›</b>
+    <div><span>LESSON</span><strong>Small steps</strong><small>Read and try one at a time</small></div><b aria-hidden="true">›</b>
+    <div><span>PRACTICE</span><strong>Prove understanding</strong><small>Exercises and command drills</small></div><b aria-hidden="true">›</b>
+    <div><span>CHECKPOINT</span><strong>Pass to continue</strong><small>Assessment unlocks the next module</small></div>
+  </div>
+  <div class="course-layout"><aside class="course-outline"><div class="section-title-row"><h2>${scope === "career" ? "Your learning route" : scope === "foundations" ? "Foundation sequence" : "Course outline"}</h2><span class="tag">${visibleModules.length} MODULES</span></div>
+      <input class="search-box course-search" id="course-module-search" type="search" value="${safeText(courseSearch)}" placeholder="Search modules in this path..." aria-label="Search modules in this path">
       ${scope === "career" ? `<div class="course-outline-group-label">SHARED FOUNDATIONS</div>` : ""}
       <div class="course-unit-list">${matchingModules.filter(({ module }) => scope !== "career" || FOUNDATION_IDS.has(module.id)).map(renderUnitCard).join("") || `<div class="empty-state"><strong>No paths found</strong>Try another search term.</div>`}</div>
       ${scope === "career" ? `<div class="course-outline-group-label specialist-label">SPECIALIST MODULES</div><div class="course-unit-list">${matchingModules.filter(({ module }) => !FOUNDATION_IDS.has(module.id)).map(renderUnitCard).join("") || `<div class="empty-state">No specialist module matches this search.</div>`}</div>` : ""}
@@ -978,21 +998,50 @@ function renderStudySequence() {
   const expertNext = expertRoute.find((id) => !state.completedExpertLessons.includes(id)) || null;
   const expertDone = careerDone && expertRoute.length > 0 && !expertNext;
   const specialistCount = careerOrder.filter((id) => !FOUNDATION_IDS.has(id)).length;
+  const foundationPassed = FOUNDATION_PATHS.filter((item) => state.courseUnits.includes(item.id)).length;
+  const foundationRows = FOUNDATION_PATHS.map((item, index) => {
+    const module = COURSE_MODULES.find((entry) => entry.id === item.id);
+    if (!module) return "";
+    const complete = state.courseUnits.includes(module.id);
+    const open = canOpenCourseModule(module.id, "foundations");
+    const status = complete ? "complete" : open ? "current" : "locked";
+    const statusLabel = complete ? "PASSED" : open ? "NEXT" : "LOCKED";
+    return `<button type="button" class="sequence-module-row ${status}" data-sequence-module="${safeText(module.id)}" ${open ? "" : "disabled"} aria-disabled="${!open}" aria-current="${open && !complete ? "step" : "false"}">
+      <span class="sequence-module-number">${String(index + 1).padStart(2, "0")}</span>
+      <span class="sequence-module-copy"><strong>${safeText(module.title)}</strong><small>${safeText(item.phase)} · ${module.lessons.length} lessons · ${safeText(module.time)}</small><span>${safeText(item.why)}</span></span>
+      <span class="sequence-module-status">${statusLabel}</span>
+    </button>`;
+  }).join("");
   const stage = (number, title, description, status, action, actionLabel) => `<article class="study-sequence-step ${status}">
     <div class="study-sequence-number">${number}</div><div class="study-sequence-copy"><div class="study-sequence-title"><h2>${safeText(title)}</h2><span class="tag">${status === "complete" ? "COMPLETE" : status === "current" ? "NEXT" : status === "available" ? "AVAILABLE" : "LOCKED"}</span></div><p>${safeText(description)}</p>${action ? `<button class="button ${status === "current" ? "button-primary" : "button-secondary"} button-small" data-view="${safeText(action)}" ${status === "locked" ? "disabled" : ""}>${safeText(actionLabel)} →</button>` : ""}</div>
   </article>`;
 
   return `<div class="eyebrow">YOUR CHRONOLOGICAL LEARNING ROUTE</div><h1>Study one step at a time.</h1>
-    <p class="subhead">New here? Start with Stage 1. Each topic has short numbered lessons, a practice task and a checkpoint. Pass the checkpoint to unlock the next topic. After the shared foundations, choose one career route.</p>
-    <div class="study-sequence-list">
-      ${stage("01", "Shared foundations", `${FOUNDATION_PATHS.length} checkpoints. ${foundationDone ? "All shared foundation checks are complete." : `Next: ${foundationNext?.title || "continue the foundation route"}.`}`, foundationDone ? "complete" : "current", "foundations", foundationDone ? "Review foundations" : "Continue foundations")}
-      ${stage("02", "Choose a career", foundationDone ? (selectedCareer ? `Selected route: ${selectedCareer.name}. You can change direction later without losing completed foundation work.` : "Compare the available roles, then choose one specialist route.") : "Career previews are available, but choosing a specialist route unlocks only after all shared foundations are complete.", selectedCareer ? "complete" : foundationDone ? "current" : "locked", "careerhub", selectedCareer ? "Review career choices" : "Compare careers")}
-      ${stage("03", "Complete specialist lessons", selectedCareer ? `${selectedCareer.name}: ${specialistCount} ordered specialist checkpoints after the shared foundations.${careerNext ? ` Next: ${careerNext.title}.` : " The selected course route is complete."}` : "Choose a career after the foundations to create your ordered specialist course.", careerDone ? "complete" : selectedCareer && foundationDone ? "current" : "locked", "career", careerNext ? "Continue specialist course" : "Open my career course")}
-      ${stage("04", "Unlock the Expert Track", expertDone ? "The selected career's Expert modules are complete. Revisit any passed module or continue with its practical capstone." : expertNext ? `Expert modules unlock after the specialist course. Next Expert module: ${window.CYBERQUEST_EXPERT_TRACK?.modules.find((item) => item.id === expertNext)?.title || expertNext}.` : "Complete the selected career course first. The Expert Track then advances one module at a time.", expertDone ? "complete" : careerDone ? "current" : "locked", "expert", "Open Expert Track")}
-      ${stage("05", "Practise Linux commands", "Build command fluency with 122 short challenges, from navigation and reading files to searching logs, pipelines and safe report creation. Begin with the virtual practice; isolated Bash is optional.", "available", "commandlab", "Start Linux command challenges")}
+    <p class="subhead">New here? Follow the stages in order. Start with the shared foundations, practise Linux commands alongside the Linux lessons, choose one career, then unlock its specialist course. Advanced learning and optional labs come later.</p>
+    <div class="learning-hierarchy sequence-learning-hierarchy" aria-label="How learning is organised">
+      <div><span>PATH</span><strong>One route</strong><small>Foundation or career</small></div><b aria-hidden="true">›</b>
+      <div><span>MODULE</span><strong>One subject</strong><small>In prerequisite order</small></div><b aria-hidden="true">›</b>
+      <div><span>LESSON</span><strong>Short sections</strong><small>Numbered and guided</small></div><b aria-hidden="true">›</b>
+      <div><span>PRACTICE</span><strong>Try the skill</strong><small>Exercise or command drill</small></div><b aria-hidden="true">›</b>
+      <div><span>CHECKPOINT</span><strong>Show understanding</strong><small>Pass to unlock the next module</small></div>
     </div>
-    <div class="callout"><strong>Exactly where to start:</strong> choose the green “Continue foundations” button in Stage 1. Read Lesson 1, use Next lesson, complete the topic practice and checkpoint, then continue to the next topic. You do not need Linux installed to begin command challenges.</div>
-    <div class="study-sequence-actions"><button class="button button-secondary button-small" data-view="labs">Explore all lab types →</button><button class="button button-secondary button-small" data-view="setup">Check this computer's setup →</button><button class="button button-secondary button-small" data-view="documents">Open the learner handbook →</button></div>`;
+    <div class="study-sequence-list">
+      ${stage("01", "Shared foundations", `${FOUNDATION_PATHS.length} modules · ${foundationPassed} passed. ${foundationDone ? "All shared foundation checkpoints are complete." : `Next: ${foundationNext?.title || "continue the foundation route"}.`}`, foundationDone ? "complete" : "current", "foundations", foundationDone ? "Review foundations" : "Continue foundations")}
+      <section class="sequence-foundation-outline" aria-labelledby="foundation-roadmap-title">
+        <div class="section-title-row"><div><h2 id="foundation-roadmap-title">Your 12 foundation modules</h2><p>Here is the complete starting syllabus. Open the next available module; later modules unlock as you pass their checkpoints.</p></div><span class="tag">${foundationPassed}/${FOUNDATION_PATHS.length} PASSED</span></div>
+        <div class="sequence-module-list">${foundationRows}</div>
+      </section>
+      <article class="study-sequence-companion">
+        <div><span>DAILY PRACTICE · ALONGSIDE LINUX</span><h3>Linux Command Gym · 122 drills</h3><p>Build command memory one task at a time: navigation, files, permissions, searching, filtering, counting, pipelines and report writing. Each task includes hints, its solution, and explanations for the command options it uses.</p></div>
+        <button class="button button-secondary button-small" data-view="commandlab">Open the Command Gym →</button>
+      </article>
+      ${stage("02", "Choose a career", foundationDone ? (selectedCareer ? `Selected route: ${selectedCareer.name}. You can change direction later without losing completed foundation work.` : `Compare ${CAREERS.length} specialist career routes, then choose the one that matches your interests.`) : "Career previews are available, but choose a specialist route after completing the shared foundations.", selectedCareer ? "complete" : foundationDone ? "current" : "locked", "careerhub", selectedCareer ? "Review career choices" : "Explore career paths")}
+      ${stage("03", "Complete specialist lessons", selectedCareer ? `${selectedCareer.name}: ${specialistCount} ordered specialist checkpoints after the shared foundations.${careerNext ? ` Next: ${careerNext.title}.` : " The selected course route is complete."}` : "Choose a career after the foundations to create your ordered specialist course.", careerDone ? "complete" : selectedCareer && foundationDone ? "current" : "locked", "career", careerNext ? "Continue specialist course" : "Open my career course")}
+      ${stage("04", "Unlock the Expert Track", expertDone ? "The selected career's Expert modules are complete. Revisit any passed module or continue with its practical capstone." : expertNext ? `Expert modules unlock after the specialist course. Next Expert module: ${window.CYBERQUEST_EXPERT_TRACK?.modules.find((item) => item.id === expertNext)?.title || expertNext}.` : "The Expert Track is a later stage. Complete shared foundations and a specialist career course first.", expertDone ? "complete" : careerDone ? "current" : "locked", "expert", "Open Expert Track")}
+      ${stage("05", "Apply your skills in practical labs", "Use guided labs after studying their related topics. Follow each lab’s prerequisites, safety boundary and evidence instructions; advanced environments are optional.", "available", "labs", "Explore practical labs")}
+    </div>
+    <div class="callout"><strong>Exactly where to start:</strong> begin with the first foundation module marked NEXT. Read each numbered lesson, inspect its worked example, try the exercise, mark the lesson studied and pass the module checkpoint. Continue down the list in order. When you reach Linux basics, use the Command Gym alongside the lessons to repeat commands and understand their options.</div>
+    <div class="study-sequence-actions"><button class="button button-secondary button-small" data-view="labs">Explore guided labs →</button><button class="button button-secondary button-small" data-view="setup">Check this computer's setup →</button><button class="button button-secondary button-small" data-view="documents">Open the learner handbook →</button></div>`;
 }
 
 function formatDiagnosticBytes(value) {
@@ -2603,6 +2652,18 @@ document.addEventListener("click", (event) => {
     activeCourseLessonIndex = 0;
     saveState();
     setView("career");
+    return;
+  }
+  const sequenceModule = event.target.closest("[data-sequence-module]");
+  if (sequenceModule) {
+    const moduleId = sequenceModule.dataset.sequenceModule;
+    if (!canOpenCourseModule(moduleId, "foundations")) {
+      showToast("Complete the previous foundation checkpoint before opening this module.");
+      return;
+    }
+    activeCourseModuleId = moduleId;
+    activeCourseLessonIndex = 0;
+    setView("foundations");
     return;
   }
   const nav = event.target.closest("[data-nav]");

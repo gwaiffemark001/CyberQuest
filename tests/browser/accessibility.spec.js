@@ -167,6 +167,39 @@ test("Linux command practice opens the ordered beginner challenges and explains 
   await expect(page.locator(".cl-flag-notes")).toContainText("number of lines");
 });
 
+
+test("Linux Command Gym appears alongside the foundations, not after the Expert Track", async ({ page }) => {
+  await page.locator('.main-nav [data-nav="sequence"]').click();
+  const companion = page.locator(".study-sequence-companion");
+  await expect(companion).toBeVisible();
+  await expect(companion).toContainText("Linux Command Gym");
+  await expect(companion).toContainText("122 short drills");
+  await expect(companion.locator("button")).toHaveAttribute("data-view", "commandlab");
+  const finalStage = page.locator(".study-sequence-step").last();
+  await expect(finalStage).toContainText("Apply your skills in practical labs");
+  await expect(finalStage.locator("button")).toHaveAttribute("data-view", "labs");
+  await companion.locator("button").click();
+  await expect(page.locator("#view-root h1")).toHaveText("Linux Command Gym");
+  await expect(page.locator(".cl-simulator-panel")).toHaveAttribute("open", "");
+});
+
+test("Linux lesson examples explain command flags beside the script", async ({ page }) => {
+  const progressKey = "fieldnotes.cyber-range.progress.v1";
+  await page.evaluate((key) => {
+    const progress = JSON.parse(localStorage.getItem(key));
+    progress.courseUnits = window.COURSE_MODULES.map((module) => module.id);
+    localStorage.setItem(key, JSON.stringify(progress));
+  }, progressKey);
+  await page.reload();
+  await page.locator('.main-nav [data-nav="foundations"]').click();
+  await page.locator('[data-course-module="linux-basics"]').click();
+  await page.locator('[data-course-lesson="1"]').click();
+  const explanations = page.locator(".lesson-example-worked .cl-flag-notes").first();
+  await expect(explanations).toBeVisible();
+  await expect(explanations).toContainText("-n 2");
+  await expect(explanations).toContainText("number of lines");
+});
+
 test("stale-cache refresh preserves learner progress and unrelated caches", async ({ page }) => {
   const progressKey = "fieldnotes.cyber-range.progress.v1";
   await page.evaluate(async () => {
