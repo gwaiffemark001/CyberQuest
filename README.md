@@ -29,9 +29,9 @@ This release integrates the Expert Track into the application and expands the of
 - 101 lesson records and 93 searchable glossary entries.
 - Four explanation levels: simple, technical, professional and advanced.
 - Topic coverage, worked examples, practice prompts, projects, references, per-lesson study markers and inline glossary definitions that open without leaving the current lesson.
-- A prerequisite-ordered Study sequence using the learner hierarchy **Path → Module → Lesson → Practice → Checkpoint**. The sequence shows exactly where to start, where Linux command drills fit, when to choose a career, and when specialist and Expert work unlock.
+- A prerequisite-ordered Study plan using **Path → Module → Lesson → Practice → Checkpoint**. It displays all 12 shared foundation modules in order, with lesson counts, time estimates, reasons for studying each topic and clear passed/next/locked states. Learners open the next available module directly from the roadmap.
 - Lessons open one at a time with a numbered outline, previous/next controls, studied markers, worked examples, practice and a checkpoint at the end of each module.
-- The Linux Command Gym sits alongside the Linux foundation modules rather than after the Expert Track. Its 122 short command drills open first, with the optional real Bash workstation below them.
+- The Linux Command Gym sits beside the Linux foundation modules. Its 122 short command drills are grouped in a beginner-to-challenge progression. Each option used by a drill is explained beside that task; shell options in lesson prose, worked examples and real Bash workflows also receive contextual explanations when supported.
 - A five-step first-run Setup wizard that verifies local offline assets, guides optional sidecar/container checks and clearly identifies Windows VM and desktop-sidecar limits. It does not install dependencies or alter system settings.
 - Progress and notes stored locally in the browser.
 - A searchable in-app document library that reads the supplied Markdown guides and works offline from the service-worker cache.

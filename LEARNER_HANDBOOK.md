@@ -76,7 +76,7 @@ The sidecar check does not install software, alter system settings or create VMs
 
 ## 2. Follow the learning sequence
 
-Open **Start here · study sequence** in the left navigation. Follow the route from top to bottom: Path → Module → Lesson → Practice → Checkpoint. A path is the complete foundation or career route; a module is one subject; lessons are the short numbered sections inside it. A passed module remains available for review, but a future topic stays locked until the current checkpoint and its prerequisites are complete.
+Open **Start here · Study plan** in the left navigation. The page shows the complete foundation syllabus rather than asking you to guess what comes next. Follow the route from top to bottom: Path → Module → Lesson → Practice → Checkpoint. A path is the complete foundation or career route; a module is one subject; lessons are the short numbered sections inside it. Each foundation row shows its subject, stage, lesson count, expected study time and why it matters. Passed topics remain available for review, the next available topic is marked NEXT, and later topics remain visible but locked until the current checkpoint and prerequisites are complete.
 
 ### Stage 1: shared foundations
 
@@ -97,7 +97,7 @@ Complete these 12 checkpoints in order:
 
 Each module contains short, numbered lessons. Work through them in order: read the explanation, inspect the worked example, try the exercise, mark the lesson studied, then pass the module checkpoint to unlock the next module. The outline shows where you are and the Previous/Next controls keep the reading sequence clear.
 
-**Practise while learning Linux:** open **Linux Command Gym** from the Practice group in the sidebar or from the card directly beneath Stage 1. It has 122 short, progressive command-recall exercises. Use it alongside the Linux and command-line modules—especially navigation, reading files, searching, filtering and pipelines. The browser drills do not require Linux or a sidecar. They are a constrained simulator, not a real shell. When ready, move down to the optional real Bash terminal on the same page.
+**Practise while learning Linux:** open **Linux Command Gym** from the Practice group in the sidebar or from the card directly beneath the foundation syllabus. It has 122 short, progressive command-recall exercises, similar in spirit to a command-memory challenge site: read one task, write the command yourself, inspect the result, then reveal hints or the solution only when needed. Whenever a task's command contains options such as `-i`, `-n`, `-d` or `-f`, the Gym shows what each option means and what value follows it. The same option-reference panel is used for recognised command snippets in lesson prose, worked examples and real Bash workflows. The browser drills do not require Linux or a sidecar. They are a constrained simulator, not a real shell. When ready, move down to the optional real Bash terminal on the same page.
 
 ### Stage 2: compare and choose a career
 
