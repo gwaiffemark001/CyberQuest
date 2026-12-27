@@ -44,7 +44,7 @@ assert.match(app, /window\.CYBERQUEST_COMMAND_REFERENCE\?\.explain\(commandText\
 assert.match(app, /inline-command-flag-help/);
 assert.match(app, /optionSource \? \(window\.CYBERQUEST_COMMAND_REFERENCE\?\.renderNotes/);
 assert.match(styles, /\.sequence-module-row/);
-assert.match(styles, /grid-template-columns: minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+assert.match(styles, /grid-template-columns: minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\)/);
 
 assert.match(app, /function canOpenCourseLesson/);
 assert.match(app, /lesson-ready-check/);
@@ -54,6 +54,8 @@ assert.match(app, /data-course-practice/);
 assert.match(app, /Complete the topic practice first/);
 assert.match(app, /MODULE_LAB_GUIDANCE/);
 assert.match(app, /renderModuleLabGuidance/);
+assert.match(app, /LAB/);
+assert.match(app, /lab-practice-route/);
 assert.match(app, /completedPractice/);
 assert.match(app, /LAB PREREQUISITE MET/);
 assert.match(styles, /\.lesson-ready-check/);
