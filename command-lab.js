@@ -269,6 +269,95 @@
     }
     return [...new Map(used.map((item) => [`${item[0]}:${item[2] || ""}`, item])).values()];
   }
+  const EXTENDED_FLAG_HELP = {
+    ls: { "-a": "Include hidden dot-prefixed entries.", "-l": "Show a long listing with permissions, owner, size and timestamp.", "-1": "Print one entry per line." },
+    head: { "-n": "Show the number of lines given next; -n 3 means the first three lines." },
+    tail: { "-n": "Show the number of lines given next; -n 3 means the last three lines." },
+    grep: { "-i": "Ignore letter case when matching.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax.", "-v": "Invert the match and show lines that do not match.", "-r": "Search files in subdirectories recursively." },
+    find: { "-name": "Match a filename or pattern.", "-maxdepth": "Limit how many directory levels find descends; the starting directory is depth 0.", "-type": "Filter by item type; f means regular file and d means directory.", "-print": "Print every matching path.", "-printf": "Print matching paths using a custom format; %P is a relative path and %s is file size in bytes." },
+    wc: { "-l": "Count lines.", "-w": "Count words.", "-c": "Count bytes." },
+    uniq: { "-c": "Prefix each group of adjacent identical lines with its count." },
+    cut: { "-d": "Set the field delimiter; the next argument is the delimiter.", "-f": "Select one-based field numbers; -f 2 selects the second field." },
+    sort: { "-r": "Reverse the selected sort order.", "-n": "Compare values numerically rather than alphabetically." },
+    awk: { "-F": "Set the input field separator; -F ',' splits each line at commas." },
+    ps: { "-e": "Select every process visible to the current user.", "-o": "Choose the columns shown; the following text is the column list.", "-a": "Show processes associated with terminals, excluding session leaders.", "-u": "Use a user-oriented display format.", "-x": "Include processes without a controlling terminal.", "--sort": "Sort by the named column, for example --sort=pid." },
+    ss: { "-t": "Show TCP sockets.", "-u": "Show UDP sockets.", "-l": "Show listening sockets.", "-p": "Show the process using a socket when permitted.", "-n": "Show numeric addresses and ports.", "-a": "Show listening and non-listening sockets." },
+    mkdir: { "-p": "Create missing parent folders and do not fail when the directory already exists." },
+    sha256sum: { "-c": "Verify file contents against the digests in the checksum file." },
+    stat: { "-c": "Choose the output format; placeholders can show permissions, numeric mode and filename." },
+    compose: { "-f": "Use the named Compose YAML file instead of the default file." },
+    nmap: { "-sT": "Use a TCP connect scan. CyberQuest examples are restricted to the named authorised training range.", "-p": "Select the port or port range to examine.", "-oN": "Write results in normal text format to the named file.", "-n": "Skip DNS resolution and use numeric addresses." },
+    tshark: { "-r": "Read packets from the named capture file instead of capturing live traffic.", "-Y": "Filter displayed packets using the given expression.", "-T": "Choose the output format, such as fields or text." },
+    curl: { "-I": "Request response headers only.", "-s": "Suppress the progress meter.", "-S": "Still display errors when silent mode is enabled.", "-o": "Write the response body to the named file." },
+    "correlate-incident.py": { "--evidence": "Select the supplied evidence folder. This is an argument for CyberQuest's script, not a Python flag.", "--year": "Set the calendar year used to interpret synthetic incident timestamps.", "--window-minutes": "Set the time window used to group related events.", "--output-dir": "Choose the folder where derived correlation reports are written." }
+  };
+  const EXTENDED_VALUE_FLAGS = {
+    head: ["-n"], tail: ["-n"], cut: ["-d", "-f"], find: ["-name", "-maxdepth", "-type", "-printf"],
+    awk: ["-F"], ps: ["-o"], stat: ["-c"], compose: ["-f"], nmap: ["-p", "-oN"],
+    tshark: ["-r", "-Y", "-T"], curl: ["-o"], "correlate-incident.py": ["--evidence", "--year", "--window-minutes", "--output-dir"]
+  };
+  function explainOptions(sourceText) {
+    const notes = [];
+    const add = (command, flag, value) => {
+      const description = EXTENDED_FLAG_HELP[command] && EXTENDED_FLAG_HELP[command][flag];
+      if (description) notes.push({ command, flag, value: value || "", description });
+    };
+    const tokenize = (line) => line.match(/[^\s"']+|"[^"]*"|'[^']*'/g) || [];
+    for (const rawLine of String(sourceText || "").split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(line)) continue;
+      for (const part of line.split(/\s+\|\s+/)) {
+        const tokens = tokenize(part);
+        if (!tokens.length) continue;
+        let index = 1;
+        let command = tokens[0].split("/").pop();
+        if ((command === "docker" || command === "podman") && tokens[1] === "compose") {
+          command = "compose"; index = 2;
+        } else if ((command === "python" || command === "python3") && (tokens[1] || "").includes("correlate-incident.py")) {
+          command = "correlate-incident.py"; index = 2;
+        }
+        const args = tokens.slice(index);
+        const values = new Set(EXTENDED_VALUE_FLAGS[command] || []);
+        if (command === "ps" && args[0] === "aux") {
+          add(command, "-a"); add(command, "-u"); add(command, "-x"); continue;
+        }
+        for (let i = 0; i < args.length; i += 1) {
+          const token = args[i];
+          if (!token.startsWith("-") || token === "-") continue;
+          if (token.startsWith("--")) {
+            const equal = token.indexOf("=");
+            const flag = equal > 0 ? token.slice(0, equal) : token;
+            let value = equal > 0 ? token.slice(equal + 1) : "";
+            if (values.has(flag) && !value) value = args[++i] || "";
+            add(command, flag, value); continue;
+          }
+          if (EXTENDED_FLAG_HELP[command] && EXTENDED_FLAG_HELP[command][token]) {
+            add(command, token, values.has(token) ? (args[++i] || "") : ""); continue;
+          }
+          if (command === "nmap" && token === "-sT") { add(command, "-sT"); continue; }
+          if (!/^-[A-Za-z]{2,}$/.test(token)) continue;
+          const chars = token.slice(1);
+          for (let j = 0; j < chars.length; j += 1) {
+            const flag = "-" + chars[j];
+            if (!EXTENDED_FLAG_HELP[command] || !EXTENDED_FLAG_HELP[command][flag]) continue;
+            if (values.has(flag)) {
+              const value = chars.slice(j + 1) || (args[++i] || "");
+              add(command, flag, value); break;
+            }
+            add(command, flag);
+          }
+        }
+      }
+    }
+    return [...new Map(notes.map((item) => [item.command + ":" + item.flag + ":" + item.value, item])).values()];
+  }
+  function renderOptionNotes(sourceText) {
+    const notes = explainOptions(sourceText);
+    if (!notes.length) return "";
+    const rows = notes.map((item) => '<div><dt><code>' + esc(item.command + " " + item.flag + (item.value ? " " + item.value : "")) + '</code></dt><dd>' + esc(item.description) + '</dd></div>').join("");
+    return '<section class="cl-flag-notes" aria-label="Command option explanations"><strong>What the options mean</strong><dl>' + rows + '</dl></section>';
+  }
+  window.CYBERQUEST_COMMAND_REFERENCE = { explain: explainOptions, renderNotes: renderOptionNotes };
   function render() {
     getState(); resetFS();
     const desktopRuntime = window.CYBERQUEST_DESKTOP_RUNTIME || {};
@@ -277,9 +366,34 @@
     setup(c);
     const hints = directHints(c);
     return `<div class="eyebrow">COMMAND-LINE TRAINING · REAL BASH AND VIRTUAL PRACTICE</div>
-      <h1>Command laboratory</h1>
-      <p class="subhead">A job environment uses real shell tools, real permissions, real processes and real log formats. This page separates a beginner virtual exercise from the optional genuine isolated Bash shell. Do not practice incident response only in the virtual shell; use the real Bash commands below with the synthetic files in the real terminal.</p>
-      <div class="cl-safety"><strong>Mode 1 · Beginner virtual simulator — explicitly not a job shell</strong><span>This is a deliberately constrained teaching environment with a fictional command subset. It cannot test real shell behaviour, package tools or host permissions. Use it only to learn basic concepts before moving to real Bash.</span></div>
+      <h1>Linux Command Gym</h1>
+      <p class="subhead">Start with the short beginner drills below. Learn one command at a time, try it, read the explanation, and repeat until the syntax feels familiar. The 122 tasks work in your browser without Linux installed. The genuine isolated Bash and analyst workstations are optional next steps after the basics.</p>
+      <div class="cl-safety"><strong>Beginner mode · simulated command practice</strong><span>The drills use a safe in-memory filesystem and a limited command set. They teach command recall and syntax; they do not execute Bash or replace practice in a real Linux environment.</span></div>
+      <details class="cl-concept cl-simulator-panel" open>
+        <summary>Beginner Linux command challenges · 122 progressive tasks</summary>
+        <p><strong>Start with the virtual challenges below.</strong> They teach one small task at a time, with hints, flag explanations and solutions. This is a constrained teaching simulator, not Bash or a real Linux machine. When ready, use the optional genuine isolated Bash mode above.</p>
+        <div class="cl-layout">
+        <aside class="cl-challenge-list"><div class="cl-list-head"><span>CHALLENGE TRACK</span><b>${solved.length}/${CHALLENGES.length}</b></div>
+          <div class="cl-track-progress"><span>${Math.round((solved.length / CHALLENGES.length) * 100)}% complete</span><i><b style="width:${(solved.length / CHALLENGES.length) * 100}%"></b></i></div>
+          ${CHALLENGES.map((x,i)=>`${i === 0 || x.level !== CHALLENGES[i - 1].level ? `<div class="cl-level-heading">${esc(x.level)} · ${i + 1} of ${CHALLENGES.length}</div>` : ""}<button class="cl-challenge ${x.id===activeId?"active":""} ${solved.includes(x.id)?"solved":""}" data-cl-select="${x.id}"><span class="cl-num">${solved.includes(x.id)?"✓":String(i+1).padStart(2,"0")}</span><span><b>${esc(x.title)}</b><small>${esc(x.topic)} · ${x.level}</small></span></button>`).join("")}
+        </aside>
+        <section class="cl-workspace">
+          <div class="cl-task-head"><div><div class="eyebrow">${esc(c.topic)} · ${c.level}</div><h2>${esc(c.title)}</h2></div><span class="tag">${c.xp} XP</span></div>
+          <div class="cl-objective"><strong>YOUR OBJECTIVE</strong><p>${esc(c.objective)}</p></div>
+          ${flagNotes(c).length ? `<section class="cl-flag-notes" aria-label="Command option explanations"><strong>What the options mean</strong><dl>${flagNotes(c).map(([flag, description, value]) => `<div><dt><code>${esc(flag)}${value ? ` ${esc(value)}` : ""}</code></dt><dd>${esc(description)}</dd></div>`).join("")}</dl></section>` : ""}
+          <div class="cl-terminal">
+            <div class="cl-terminal-top"><span><i></i><i></i><i></i></span><b>analyst@cq-practice: ${esc(cwd)}</b><button data-cl-clear>Clear</button></div>
+            <div class="cl-terminal-output" id="cl-terminal-output"><div class="cl-welcome">CyberQuest virtual shell · type <b>help</b> to see supported commands.<br>Current directory: ${esc(cwd)}</div></div>
+            <div class="cl-input-line"><span>analyst@cq-practice:${esc(cwd)}$</span><input id="cl-command" autocomplete="off" spellcheck="false" aria-label="Command input" placeholder="Enter a command..."><button data-cl-run>Run</button></div>
+          </div>
+          <div class="cl-tools"><button class="button button-secondary button-small" data-cl-hint>Show hint (${hintProgress + 1}/${hints.length})</button><button class="button button-secondary button-small" data-cl-reset>Reset filesystem</button><span id="cl-status">${solved.includes(c.id)?"Previously completed · replay freely":"Not completed"}</span></div>
+          <div class="cl-validation-note">Validation: your command passes if it produces the right output or file changes, however you write it. It does not execute Bash or inspect a real machine.</div>
+          <div id="cl-feedback" class="cl-feedback"></div>
+          <details class="cl-concept"><summary>Understand the concept behind this task</summary><p>${esc(c.concept)}</p>${c.expected ? `<p><strong>Expected result:</strong> ${esc(c.expected)}</p>` : ""}</details><details class="cl-concept"><summary>Show the full solution and reasoning</summary><p>${esc(answer(c))}</p>${c.practice ? `<p><strong>Additional practice:</strong> ${esc(c.practice)}</p>` : ""}</details>
+          <div class="cl-reference"><b>Command reference</b><span>Try <code>help</code>, then experiment with <code>pwd</code>, <code>ls</code>, <code>cat</code>, <code>grep</code>, <code>find</code>, <code>wc</code> and pipelines.</span></div>
+        </section>
+      </div>
+      </details>
       <section class="isolated-terminal" aria-labelledby="isolated-terminal-title">
         <div class="section-title-row"><h2 id="isolated-terminal-title">Mode 2 · Real isolated Linux Bash</h2><span class="tag">OPTIONAL · LINUX ONLY</span></div>
         <p>${desktopRuntime.enabled
@@ -294,6 +408,7 @@
 ls -la
 find . -maxdepth 2 -type f -print
 file README.txt logs/auth.log data/users.csv</code></pre>
+            ${renderOptionNotes("ls -la\nfind . -maxdepth 2 -type f -print")}
             <p><strong>Why:</strong> <code>pwd</code> identifies the current directory, <code>ls -la</code> shows names and permissions, <code>find</code> maps the evidence surface, and <code>file</code> identifies format. At a real job, record the host, working directory, command and timestamp in your work log.</p>
           </div>
           <div class="cl-real-workflow">
@@ -301,6 +416,7 @@ file README.txt logs/auth.log data/users.csv</code></pre>
             <pre tabindex="0"><code>grep -nE 'WARN|failed' logs/auth.log
 awk -F'[ =]' '/failed/{print $4, $6}' logs/auth.log
 sort logs/auth.log | uniq -c</code></pre>
+            ${renderOptionNotes("grep -nE 'WARN|failed' logs/auth.log\nawk -F'[ =]' '/failed/{print $4, $6}' logs/auth.log\nsort logs/auth.log | uniq -c")}
             <p><strong>Why:</strong> <code>grep -nE</code> searches the real text and includes line numbers. <code>awk</code> extracts fields for analysis. <code>sort | uniq -c</code> counts repeated complete lines. Frequency is evidence for investigation, not proof of an attack.</p>
           </div>
           <div class="cl-real-workflow">
@@ -308,6 +424,7 @@ sort logs/auth.log | uniq -c</code></pre>
             <pre tabindex="0"><code>grep -nE ' (401|403) ' logs/web_access.log
 awk '{ t=index($0, "] \""); if (!t) next; req=substr($0,t+3); q=index(req,"\" "); if (!q) next; split(substr(req,1,q-1),f," "); split(substr(req,q+2),v," "); if (v[1]=="401" || v[1]=="403") print $1,f[1],f[2],v[1] }' logs/web_access.log
 cut -d' ' -f1 logs/web_access.log | sort | uniq -c | sort -nr</code></pre>
+            ${renderOptionNotes("grep -nE ' (401|403) ' logs/web_access.log\ncut -d' ' -f1 logs/web_access.log | sort | uniq -c | sort -nr")}
             <p><strong>Why:</strong> Preserve the original log, examine status codes and request context, then summarize client frequency. In production, use the platform's exact log format and a CSV/JSON-aware parser when fields are quoted or escaped.</p>
           </div>
           <div class="cl-real-workflow">
@@ -318,6 +435,7 @@ mkdir -p reports
 grep -nE 'failed|WARN' logs/auth.log &gt; reports/auth-failures.txt
 wc -l reports/auth-failures.txt
 sha256sum reports/auth-failures.txt</code></pre>
+            ${renderOptionNotes("mkdir -p reports\ngrep -nE 'failed|WARN' logs/auth.log\nwc -l reports/auth-failures.txt")}
             <p><strong>Why:</strong> Real analysts establish baseline metadata, preserve source hashes, create a separate derived report directory, verify output size and hash the result. Never modify original evidence; never delete evidence merely to make a report look clean.</p>
           </div>
           <div class="cl-real-workflow">
@@ -328,6 +446,7 @@ ss -tulpn
 id
 umask
 getcap /usr/bin/bash 2&gt;/dev/null || true</code></pre>
+            ${renderOptionNotes("ps -eo pid,ppid,user,stat,lstart,cmd --sort=pid\nps aux\nss -tulpn")}
             <p><strong>Why:</strong> These commands are standard Linux incident-triage tools. <code>ps</code> shows processes, <code>ss</code> shows listening/established sockets, <code>id</code> identifies the account and groups, and <code>umask</code> affects new-file permissions. The sandbox intentionally hides personal files and network targets, but the command syntax is real.</p>
           </div>
           <div class="cl-real-workflow">
@@ -338,6 +457,7 @@ grep -nE ' (401|403) ' logs/web_access.log &gt; reports/session-001/web-denials.
 sha256sum reports/session-001/* &gt; reports/session-001/SHA256SUMS
 cat reports/session-001/SHA256SUMS
 sha256sum -c reports/session-001/SHA256SUMS</code></pre>
+            ${renderOptionNotes("mkdir -p reports/session-001\ngrep -nE 'failed|WARN' logs/auth.log\nsha256sum -c reports/session-001/SHA256SUMS")}
             <p><strong>Why:</strong> Reproducible work separates observations, derived files and integrity checks. In a real incident, add collection time, source system, analyst name, tool version, scope, chain-of-custody and retention requirements according to organizational policy.</p>
           </div>
         </section>
@@ -345,6 +465,7 @@ sha256sum -c reports/session-001/SHA256SUMS</code></pre>
           <h3 id="analyst-workstation-title">Professional analyst workstation — real Linux tools</h3>
           <p>The in-app Bash terminal below can connect either to a minimal no-network Bubblewrap sandbox or directly to the analyst service in a fixed CyberQuest Compose range. Start the desired range in <strong>Labs &amp; practice</strong>, then choose it in the terminal selector. The normal analyst workflow no longer requires a separate host terminal.</p>
           <pre tabindex="0"><code>docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
+          ${renderOptionNotes("docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash")}
           <p>With rootless Podman, use:</p>
           <pre tabindex="0"><code>podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
           <p>Inside that analyst shell, you are using a real Debian environment with GNU tools, Nmap, TShark, tcpdump, jq, Python and read-only synthetic evidence:</p>
@@ -393,31 +514,7 @@ bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"</code></pre>
         <div id="isolated-terminal-host" class="isolated-terminal-host" role="application" aria-label="xterm.js terminal connected to the selected isolated CyberQuest Bash environment"></div>
         <small>Bubblewrap has no network. Analyst containers are non-root, have no host mounts or engine socket, and can reach only internal lab services. Sessions expire after 30 minutes. Use Stop or Destroy to close the shell; reset the entire range to clear its temporary filesystem.</small>
       </section>
-      <details class="cl-concept cl-simulator-panel" open>
-        <summary>Beginner Linux command challenges · 122 progressive tasks</summary>
-        <p><strong>Start with the virtual challenges below.</strong> They teach one small task at a time, with hints, flag explanations and solutions. This is a constrained teaching simulator, not Bash or a real Linux machine. When ready, use the optional genuine isolated Bash mode above.</p>
-        <div class="cl-layout">
-        <aside class="cl-challenge-list"><div class="cl-list-head"><span>CHALLENGE TRACK</span><b>${solved.length}/${CHALLENGES.length}</b></div>
-          <div class="cl-track-progress"><span>${Math.round((solved.length / CHALLENGES.length) * 100)}% complete</span><i><b style="width:${(solved.length / CHALLENGES.length) * 100}%"></b></i></div>
-          ${CHALLENGES.map((x,i)=>`${i === 0 || x.level !== CHALLENGES[i - 1].level ? `<div class="cl-level-heading">${esc(x.level)} · ${i + 1} of ${CHALLENGES.length}</div>` : ""}<button class="cl-challenge ${x.id===activeId?"active":""} ${solved.includes(x.id)?"solved":""}" data-cl-select="${x.id}"><span class="cl-num">${solved.includes(x.id)?"✓":String(i+1).padStart(2,"0")}</span><span><b>${esc(x.title)}</b><small>${esc(x.topic)} · ${x.level}</small></span></button>`).join("")}
-        </aside>
-        <section class="cl-workspace">
-          <div class="cl-task-head"><div><div class="eyebrow">${esc(c.topic)} · ${c.level}</div><h2>${esc(c.title)}</h2></div><span class="tag">${c.xp} XP</span></div>
-          <div class="cl-objective"><strong>YOUR OBJECTIVE</strong><p>${esc(c.objective)}</p></div>
-          ${flagNotes(c).length ? `<section class="cl-flag-notes" aria-label="Command option explanations"><strong>What the options mean</strong><dl>${flagNotes(c).map(([flag, description, value]) => `<div><dt><code>${esc(flag)}${value ? ` ${esc(value)}` : ""}</code></dt><dd>${esc(description)}</dd></div>`).join("")}</dl></section>` : ""}
-          <div class="cl-terminal">
-            <div class="cl-terminal-top"><span><i></i><i></i><i></i></span><b>analyst@cq-practice: ${esc(cwd)}</b><button data-cl-clear>Clear</button></div>
-            <div class="cl-terminal-output" id="cl-terminal-output"><div class="cl-welcome">CyberQuest virtual shell · type <b>help</b> to see supported commands.<br>Current directory: ${esc(cwd)}</div></div>
-            <div class="cl-input-line"><span>analyst@cq-practice:${esc(cwd)}$</span><input id="cl-command" autocomplete="off" spellcheck="false" aria-label="Command input" placeholder="Enter a command..."><button data-cl-run>Run</button></div>
-          </div>
-          <div class="cl-tools"><button class="button button-secondary button-small" data-cl-hint>Show hint (${hintProgress + 1}/${hints.length})</button><button class="button button-secondary button-small" data-cl-reset>Reset filesystem</button><span id="cl-status">${solved.includes(c.id)?"Previously completed · replay freely":"Not completed"}</span></div>
-          <div class="cl-validation-note">Validation: your command passes if it produces the right output or file changes, however you write it. It does not execute Bash or inspect a real machine.</div>
-          <div id="cl-feedback" class="cl-feedback"></div>
-          <details class="cl-concept"><summary>Understand the concept behind this task</summary><p>${esc(c.concept)}</p>${c.expected ? `<p><strong>Expected result:</strong> ${esc(c.expected)}</p>` : ""}</details><details class="cl-concept"><summary>Show the full solution and reasoning</summary><p>${esc(answer(c))}</p>${c.practice ? `<p><strong>Additional practice:</strong> ${esc(c.practice)}</p>` : ""}</details>
-          <div class="cl-reference"><b>Command reference</b><span>Try <code>help</code>, then experiment with <code>pwd</code>, <code>ls</code>, <code>cat</code>, <code>grep</code>, <code>find</code>, <code>wc</code> and pipelines.</span></div>
-        </section>
-      </div>
-      </details>`;
+`;
   }
   function append(lines, isCommand, error) {
     const out=document.getElementById("cl-terminal-output"); if(!out)return;
