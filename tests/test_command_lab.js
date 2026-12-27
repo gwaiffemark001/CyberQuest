@@ -66,6 +66,11 @@ assert.deepEqual(optionDescriptions("python3 correlate-incident.py --evidence sa
 assert.deepEqual(optionDescriptions("grep -nF 'WARN.*' logs/auth.log"), ["grep -n", "grep -F"], "Combined grep options should each be explained.");
 assert.deepEqual(optionDescriptions("nmap -sT -Pn -p 22,80 192.0.2.10"), ["nmap -sT", "nmap -Pn", "nmap -p 22,80"], "Nmap host discovery and DNS options must not be confused.");
 assert.deepEqual(optionDescriptions("nmap -n -Pn -p 443 192.0.2.10"), ["nmap -n", "nmap -Pn", "nmap -p 443"]);
+assert.deepEqual(optionDescriptions("grep -A 2 'failed' auth.log"), ["grep -A 2"], "grep context options must explain their following line count.");
+assert.deepEqual(optionDescriptions("journalctl --no-pager -n 30 -u ssh.service"), ["journalctl --no-pager", "journalctl -n 30", "journalctl -u ssh.service"], "Journal filters and pager controls must be explained.");
+assert.deepEqual(optionDescriptions("tcpdump -r sample.pcap -c 20"), ["tcpdump -r sample.pcap", "tcpdump -c 20"], "Packet capture read/count options must be explained.");
+assert.deepEqual(optionDescriptions("tar -czf reports.tar.gz reports/"), ["tar -c", "tar -z", "tar -f reports.tar.gz"], "Combined archive options must each be explained.");
+
 for (const challenge of window.CYBERQUEST_GRADING.list) {
   const solution = window.CYBERQUEST_GRADING.answer(challenge.id);
   if (/\s-[A-Za-z]/.test(solution)) {
