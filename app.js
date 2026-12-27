@@ -386,8 +386,6 @@ function canOpenCourseLesson(moduleId, lessonIndex) {
   const module = COURSE_MODULES.find((item) => item.id === moduleId);
   if (!module || !Number.isInteger(lessonIndex) || lessonIndex < 0 || lessonIndex >= module.lessons.length) return false;
   if (state.courseUnits.includes(moduleId)) return true;
-  const key = `${moduleId}:${lessonIndex}`;
-  if (state.completedLessons.includes(key)) return true;
   return module.lessons.slice(0, lessonIndex)
     .every((lesson, index) => state.completedLessons.includes(`${moduleId}:${index}`));
 }
@@ -831,8 +829,9 @@ function renderLearningPath(scope = activeView) {
         <div class="course-feedback" id="course-feedback">${checkpointPassed ? `<div class="feedback"><strong>Checkpoint passed.</strong>${safeText(selectedModule.explanation)} The next module in your path is now available.</div>` : unmetPrerequisites.length ? `<span>Study and pass the prerequisite paths before opening this topic and checkpoint.</span>` : practiceComplete ? `<span>Practice complete. Choose an answer to check your understanding. You can retry if needed.</span>` : `<span>Complete the lesson sequence and practice first.</span>`}</div>
         ${checkpointPassed && nextModule ? `<button class="button button-primary button-small next-unit" data-course-module="${safeText(nextModule.id)}">Continue to next module: ${safeText(nextModule.title)} →</button>` : !nextRequiredModule && scope === "foundations" && checkpointPassed ? `<button class="button button-primary button-small" data-view="careerhub" ${foundationsComplete() ? "" : "disabled"}>Foundations complete — choose a career →</button>` : !nextRequiredModule && scope !== "foundations" && selectedCareer && checkpointPassed ? `<button class="button button-primary button-small" data-view="expert" ${careerCourseComplete(selectedCareer.id) ? "" : "disabled"}>Career course complete — continue to Expert Track →</button>` : `<div class="course-finish-note">${checkpointPassed ? "This route section is complete." : "Pass this checkpoint to unlock the next topic."}</div>`}
       </section>
-      ${renderModuleLabGuidance(selectedModule.id, checkpointPassed)}`
+      `
       : `<div class="lesson-next-gate"><strong>${isFinalLesson ? "Finish this lesson to unlock topic practice." : "Continue through the lessons in order."}</strong><span>${isFinalLesson ? "Mark the final lesson complete when you can explain the idea, follow the example and attempt its exercise. Module practice and the checkpoint will then appear." : `Complete the current lesson first. ${selectedModule.lessons.length - activeCourseLessonIndex - 1} lesson${selectedModule.lessons.length - activeCourseLessonIndex - 1 === 1 ? "" : "s"} remain in this topic.`}</span>${!isFinalLesson && activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex + 1}" ${lessonStudied ? "" : "disabled"}>Next lesson →</button>` : ""}</div>`}
+      ${checkpointPassed ? renderModuleLabGuidance(selectedModule.id, checkpointPassed) : ""}
       </article></div>
       <div class="callout"><strong>Honest learning boundary:</strong> completing these pages does not by itself make someone job-ready or authorize testing. Practical capability requires repeated work in real, isolated, properly scoped environments and feedback from experienced practitioners.</div>`;
 }
