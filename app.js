@@ -385,6 +385,7 @@ function nextCourseModule(scope = activeCourseScope()) {
 function canOpenCourseLesson(moduleId, lessonIndex) {
   const module = COURSE_MODULES.find((item) => item.id === moduleId);
   if (!module || !Number.isInteger(lessonIndex) || lessonIndex < 0 || lessonIndex >= module.lessons.length) return false;
+  if (state.courseUnits.includes(moduleId)) return true;
   const key = `${moduleId}:${lessonIndex}`;
   if (state.completedLessons.includes(key)) return true;
   return module.lessons.slice(0, lessonIndex)
@@ -392,46 +393,55 @@ function canOpenCourseLesson(moduleId, lessonIndex) {
 }
 
 function firstIncompleteCourseLesson(module) {
+  if (state.courseUnits.includes(module.id)) return -1;
   return module.lessons.findIndex((lesson, index) => !state.completedLessons.includes(`${module.id}:${index}`));
 }
 
 const MODULE_LAB_GUIDANCE = Object.freeze({
   "path-linux": {
+    view: "commandlab", button: "Open Command Laboratory",
     title: "Genuine Linux Bash practice",
     description: "Use the isolated Bash terminal after you understand navigation, files, permissions and basic shell syntax. The browser Command Gym remains available for command recall.",
     environment: "A supported Linux host with the CyberQuest sidecar and Bubblewrap. The analyst workstation additionally needs a running local range and Docker or rootless Podman."
   },
   "networking": {
+    view: "range", button: "Open offline network range",
     title: "Offline network fundamentals lab",
     description: "Practise identifying fictional hosts, services and protocol behaviour. The browser range is simulated and cannot contact a real network.",
     environment: "Browser only. No container engine, VM or internet connection is needed."
   },
   "path-networking": {
+    view: "range", button: "Open network analysis range",
     title: "Guided network analysis range",
     description: "Apply addressing, routing and packet-analysis knowledge to the supplied fictional range. Record observations and uncertainty rather than guessing from a port number.",
     environment: "Browser simulator for the introductory range; the analyst workstation requires a supported local Docker or rootless Podman setup."
   },
   "path-authorized-assessment": {
+    view: "range", button: "Open scope-controlled range",
     title: "Scope-controlled assessment practice",
     description: "Use the supplied fictional range to practise written scope, proportionate observation, verification and reporting. Do not substitute a public IP or real target.",
     environment: "Browser-only simulated range. No real network scanning is performed."
   },
   "path-web-security": {
+    view: "labs", button: "Open guided web security labs",
     title: "Local web security workshop",
     description: "Compare intentionally vulnerable and corrected examples using fictional records. Follow the exercise scope and focus on explaining the cause and remediation.",
     environment: "The browser explanations are available offline. The local multi-service workshop requires the optional local container runtime."
   },
   "path-blue-team": {
+    view: "labs", button: "Open blue-team practice",
     title: "Blue-team incident range",
     description: "Investigate the synthetic events, correlate evidence, record confidence and prepare a handoff. Alerts are leads to investigate, not verdicts.",
     environment: "Browser exercises are available first. The live analyst workstation requires a supported local Docker or rootless Podman range."
   },
   "path-forensics": {
+    view: "labs", button: "Open evidence analysis labs",
     title: "Digital forensics evidence lab",
     description: "Practise evidence inventory, hashing, timeline reasoning and report writing with the supplied fictional case. Preserve originals and work on derived copies.",
     environment: "The supplied evidence and browser lessons work offline. Real Bash/TShark practice requires the optional isolated analyst workstation."
   },
   "path-active-directory": {
+    documentPath: "./labs/windows-ad/README.md",
     title: "Windows and Active Directory practice",
     description: "Build the private Windows domain lab only after reviewing its network boundary, guest requirements and exercise instructions.",
     environment: "Ubuntu KVM/libvirt, supported firmware/TPM components, and learner-supplied appropriately licensed Windows Server and Windows client media."
@@ -718,13 +728,13 @@ function renderLearningPath(scope = activeView) {
   activeCourseLessonIndex = Math.min(Math.max(activeCourseLessonIndex, 0), selectedModule.lessons.length - 1);
   if (!canOpenCourseLesson(selectedModule.id, activeCourseLessonIndex)) {
     const firstIncomplete = firstIncompleteCourseLesson(selectedModule);
-    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : 0;
+    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : Math.max(0, (selected?.lessons.length || 1) - 1);
   }
   const lesson = selectedModule.lessons[activeCourseLessonIndex];
   const lessonKey = `${selectedModule.id}:${activeCourseLessonIndex}`;
-  const lessonStudied = state.completedLessons.includes(lessonKey);
+  const lessonStudied = checkpointPassed || state.completedLessons.includes(lessonKey);
   const isFinalLesson = activeCourseLessonIndex === selectedModule.lessons.length - 1;
-  const allLessonsComplete = selectedModule.lessons.every((item, index) => state.completedLessons.includes(`${selectedModule.id}:${index}`));
+  const allLessonsComplete = checkpointPassed || selectedModule.lessons.every((item, index) => state.completedLessons.includes(`${selectedModule.id}:${index}`));
   const practiceComplete = state.completedPractice.includes(selectedModule.id);
   const selectedIndex = visibleModules.findIndex((module) => module.id === selectedModule.id);
   const nextModule = visibleModules[selectedIndex + 1] || null;
@@ -769,7 +779,7 @@ function renderLearningPath(scope = activeView) {
       </div>
       <div class="lesson-player">
         <nav class="lesson-outline" aria-label="Lessons in this topic"><div class="section-title-row"><h3>Lesson order</h3><span class="tag">${activeCourseLessonIndex + 1}/${selectedModule.lessons.length}</span></div>${selectedModule.lessons.map((item, index) => {
-          const complete = state.completedLessons.includes(`${selectedModule.id}:${index}`);
+          const complete = checkpointPassed || state.completedLessons.includes(`${selectedModule.id}:${index}`);
           const open = canOpenCourseLesson(selectedModule.id, index);
           const status = complete ? "COMPLETE" : open ? (index === activeCourseLessonIndex ? "CURRENT" : "NEXT") : "LOCKED";
           return `<button class="lesson-outline-item ${index === activeCourseLessonIndex ? "selected" : ""} ${complete ? "complete" : ""} ${open ? "lesson-open" : "lesson-locked"}" data-course-lesson="${index}" ${open ? "" : "disabled"} aria-disabled="${!open}" aria-current="${index === activeCourseLessonIndex ? "step" : "false"}"><span>${complete ? "✓" : String(index + 1).padStart(2, "0")}</span><strong>${safeText(item.title)}</strong><small>${status}</small></button>`;
@@ -2858,7 +2868,7 @@ document.addEventListener("click", (event) => {
   if (practiceComplete) {
     const moduleId = practiceComplete.dataset.coursePractice;
     const module = COURSE_MODULES.find((item) => item.id === moduleId);
-    const allLessonsComplete = Boolean(module) && module.lessons.every((item, index) => state.completedLessons.includes(`${moduleId}:${index}`));
+    const allLessonsComplete = Boolean(module) && (state.courseUnits.includes(moduleId) || module.lessons.every((item, index) => state.completedLessons.includes(`${moduleId}:${index}`)));
     if (!allLessonsComplete) {
       showToast("Finish every lesson in this module before recording its practice.");
       return;
@@ -2897,7 +2907,7 @@ document.addEventListener("click", (event) => {
     activeCourseModuleId = courseModule.dataset.courseModule;
     const selected = COURSE_MODULES.find((module) => module.id === activeCourseModuleId);
     const firstIncomplete = selected ? firstIncompleteCourseLesson(selected) : -1;
-    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : 0;
+    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : Math.max(0, (selected?.lessons.length || 1) - 1);
     setView(activeView === "career" ? "career" : activeView === "foundations" ? "foundations" : "learn");
     return;
   }
