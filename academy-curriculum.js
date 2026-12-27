@@ -87,7 +87,7 @@ stat -c '%A %a %n' report.txt`, "bash set_demo_permissions.sh", "-rw-r----- 640 
           "Hardening is risk-based; copied checklists must be adapted to system role and dependencies.",
           "Write a safe hardening checklist for a fictional Linux web server.")
       ],
-      "Use the browser command simulator for its supported subset first. Then follow the setup guide for a disposable Linux VM or container; never connect a simulated terminal to the host shell.",
+      "Practise alongside this module in Linux Command Gym. Complete the navigation, file inspection, permissions, process, service and log-reading drills in order. Try each command before revealing a hint or solution, and read every option explanation. When you can perform the tasks and explain the options, use the optional isolated Bash or analyst workstation after checking its setup and safety boundary. Never connect the browser simulator to the host shell.",
       "What is the difference between a terminal and a shell?",
       ["They are always the same program", "The terminal displays and forwards input; the shell interprets commands", "The shell is hardware", "The terminal installs packages"], 1,
       "A terminal emulator provides the text interface. A shell such as Bash interprets commands and starts processes. A genuine terminal backend also requires a PTY or process connection.",

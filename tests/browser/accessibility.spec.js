@@ -168,6 +168,62 @@ test("Linux command practice opens the ordered beginner challenges and explains 
 });
 
 
+test("each lesson unlocks in order and the module checkpoint waits for practice", async ({ page }) => {
+  await page.locator('.main-nav [data-nav="foundations"]').click();
+  const lessonCount = await page.locator(".lesson-outline-item").count();
+  expect(lessonCount).toBeGreaterThan(1);
+  await expect(page.locator('.lesson-outline-item[data-course-lesson="1"]')).toBeDisabled();
+
+  for (let index = 0; index < lessonCount; index += 1) {
+    await expect(page.locator(".lesson-ready-check")).toBeVisible();
+    await page.locator(".lesson-ready-check [data-lesson-mark]").click();
+    if (index < lessonCount - 1) {
+      const next = page.locator(`.lesson-outline-item[data-course-lesson="${index + 1}"]`);
+      await expect(next).toBeEnabled();
+      await next.click();
+    }
+  }
+
+  await expect(page.locator(".course-practice-flow")).toBeVisible();
+  const checkpoint = page.locator('[data-course-answer="computer-basics:1"]');
+  await expect(checkpoint).toBeDisabled();
+  await page.locator('[data-course-practice="computer-basics"]').click();
+  await expect(checkpoint).toBeEnabled();
+  await checkpoint.click();
+  await expect(page.locator('[data-course-module="path-computer-systems"].course-unit-card')).toBeEnabled();
+});
+
+test("a related lab stays locked until the learner completes practice and passes its checkpoint", async ({ page }) => {
+  const progressKey = "fieldnotes.cyber-range.progress.v1";
+  await page.evaluate((key) => {
+    const progress = JSON.parse(localStorage.getItem(key));
+    progress.courseUnits = window.CYBERQUEST_FOUNDATIONS.slice(0, 5).map((item) => item.id);
+    localStorage.setItem(key, JSON.stringify(progress));
+  }, progressKey);
+  await page.reload();
+  await page.locator('.main-nav [data-nav="foundations"]').click();
+  await page.locator('[data-course-module="networking"].course-unit-card').click();
+
+  const lessonCount = await page.locator(".lesson-outline-item").count();
+  for (let index = 0; index < lessonCount; index += 1) {
+    await page.locator(".lesson-ready-check [data-lesson-mark]").click();
+    if (index < lessonCount - 1) {
+      await page.locator(`.lesson-outline-item[data-course-lesson="${index + 1}"]`).click();
+    }
+  }
+
+  await expect(page.locator(".course-practice-flow")).toBeVisible();
+  await page.locator('[data-course-practice="networking"]').click();
+  await expect(page.locator(".module-lab-readiness.locked")).toBeVisible();
+  await expect(page.locator(".module-lab-readiness button")).toBeDisabled();
+
+  await page.locator('[data-course-answer="networking:1"]').click();
+  const lab = page.locator(".module-lab-readiness.ready");
+  await expect(lab).toContainText("Offline network fundamentals lab");
+  await expect(lab.locator("button")).toBeEnabled();
+  await expect(lab.locator("button")).toHaveAttribute("data-view", "range");
+});
+
 test("Linux Command Gym appears alongside the foundations, not after the Expert Track", async ({ page }) => {
   await page.locator('.main-nav [data-nav="sequence"]').click();
   const companion = page.locator(".study-sequence-companion");

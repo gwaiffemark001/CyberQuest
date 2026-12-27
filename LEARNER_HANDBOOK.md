@@ -76,7 +76,7 @@ The sidecar check does not install software, alter system settings or create VMs
 
 ## 2. Follow the learning sequence
 
-Open **Start here · Study plan** in the left navigation. The page shows the complete foundation syllabus rather than asking you to guess what comes next. Follow the route from top to bottom: Path → Module → Lesson → Practice → Checkpoint. A path is the complete foundation or career route; a module is one subject; lessons are the short numbered sections inside it. Each foundation row shows its subject, stage, lesson count, expected study time and why it matters. Passed topics remain available for review, the next available topic is marked NEXT, and later topics remain visible but locked until the current checkpoint and prerequisites are complete.
+Open **Start here · Study plan** in the left navigation. It shows the complete foundation syllabus in chronological order. Follow the route from top to bottom: Path → Module → Lesson → Topic practice → Checkpoint → Lab readiness. A path is the complete foundation or career route; a module is one subject; lessons are the short numbered sections inside it. Each foundation row shows its subject, stage, lesson count, expected study time and why it matters. Passed topics remain available for review, the next available topic is marked NEXT, and later topics remain visible but locked until the current checkpoint and prerequisites are complete.
 
 ### Stage 1: shared foundations
 
@@ -95,7 +95,17 @@ Complete these 12 checkpoints in order:
 11. Python foundations.
 12. Python files and security exercises.
 
-Each module contains short, numbered lessons. Work through them in order: read the explanation, inspect the worked example, try the exercise, mark the lesson studied, then pass the module checkpoint to unlock the next module. The outline shows where you are and the Previous/Next controls keep the reading sequence clear.
+Each module contains short, numbered lessons. Work through them in order:
+
+1. Read the explanation and open any definitions you do not understand.
+2. Follow the worked example. Read the option explanations under recognised command examples; do not treat a flag as decoration.
+3. Attempt the lesson exercise or explain the steps in your own words.
+4. Use the **Ready to continue** checklist. You should be able to explain the idea, follow the example and attempt the exercise.
+5. Click **I understand this lesson — mark it complete**. Only then does the next lesson unlock. You can revisit any completed lesson, but you cannot skip forward over an unfinished one.
+6. After the final lesson, the module practice appears. Complete it, check the result and click **I have completed this topic's practice**.
+7. The module checkpoint then unlocks. Pass it to open the next module in the path.
+
+The outline shows which lesson is complete, current, next or locked. The Previous/Next controls keep the reading sequence clear. If a lesson is not clear, revisit it before marking it complete; there is no penalty for taking more time.
 
 **Practise while learning Linux:** open **Linux Command Gym** from the Practice group in the sidebar or from the card directly beneath the foundation syllabus. It has 122 short, progressive command-recall exercises, similar in spirit to a command-memory challenge site: read one task, write the command yourself, inspect the result, then reveal hints or the solution only when needed. Whenever a task's command contains options such as `-i`, `-n`, `-d` or `-f`, the Gym shows what each option means and what value follows it. Combined options are explained individually, and similar-looking options are not treated as interchangeable (for example, Nmap `-Pn` and `-n` do different jobs). The same option-reference panel is used for recognised command snippets in lesson prose, worked examples and real Bash workflows. The browser drills do not require Linux or a sidecar. They are a constrained simulator, not a real shell. When ready, move down to the optional real Bash terminal on the same page.
 
@@ -117,7 +127,7 @@ Expert modules unlock one at a time for the selected career after its course rou
 
 ### Stage 5: guided labs and evidence
 
-Use the guided labs after studying their related topics. Start with fictional and browser-based exercises, then use the isolated ranges and analyst tools when their prerequisites are met. Follow the written scope and reset instructions. Browser simulators are learning aids, not real operating systems or proof of professional competence.
+Use the guided labs after studying their related topics. A lab-readiness panel appears on relevant modules only after you pass the module checkpoint. It states what you should already know, whether the lab is browser-simulated or requires a local runtime, and what setup is needed. Read the scope and environment requirements before opening it. Start with fictional browser-based exercises, then use isolated ranges and analyst tools when their prerequisites are met. Follow the written scope and reset instructions. Browser simulators are learning aids, not real operating systems or proof of professional competence.
 
 The **Study sequence** page links to the labs and setup checks. **Guides & documents** lets you search and read the other supplied Markdown documents without leaving the application.
 

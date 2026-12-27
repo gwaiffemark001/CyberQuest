@@ -52,7 +52,7 @@ Failed sign-ins:
 chmod 640 access-demo.txt
 stat -c '%A %a %n' access-demo.txt`, "bash set_demo_permissions.sh", "-rw-r----- 640 access-demo.txt", [], [], "bash"), takeaway: "Never change permissions on a shared or managed system unless you have approval and understand the impact." }
     ],
-    practice: "Use the simulated log mission in the Mission board, then explain aloud what `pwd`, `ls`, `cat`, and `grep` do. Do not enter commands into a real system unless you know what they do.",
+    practice: "Open Linux Command Gym and complete the first navigation and file-reading drills. Practise `pwd`, `whoami`, `ls`, `cat` and `cd` until you can recall each command without looking at the answer. Then try the searching and log-reading drills. The browser Gym is a safe simulator; use genuine Bash only in the optional isolated environment after reading its setup and boundaries.",
     question: "You want to check where you are before inspecting a practice file. Which command prints your current directory?",
     options: ["pwd", "mkdir", "whoami", "touch"],
     answer: 0,
