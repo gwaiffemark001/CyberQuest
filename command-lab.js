@@ -236,7 +236,7 @@
     ls: { "-a": "Include hidden dot-prefixed entries.", "-l": "Show a long listing with permissions, owner, size and timestamp.", "-1": "Print one entry per line." },
     head: { "-n": "Show the number of lines given next; -n 3 means the first three lines." },
     tail: { "-n": "Show the number of lines given next; -n 3 means the last three lines." },
-    grep: { "-i": "Ignore letter case when matching.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax.", "-F": "Match fixed text literally instead of treating the pattern as a regular expression.", "-v": "Invert the match and show lines that do not match.", "-r": "Search files in subdirectories recursively." },
+    grep: { "-i": "Ignore letter case when matching.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax.", "-F": "Match fixed text literally instead of treating the pattern as a regular expression.", "-v": "Invert the match and show lines that do not match.", "-r": "Search files in subdirectories recursively.", "-A": "Show this many lines after each match; the number is the next argument.", "-B": "Show this many lines before each match; the number is the next argument.", "-C": "Show this many lines of context before and after each match.", "-o": "Show only the matching part of each line.", "-c": "Count matching lines instead of printing each matching line." },
     find: { "-name": "Match a filename or pattern.", "-maxdepth": "Limit how many directory levels find descends; the starting directory is depth 0.", "-type": "Filter by item type; f means regular file and d means directory.", "-print": "Print every matching path.", "-printf": "Print matching paths using a custom format; %P is a relative path and %s is file size in bytes." },
     wc: { "-l": "Count lines.", "-w": "Count words.", "-c": "Count bytes." },
     uniq: { "-c": "Prefix each group of adjacent identical lines with its count." },
@@ -251,13 +251,19 @@
     compose: { "-f": "Use the named Compose YAML file instead of the default file." },
     nmap: { "-sT": "Use a TCP connect scan. CyberQuest examples are restricted to the named authorised training range.", "-sS": "Use a TCP SYN scan. Only run it inside a lab or a scope that explicitly authorizes this method.", "-Pn": "Skip Nmap host discovery and treat the specified hosts as online. This is different from -n, which skips DNS resolution.", "-p": "Select the port or port range to examine.", "-oN": "Write results in normal text format to the named file.", "-n": "Skip DNS resolution and use numeric addresses." },
     tshark: { "-r": "Read packets from the named capture file instead of capturing live traffic.", "-Y": "Filter displayed packets using the given expression.", "-T": "Choose the output format, such as fields or text." },
-    curl: { "-I": "Request response headers only.", "-s": "Suppress the progress meter.", "-S": "Still display errors when silent mode is enabled.", "-o": "Write the response body to the named file." },
+    curl: { "-I": "Request response headers only.", "-s": "Suppress the progress meter.", "-S": "Still display errors when silent mode is enabled.", "-o": "Write the response body to the named file.", "-L": "Follow HTTP redirects. Check the final destination before trusting downloaded content.", "-H": "Add a request header; the following argument contains the header name and value.", "-d": "Send the supplied request data as the body. Use only against an authorized training service." },
+    journalctl: { "--no-pager": "Print output directly instead of opening the interactive pager.", "-n": "Show the most recent number of journal entries; for example, -n 30 shows the last 30.", "-u": "Limit entries to the named systemd unit or service.", "-p": "Filter by priority, such as warning, err or info.", "--since": "Show entries at or after the supplied time.", "--until": "Stop at the supplied end time." },
+    tcpdump: { "-r": "Read packets from an existing capture file instead of capturing live traffic.", "-i": "Select the network interface to capture from. Capture only on an approved interface and scope.", "-c": "Stop after the given number of packets.", "-w": "Write captured packets to the named file." },
+    tar: { "-c": "Create a new archive.", "-x": "Extract files from an archive.", "-z": "Use gzip compression or decompression.", "-v": "List files as they are added or extracted.", "-f": "Use the archive file named by the next argument." },
+    sed: { "-n": "Suppress automatic printing; use with a print expression to select output.", "-E": "Enable extended regular-expression syntax.", "-i": "Edit the file in place. This changes the file, so use a copy and understand the effect first." },
+    xargs: { "-0": "Read NUL-separated input; use with find -print0 for filenames that may contain spaces or newlines.", "-r": "Do not run the command when the input is empty." },
     "correlate-incident.py": { "--evidence": "Select the supplied evidence folder. This is an argument for CyberQuest's script, not a Python flag.", "--year": "Set the calendar year used to interpret synthetic incident timestamps.", "--window-minutes": "Set the time window used to group related events.", "--output-dir": "Choose the folder where derived correlation reports are written." }
   };
   const EXTENDED_VALUE_FLAGS = {
     head: ["-n"], tail: ["-n"], cut: ["-d", "-f"], find: ["-name", "-maxdepth", "-type", "-printf"],
     awk: ["-F"], ps: ["-o"], stat: ["-c"], compose: ["-f"], nmap: ["-p", "-oN"],
-    tshark: ["-r", "-Y", "-T"], curl: ["-o"], "correlate-incident.py": ["--evidence", "--year", "--window-minutes", "--output-dir"]
+    tshark: ["-r", "-Y", "-T"], curl: ["-o", "-H", "-d"], journalctl: ["-n", "-u", "-p", "--since", "--until"],
+    tcpdump: ["-r", "-i", "-c", "-w"], tar: ["-f"], "correlate-incident.py": ["--evidence", "--year", "--window-minutes", "--output-dir"]
   };
   function explainOptions(sourceText) {
     const notes = [];
