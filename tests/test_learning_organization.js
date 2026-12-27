@@ -40,8 +40,8 @@ assert.ok(navigation.includes('data-nav="commandlab"') && navigation.includes("L
 assert.match(app, /sequence-foundation-outline/);
 assert.match(app, /data-sequence-module/);
 assert.match(app, /first foundation module marked NEXT/);
-assert.match(app, /renderInlineCommandNotes\(text\)/);
-assert.match(app, /renderInlineCommandNotes\(lesson\.exercise\)/);
+assert.match(app, /window\.CYBERQUEST_COMMAND_REFERENCE\?\.explain\(commandText\)/);
+assert.match(app, /inline-command-flag-help/);
 assert.match(app, /optionSource \? \(window\.CYBERQUEST_COMMAND_REFERENCE\?\.renderNotes/);
 assert.match(styles, /\.sequence-module-row/);
 assert.match(styles, /grid-template-columns: minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\) auto minmax\(0,1fr\)/);

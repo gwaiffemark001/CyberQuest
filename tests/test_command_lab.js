@@ -68,7 +68,7 @@ assert.deepEqual(optionDescriptions("nmap -sT -Pn -p 22,80 192.0.2.10"), ["nmap 
 assert.deepEqual(optionDescriptions("nmap -n -Pn -p 443 192.0.2.10"), ["nmap -n", "nmap -Pn", "nmap -p 443"]);
 for (const challenge of window.CYBERQUEST_GRADING.list) {
   const solution = window.CYBERQUEST_GRADING.answer(challenge.id);
-  if (/\\s-[A-Za-z]/.test(solution)) {
+  if (/\s-[A-Za-z]/.test(solution)) {
     assert.ok(window.CYBERQUEST_GRADING.flagNotes(challenge.id).length > 0,
       `Every option in the beginner challenge should have a learner-facing explanation: ${challenge.id} · ${solution}`);
   }

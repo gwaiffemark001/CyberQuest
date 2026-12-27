@@ -557,14 +557,7 @@ function renderLessonExample(example) {
   </div>`;
 }
 
-function renderInlineCommandNotes(sourceText) {
-  if (!window.CYBERQUEST_COMMAND_REFERENCE?.renderNotes) return "";
-  const commands = [...String(sourceText || "").matchAll(/`([^`]+)`/g)]
-    .map((match) => match[1].trim())
-    .filter((command) => command && !command.includes("\n"));
-  return commands.length ? window.CYBERQUEST_COMMAND_REFERENCE.renderNotes(commands.join("\n")) : "";
-}
-function renderPythonLab() {
+function renderPythonLab() {function renderPythonLab() {
   return `<section class="python-lab-pack"><div class="lab-pack-head"><span class="career-symbol">Py</span><div><h3>Offline Python practice pack</h3><p>Real Python 3 scripts that read fictional sample files and write reports locally. Standard library only—no packages or internet.</p></div></div>
     <section class="python-sandbox" aria-labelledby="python-sandbox-title">
       <div class="section-title-row"><h3 id="python-sandbox-title">Isolated Python workspace</h3><span class="tag">${pythonSandbox.sessionId ? "CONNECTED" : "LOCAL SIDECAR REQUIRED"}</span></div>
@@ -694,10 +687,9 @@ function renderLearningPath(scope = activeView) {
             const deeper = ["technical", "professional", "advanced"].map((key) => lesson.layers?.[key]).filter(Boolean);
             return `<section class="course-lesson ${lessonStudied ? "lesson-studied" : ""}"><div class="lesson-heading"><span class="lesson-number">${String(activeCourseLessonIndex + 1).padStart(2, "0")}</span><h3>${safeText(lesson.title)}</h3><button class="lesson-study-toggle" data-lesson-mark="${safeText(lessonKey)}" aria-pressed="${lessonStudied}">${lessonStudied ? "✓ Studied" : "Mark studied"}</button></div>
               <p>${courseMarkup(text).replace(/\n/g, "<br>")}</p>
-              ${renderInlineCommandNotes(text)}
               ${deeper.length ? `<details class="module-references"><summary>Go deeper</summary>${deeper.map((part) => `<p>${courseMarkup(part)}</p>`).join("")}</details>` : ""}
               ${lesson.example ? renderLessonExample(lesson.example) : ""}
-              ${lesson.exercise ? `<div class="lesson-practice"><strong>Practice this lesson</strong><p>${courseMarkup(lesson.exercise)}</p>${renderInlineCommandNotes(lesson.exercise)}</div>` : ""}
+              ${lesson.exercise ? `<div class="lesson-practice"><strong>Practice this lesson</strong><p>${courseMarkup(lesson.exercise)}</p></div>` : ""}
               ${lesson.takeaway ? `<div class="lesson-takeaway"><strong>Key point</strong><span>${courseMarkup(lesson.takeaway)}</span></div>` : ""}
               <div class="lesson-navigation"><button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex - 1}" ${activeCourseLessonIndex === 0 ? "disabled" : ""}>← Previous lesson</button><span>Lesson ${activeCourseLessonIndex + 1} of ${selectedModule.lessons.length}</span>${activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-primary button-small" data-course-lesson="${activeCourseLessonIndex + 1}">Next lesson →</button>` : `<span class="tag tag-green">TOPIC CHECKPOINT NEXT</span>`}</div>
             </section>`;

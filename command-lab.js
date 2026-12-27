@@ -232,7 +232,7 @@
     const solution = answer(challenge);
     return explainOptions(solution).map((item) => [item.flag, item.description, item.value]);
   }
-    const EXTENDED_FLAG_HELP = {
+  const EXTENDED_FLAG_HELP = {
     ls: { "-a": "Include hidden dot-prefixed entries.", "-l": "Show a long listing with permissions, owner, size and timestamp.", "-1": "Print one entry per line." },
     head: { "-n": "Show the number of lines given next; -n 3 means the first three lines." },
     tail: { "-n": "Show the number of lines given next; -n 3 means the last three lines." },
