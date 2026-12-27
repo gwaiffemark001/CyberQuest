@@ -728,7 +728,7 @@ function renderLearningPath(scope = activeView) {
   activeCourseLessonIndex = Math.min(Math.max(activeCourseLessonIndex, 0), selectedModule.lessons.length - 1);
   if (!canOpenCourseLesson(selectedModule.id, activeCourseLessonIndex)) {
     const firstIncomplete = firstIncompleteCourseLesson(selectedModule);
-    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : Math.max(0, (selected?.lessons.length || 1) - 1);
+    activeCourseLessonIndex = firstIncomplete >= 0 ? firstIncomplete : Math.max(0, selectedModule.lessons.length - 1);
   }
   const lesson = selectedModule.lessons[activeCourseLessonIndex];
   const lessonKey = `${selectedModule.id}:${activeCourseLessonIndex}`;
