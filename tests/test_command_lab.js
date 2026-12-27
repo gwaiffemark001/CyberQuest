@@ -63,5 +63,15 @@ assert.deepEqual(optionDescriptions("ps -eo pid,ppid,user,stat --sort=pid"), ["p
 assert.deepEqual(optionDescriptions("ss -tulpn"), ["ss -t", "ss -u", "ss -l", "ss -p", "ss -n"]);
 assert.deepEqual(optionDescriptions("docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash"), ["compose -f labs/ranges/office-network/compose.yaml"]);
 assert.deepEqual(optionDescriptions("python3 correlate-incident.py --evidence sample --year 2026 --window-minutes 10 --output-dir reports"), ["correlate-incident.py --evidence sample", "correlate-incident.py --year 2026", "correlate-incident.py --window-minutes 10", "correlate-incident.py --output-dir reports"]);
+assert.deepEqual(optionDescriptions("grep -nF 'WARN.*' logs/auth.log"), ["grep -n", "grep -F"], "Combined grep options should each be explained.");
+assert.deepEqual(optionDescriptions("nmap -sT -Pn -p 22,80 192.0.2.10"), ["nmap -sT", "nmap -Pn", "nmap -p 22,80"], "Nmap host discovery and DNS options must not be confused.");
+assert.deepEqual(optionDescriptions("nmap -n -Pn -p 443 192.0.2.10"), ["nmap -n", "nmap -Pn", "nmap -p 443"]);
+for (const challenge of window.CYBERQUEST_GRADING.list) {
+  const solution = window.CYBERQUEST_GRADING.answer(challenge.id);
+  if (/\\s-[A-Za-z]/.test(solution)) {
+    assert.ok(window.CYBERQUEST_GRADING.flagNotes(challenge.id).length > 0,
+      `Every option in the beginner challenge should have a learner-facing explanation: ${challenge.id} · ${solution}`);
+  }
+}
 
-console.log("Command laboratory render checks passed: 122 tasks, beginner-first layout and option explanations are present.");
+console.log("Command laboratory render checks passed: 122 tasks, beginner-first layout and per-option explanations are present.");

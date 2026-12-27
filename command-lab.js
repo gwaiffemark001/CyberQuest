@@ -228,52 +228,15 @@
   }
   function saveState() { localStorage.setItem("cq-command-lab",JSON.stringify({solved})); }
   function esc(s) { return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-  const FLAG_HELP = {
-    ls: { "-a": "Include all entries, even names beginning with a dot. Dot-prefixed names are hidden by convention, not protected.", "-l": "Use long format to show details such as permissions, owner, size and modification time." },
-    head: { "-n": "Show the number of lines given next. Example: -n 3 means the first three lines." },
-    tail: { "-n": "Show the number of lines given next. Example: -n 3 means the last three lines." },
-    grep: { "-i": "Ignore letter case when matching. For example, failed also matches FAILED.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax for the search pattern." },
-    find: { "-name": "Match entries by filename. The following argument is the name or pattern to search for." },
-    wc: { "-l": "Count lines.", "-w": "Count words.", "-c": "Count bytes in a real wc implementation; this simulator counts the text characters it receives." },
-    uniq: { "-c": "Prefix each group of adjacent identical lines with its count. Sort first when duplicates may not be adjacent." },
-    cut: { "-d": "Set the field delimiter; the following argument is the delimiter, such as a comma.", "-f": "Select one or more one-based field numbers; -f 2 selects the second field." },
-    sort: { "-r": "Reverse the selected sort order.", "-n": "Compare values numerically instead of lexically." }
-  };
   function flagNotes(challenge) {
-    const used = [];
     const solution = answer(challenge);
-    for (const pipelinePart of solution.split("|")) {
-      const tokens = pipelinePart.trim().match(/"[^"]*"|'[^']*'|\S+/g) || [];
-      const [command, ...args] = tokens;
-      if (!FLAG_HELP[command]) continue;
-      for (let index = 0; index < args.length; index += 1) {
-        const arg = args[index];
-        if (arg === "-n" && ["head", "tail"].includes(command)) {
-          used.push([arg, FLAG_HELP[command][arg], args[index + 1]]);
-          index += 1;
-        } else if (arg === "-d" && command === "cut") {
-          used.push([arg, FLAG_HELP[command][arg], args[index + 1]]);
-          index += 1;
-        } else if (arg === "-f" && command === "cut") {
-          used.push([arg, FLAG_HELP[command][arg], args[index + 1]]);
-          index += 1;
-        } else if (arg.startsWith("-") && FLAG_HELP[command][arg]) {
-          used.push([arg, FLAG_HELP[command][arg]]);
-        } else if (command === "ls" && /^-[al]+$/.test(arg)) {
-          for (const flag of arg.slice(1)) {
-            const key = `-${flag}`;
-            if (FLAG_HELP.ls[key]) used.push([key, FLAG_HELP.ls[key]]);
-          }
-        }
-      }
-    }
-    return [...new Map(used.map((item) => [`${item[0]}:${item[2] || ""}`, item])).values()];
+    return explainOptions(solution).map((item) => [item.flag, item.description, item.value]);
   }
-  const EXTENDED_FLAG_HELP = {
+    const EXTENDED_FLAG_HELP = {
     ls: { "-a": "Include hidden dot-prefixed entries.", "-l": "Show a long listing with permissions, owner, size and timestamp.", "-1": "Print one entry per line." },
     head: { "-n": "Show the number of lines given next; -n 3 means the first three lines." },
     tail: { "-n": "Show the number of lines given next; -n 3 means the last three lines." },
-    grep: { "-i": "Ignore letter case when matching.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax.", "-v": "Invert the match and show lines that do not match.", "-r": "Search files in subdirectories recursively." },
+    grep: { "-i": "Ignore letter case when matching.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax.", "-F": "Match fixed text literally instead of treating the pattern as a regular expression.", "-v": "Invert the match and show lines that do not match.", "-r": "Search files in subdirectories recursively." },
     find: { "-name": "Match a filename or pattern.", "-maxdepth": "Limit how many directory levels find descends; the starting directory is depth 0.", "-type": "Filter by item type; f means regular file and d means directory.", "-print": "Print every matching path.", "-printf": "Print matching paths using a custom format; %P is a relative path and %s is file size in bytes." },
     wc: { "-l": "Count lines.", "-w": "Count words.", "-c": "Count bytes." },
     uniq: { "-c": "Prefix each group of adjacent identical lines with its count." },
@@ -286,7 +249,7 @@
     sha256sum: { "-c": "Verify file contents against the digests in the checksum file." },
     stat: { "-c": "Choose the output format; placeholders can show permissions, numeric mode and filename." },
     compose: { "-f": "Use the named Compose YAML file instead of the default file." },
-    nmap: { "-sT": "Use a TCP connect scan. CyberQuest examples are restricted to the named authorised training range.", "-p": "Select the port or port range to examine.", "-oN": "Write results in normal text format to the named file.", "-n": "Skip DNS resolution and use numeric addresses." },
+    nmap: { "-sT": "Use a TCP connect scan. CyberQuest examples are restricted to the named authorised training range.", "-sS": "Use a TCP SYN scan. Only run it inside a lab or a scope that explicitly authorizes this method.", "-Pn": "Skip Nmap host discovery and treat the specified hosts as online. This is different from -n, which skips DNS resolution.", "-p": "Select the port or port range to examine.", "-oN": "Write results in normal text format to the named file.", "-n": "Skip DNS resolution and use numeric addresses." },
     tshark: { "-r": "Read packets from the named capture file instead of capturing live traffic.", "-Y": "Filter displayed packets using the given expression.", "-T": "Choose the output format, such as fields or text." },
     curl: { "-I": "Request response headers only.", "-s": "Suppress the progress meter.", "-S": "Still display errors when silent mode is enabled.", "-o": "Write the response body to the named file." },
     "correlate-incident.py": { "--evidence": "Select the supplied evidence folder. This is an argument for CyberQuest's script, not a Python flag.", "--year": "Set the calendar year used to interpret synthetic incident timestamps.", "--window-minutes": "Set the time window used to group related events.", "--output-dir": "Choose the folder where derived correlation reports are written." }
