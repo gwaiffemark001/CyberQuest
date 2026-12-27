@@ -653,7 +653,7 @@ function renderLessonExample(example) {
   </div>`;
 }
 
-function renderPythonLab() {function renderPythonLab() {
+function renderPythonLab() {
   return `<section class="python-lab-pack"><div class="lab-pack-head"><span class="career-symbol">Py</span><div><h3>Offline Python practice pack</h3><p>Real Python 3 scripts that read fictional sample files and write reports locally. Standard library only—no packages or internet.</p></div></div>
     <section class="python-sandbox" aria-labelledby="python-sandbox-title">
       <div class="section-title-row"><h3 id="python-sandbox-title">Isolated Python workspace</h3><span class="tag">${pythonSandbox.sessionId ? "CONNECTED" : "LOCAL SIDECAR REQUIRED"}</span></div>
