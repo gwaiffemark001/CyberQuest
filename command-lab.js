@@ -334,6 +334,11 @@
           if (EXTENDED_FLAG_HELP[command] && EXTENDED_FLAG_HELP[command][token]) {
             add(command, token, values.has(token) ? (args[++i] || "") : ""); continue;
           }
+          const attachedValueFlag = [...values].find((flag) => token.startsWith(flag) && token.length > flag.length);
+          if (attachedValueFlag) {
+            const value = token.slice(attachedValueFlag.length);
+            add(command, attachedValueFlag, value); continue;
+          }
           if (command === "nmap" && token === "-sT") { add(command, "-sT"); continue; }
           if (!/^-[A-Za-z]{2,}$/.test(token)) continue;
           const chars = token.slice(1);
