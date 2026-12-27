@@ -371,7 +371,7 @@
       <div class="cl-safety"><strong>Beginner mode · simulated command practice</strong><span>The drills use a safe in-memory filesystem and a limited command set. They teach command recall and syntax; they do not execute Bash or replace practice in a real Linux environment.</span></div>
       <details class="cl-concept cl-simulator-panel" open>
         <summary>Beginner Linux command challenges · 122 progressive tasks</summary>
-        <p><strong>Start with the virtual challenges below.</strong> They teach one small task at a time, with hints, flag explanations and solutions. This is a constrained teaching simulator, not Bash or a real Linux machine. When ready, use the optional genuine isolated Bash mode above.</p>
+        <p><strong>Start with the virtual challenges below.</strong> They teach one small task at a time, with hints, flag explanations and solutions. This is a constrained teaching simulator, not Bash or a real Linux machine. When ready, use the optional genuine isolated Bash mode below.</p>
         <div class="cl-layout">
         <aside class="cl-challenge-list"><div class="cl-list-head"><span>CHALLENGE TRACK</span><b>${solved.length}/${CHALLENGES.length}</b></div>
           <div class="cl-track-progress"><span>${Math.round((solved.length / CHALLENGES.length) * 100)}% complete</span><i><b style="width:${(solved.length / CHALLENGES.length) * 100}%"></b></i></div>
@@ -465,6 +465,7 @@ sha256sum -c reports/session-001/SHA256SUMS</code></pre>
           <h3 id="analyst-workstation-title">Professional analyst workstation — real Linux tools</h3>
           <p>The in-app Bash terminal below can connect either to a minimal no-network Bubblewrap sandbox or directly to the analyst service in a fixed CyberQuest Compose range. Start the desired range in <strong>Labs &amp; practice</strong>, then choose it in the terminal selector. The normal analyst workflow no longer requires a separate host terminal.</p>
           <pre tabindex="0"><code>docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
+          ${renderOptionNotes("find \"$CASE\" -type f -printf '%P\\t%s bytes\\n'\npython3 /lab-tools/correlate-incident.py --evidence \"$CASE\" --year 2026 --window-minutes 10 --output-dir \"$OUT/correlation\"")}
           ${renderOptionNotes("docker compose -f labs/ranges/office-network/compose.yaml exec analyst bash")}
           <p>With rootless Podman, use:</p>
           <pre tabindex="0"><code>podman compose -f labs/ranges/office-network/compose.yaml exec analyst bash</code></pre>
