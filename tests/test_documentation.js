@@ -45,6 +45,23 @@ assert.deepEqual(
   findMarkdown(root).map((file) => file.replace(/^\.\//, "")).sort(),
   "Every distributed Markdown file should appear in the searchable document index."
 );
+const markdownLinkPattern = /(?<!!)\[[^\]]*\]\(([^)]+)\)/g;
+for (const source of findMarkdown(root)) {
+  const absoluteSource = path.join(root, source.replace(/^\.\//, ""));
+  const markdown = fs.readFileSync(absoluteSource, "utf8");
+  for (const match of markdown.matchAll(markdownLinkPattern)) {
+    const destination = match[1].trim().split(/\s+/, 1)[0].replace(/^<|>$/g, "");
+    if (/^[a-z][a-z0-9+.-]*:/i.test(destination) || destination.startsWith("//")) continue;
+    const localPath = decodeURIComponent(destination.split(/[?#]/, 1)[0]);
+    if (!localPath) continue;
+    const target = path.resolve(path.dirname(absoluteSource), localPath);
+    assert.ok(
+      target === root || target.startsWith(`${root}${path.sep}`),
+      `${source} must not link outside the application package: ${destination}`
+    );
+    assert.ok(fs.existsSync(target), `${source} links to missing local file ${destination}`);
+  }
+}
 for (const entry of entries) {
   assert.ok(serviceWorker.includes(`"./${entry.path.replace(/^\.\//, "")}"`), `${entry.path} must be cached for offline reading`);
 }
@@ -91,5 +108,20 @@ const nestedLink = documentation.renderMarkdown(
   "http://127.0.0.1:8000/CyberQuest/"
 );
 assert.match(nestedLink, /href="http:\/\/127\.0\.0\.1:8000\/CyberQuest\/labs\/python\/EXPLANATIONS\.md"/);
+assert.match(nestedLink, /data-document-path="\.\/labs\/python\/EXPLANATIONS\.md"/);
 assert.doesNotMatch(nestedLink, /outside\.md/);
+const packagedGuide = documentation.renderMarkdown(
+  "[guide](./LEARNER_HANDBOOK.md) [script](./labs/windows-ad/scripts/cyberquest-ad-lab.sh)",
+  "tauri://localhost/index.html",
+  "tauri://localhost/"
+);
+assert.match(packagedGuide, /href="tauri:\/\/localhost\/LEARNER_HANDBOOK\.md" data-document-path="\.\/LEARNER_HANDBOOK\.md"/);
+assert.match(packagedGuide, /href="tauri:\/\/localhost\/labs\/windows-ad\/scripts\/cyberquest-ad-lab\.sh"/);
+assert.doesNotMatch(packagedGuide, /target="_blank"/, "Same-app links should not depend on opening a new window.");
+const externalLink = documentation.renderMarkdown(
+  "[official guide](https://example.com/guide)",
+  "tauri://localhost/index.html",
+  "tauri://localhost/"
+);
+assert.match(externalLink, /href="https:\/\/example\.com\/guide" target="_blank" rel="noopener noreferrer"/);
 console.log(`Documentation checks passed: ${entries.length} indexed guides, offline coverage, search, safe Markdown rendering.`);

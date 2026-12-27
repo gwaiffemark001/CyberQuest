@@ -166,16 +166,17 @@ const INITIAL_STATE = { version: STORAGE_VERSION, completed: [], completedLabs: 
 let setupWizardStorageError = "";
 function initialView() {
   try {
-    return localStorage.getItem(SETUP_WIZARD_DISMISSED_KEY) === "true" ? "home" : "setup";
+    return localStorage.getItem(SETUP_WIZARD_DISMISSED_KEY) === "true" ? "home" : "sequence";
   } catch (error) {
     setupWizardStorageError = error.message || "Browser storage is unavailable.";
-    return "setup";
+    return "sequence";
   }
 }
 let state = readState();
 let activeView = initialView();
 let activeTrackFilter = "all";
 let activeCourseModuleId = (COURSE_MODULES.find((module) => !state.courseUnits.includes(module.id)) || COURSE_MODULES[0]).id;
+let activeCourseLessonIndex = 0;
 let activeRangeLabId = null;
 let rangeSession = newRangeSession();
 let activeExpertModuleId = "";
@@ -415,7 +416,7 @@ function setView(view) {
   if (view === "expert" && activeExpertCareerId === "all" && state.selectedCareerId) activeExpertCareerId = state.selectedCareerId;
   const labels = { expert: "EXPERT TRACK", home: "OVERVIEW", sequence: "STUDY SEQUENCE", foundations: "COMMON FOUNDATIONS", learn: "MY ORDERED COURSE", careerhub: "CHOOSE A CAREER", career: "MY CAREER WORKSPACE", setup: "SETUP & READINESS", resources: "CAREER RESOURCES", labs: "LABS & PRACTICE", documents: "GUIDES & DOCUMENTS", range: "CYBER RANGE", commandlab: "COMMAND LABORATORY", missions: "MISSION BOARD", paths: "CHOOSE A CAREER", notebook: "FIELD GUIDE", progress: "YOUR PROGRESS" };
   document.getElementById("breadcrumb-current").textContent = labels[view] || "OVERVIEW";
-  const navView = ({ expert: "expert", paths: "careerhub", learn: "foundations", range: "labs", commandlab: "labs", missions: "labs" })[view] || view;
+  const navView = ({ expert: "expert", paths: "careerhub", learn: "foundations", range: "labs", missions: "labs" })[view] || view;
   document.querySelectorAll(".main-nav [data-nav]").forEach((item) => item.classList.toggle("active", item.dataset.nav === navView));
   document.getElementById("sidebar").classList.remove("open");
   renderView();
@@ -456,16 +457,18 @@ function renderHome() {
   const checkedIn = state.visitDays.includes(today);
   const currentCareer = CAREERS.find((career) => career.id === state.selectedCareerId) || null;
   const foundationComplete = foundationsComplete();
+  const startView = !foundationComplete ? "foundations" : !currentCareer ? "careerhub" : "career";
+  const startLabel = !foundationComplete ? "Start here: shared foundations" : !currentCareer ? "Next: choose a career" : "Continue my career course";
   const coursePromoTitle = nextModule?.title || (foundationComplete && !currentCareer ? "Your foundations are complete — choose a career" : "Your selected course route is complete");
   const coursePromoText = nextModule?.overview || (foundationComplete && !currentCareer
     ? "The shared foundations are complete. Compare the career options, choose one route, then continue through its specialist lessons in order."
     : "Your selected route is complete. Review lessons, continue to the Expert Track, or practise with the clearly labelled labs.");
   return `<div class="welcome-row">
     <div class="welcome-copy"><div class="eyebrow">YOUR CYBERSECURITY JOURNEY</div><h1>Learn the shared basics. Then specialize.</h1><p class="subhead">CyberQuest is now organized as a common foundation, a career choice, then a focused specialist workspace with its own resources and practice.</p></div>
-    <button class="button button-primary" data-view="sequence">Continue your study sequence <span>→</span></button>
+    <button class="button button-primary" data-view="${startView}">${startLabel} <span>→</span></button>
   </div>
   <div class="journey-stage-grid"><article><span>STAGE 1</span><h2>Common foundations</h2><p>Understand computers, systems, networks, programming and security basics.</p><button class="text-link" data-view="foundations">Open foundation sequence →</button></article><article><span>STAGE 2</span><h2>Choose a career</h2><p>Compare real work roles and select an area that interests you.</p><button class="text-link" data-view="careerhub">Explore career options →</button></article><article><span>STAGE 3</span><h2>Your specialist workspace</h2><p>${currentCareer ? `Currently selected: ${safeText(currentCareer.name)}.` : "Your chosen specialist courses, tools, projects and resources will appear here."}</p><button class="text-link" data-view="career">${currentCareer ? "Continue career workspace →" : "Choose a career first →"}</button></article></div>
-  <div class="feature-callout command-feature"><div><div class="eyebrow">PRACTICE HUB</div><h2>Learn first, practise in the right environment.</h2><p>The beginner command simulator and offline browser Python work without a Linux sidecar. Real isolated Bash and native Python are optional Linux modes with their own setup guides.</p></div><button class="button button-primary" data-view="labs">Open labs &amp; practice →</button></div>
+  <div class="feature-callout command-feature"><div><div class="eyebrow">PRACTICE HUB</div><h2>Linux command practice is ready when you are.</h2><p>Build command fluency through 122 short, ordered challenges. The in-browser practice starts immediately; genuine isolated Bash is optional.</p></div><button class="button button-primary" data-view="commandlab">Start Linux command challenges →</button></div>
   <div class="stats-grid">
     <div class="stat-card"><span class="stat-icon">◈</span><div class="stat-label">MISSIONS COMPLETE</div><div class="stat-value">${state.completed.length}<small>/ ${MISSIONS.length}</small></div></div>
     <div class="stat-card"><span class="stat-icon">✳</span><div class="stat-label">FIELD XP</div><div class="stat-value">${state.xp}<small>points earned</small></div></div>
@@ -519,7 +522,26 @@ function courseMarkup(text) {
   return linkGlossaryTerms(safeText(text))
     .replace(/&lt;code&gt;/g, "<code>")
     .replace(/&lt;\/code&gt;/g, "</code>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>");
+}
+
+function renderLessonExample(example) {
+  if (typeof example === "string") {
+    return `<div class="lesson-example"><strong>Worked example</strong><p>${courseMarkup(example).replace(/\n/g, "<br>")}</p></div>`;
+  }
+  if (!example || typeof example !== "object") return "";
+  const files = Array.isArray(example.files) ? example.files : [];
+  const artifacts = Array.isArray(example.artifacts) ? example.artifacts : [];
+  return `<div class="lesson-example lesson-example-worked"><strong>Worked example</strong>
+    ${example.context ? `<p class="lesson-example-context">${courseMarkup(example.context)}</p>` : ""}
+    ${files.map((file) => `<div class="lesson-example-file"><span>${safeText(file.label || "File")} · <code>${safeText(file.path)}</code></span><pre><code>${safeText(file.content)}</code></pre></div>`).join("")}
+    ${example.script ? `<div class="lesson-example-file"><span>Save as · <code>${safeText(example.script.path)}</code></span><pre><code class="language-${safeText(example.script.language || "python")}">${safeText(example.script.content)}</code></pre></div>` : ""}
+    ${example.command ? `<p class="lesson-example-instruction"><strong>Run in the practice folder:</strong> <code>${safeText(example.command)}</code></p>` : ""}
+    ${example.output ? `<div class="lesson-example-file"><span>Expected result</span><pre><code>${safeText(example.output)}</code></pre></div>` : ""}
+    ${artifacts.map((file) => `<div class="lesson-example-file"><span>Created file · <code>${safeText(file.path)}</code></span><pre><code>${safeText(file.content)}</code></pre></div>`).join("")}
+    ${example.explanation ? `<p class="lesson-example-context">${courseMarkup(example.explanation)}</p>` : ""}
+  </div>`;
 }
 
 function renderPythonLab() {
@@ -571,7 +593,6 @@ print(report.read_text(encoding="utf-8"))</textarea>
 
 function renderLearningPath(scope = activeView) {
   const selectedCareer = CAREERS.find((career) => career.id === state.selectedCareerId) || null;
-  const foundationOrder = FOUNDATION_PATHS.map((item) => item.id);
   const scopeOrder = courseSequenceForScope(scope);
   const visibleModules = scopeOrder.map((id) => COURSE_MODULES.find((module) => module.id === id)).filter(Boolean);
   const preferredModule = STUDY_SEQUENCE.firstIncomplete(scopeOrder, state.courseUnits);
@@ -595,6 +616,11 @@ function renderLearningPath(scope = activeView) {
   const layerLabels = { simple: "1 · Simple", technical: "2 · Technical", professional: "3 · Professional", advanced: "4 · Advanced" };
   const prerequisites = (selectedModule.prerequisites || []).map((id) => COURSE_MODULES.find((module) => module.id === id) || { id, title: id });
   const unmetPrerequisites = prerequisites.filter((module) => !state.courseUnits.includes(module.id));
+  activeCourseLessonIndex = Math.min(Math.max(activeCourseLessonIndex, 0), selectedModule.lessons.length - 1);
+  const lesson = selectedModule.lessons[activeCourseLessonIndex];
+  const lessonKey = `${selectedModule.id}:${activeCourseLessonIndex}`;
+  const lessonStudied = state.completedLessons.includes(lessonKey);
+  const isFinalLesson = activeCourseLessonIndex === selectedModule.lessons.length - 1;
   const selectedIndex = visibleModules.findIndex((module) => module.id === selectedModule.id);
   const nextModule = visibleModules[selectedIndex + 1] || null;
   const nextRequiredModule = COURSE_MODULES.find((module) => module.id === preferredModule) || null;
@@ -629,29 +655,39 @@ function renderLearningPath(scope = activeView) {
         ${unmetPrerequisites.length ? `<div class="prerequisite-warning"><strong>Study these first to unlock this topic:</strong> ${unmetPrerequisites.map((module) => safeText(module.title)).join(" · ")}<span>Complete each prerequisite checkpoint in order before opening this lesson.</span></div>` : prerequisites.length ? `<div class="prerequisite-ready">Prerequisite checkpoints met. This path's assessment is unlocked.</div>` : ""}
         ${(selectedModule.coverage || []).length ? `<div class="module-coverage"><strong>Topics covered</strong><div class="coverage-chips">${selectedModule.coverage.map((topic) => `<span>${safeText(topic)}</span>`).join("")}</div></div>` : ""}
       </div>
-      <div class="course-lessons">${selectedModule.lessons.map((lesson, index) => {
-        const lessonKey = `${selectedModule.id}:${index}`;
-        const studied = state.completedLessons.includes(lessonKey);
-        const text = lesson.body || "";
-        const deeper = ["technical", "professional", "advanced"].map((key) => lesson.layers?.[key]).filter(Boolean);
-        return `<section class="course-lesson ${studied ? "lesson-studied" : ""}"><div class="lesson-heading"><span class="lesson-number">${String(index + 1).padStart(2, "0")}</span><h3>${safeText(lesson.title)}</h3><button class="lesson-study-toggle" data-lesson-mark="${safeText(lessonKey)}" aria-pressed="${studied}">${studied ? "✓ Studied" : "Mark studied"}</button></div>
-          <p>${courseMarkup(text).replace(/\n/g, "<br>")}</p>
-          ${deeper.length ? `<details class="module-references"><summary>Go deeper</summary>${deeper.map((part) => `<p>${courseMarkup(part)}</p>`).join("")}</details>` : ""}
-          ${lesson.example ? `<div class="lesson-example"><strong>Worked example</strong><p>${courseMarkup(lesson.example).replace(/\n/g, "<br>")}</p></div>` : ""}
-          ${lesson.exercise ? `<div class="lesson-practice"><strong>Practice before moving on</strong><p>${courseMarkup(lesson.exercise)}</p></div>` : ""}
-          ${lesson.takeaway ? `<div class="lesson-takeaway"><strong>Key point</strong><span>${courseMarkup(lesson.takeaway)}</span></div>` : ""}
-        </section>`;
-      }).join("")}</div>
-      <div class="course-practice"><span class="eyebrow">PATH PRACTICE</span><p>${courseMarkup(selectedModule.practice)}</p>
+      <div class="lesson-player">
+        <nav class="lesson-outline" aria-label="Lessons in this topic"><div class="section-title-row"><h3>In this topic</h3><span class="tag">${activeCourseLessonIndex + 1}/${selectedModule.lessons.length}</span></div>${selectedModule.lessons.map((item, index) => {
+          const complete = state.completedLessons.includes(`${selectedModule.id}:${index}`);
+          return `<button class="lesson-outline-item ${index === activeCourseLessonIndex ? "selected" : ""} ${complete ? "complete" : ""}" data-course-lesson="${index}" aria-current="${index === activeCourseLessonIndex ? "step" : "false"}"><span>${complete ? "✓" : String(index + 1).padStart(2, "0")}</span><strong>${safeText(item.title)}</strong><small>${complete ? "STUDIED" : index === activeCourseLessonIndex ? "CURRENT LESSON" : "UP NEXT"}</small></button>`;
+        }).join("")}</nav>
+        <div class="course-lessons">
+          <div class="lesson-reading-progress"><span>LESSON ${activeCourseLessonIndex + 1} OF ${selectedModule.lessons.length}</span><span>${Math.round(((activeCourseLessonIndex + 1) / selectedModule.lessons.length) * 100)}%</span><div><i style="width:${((activeCourseLessonIndex + 1) / selectedModule.lessons.length) * 100}%"></i></div></div>
+          ${(() => {
+            const text = lesson.body || "";
+            const deeper = ["technical", "professional", "advanced"].map((key) => lesson.layers?.[key]).filter(Boolean);
+            return `<section class="course-lesson ${lessonStudied ? "lesson-studied" : ""}"><div class="lesson-heading"><span class="lesson-number">${String(activeCourseLessonIndex + 1).padStart(2, "0")}</span><h3>${safeText(lesson.title)}</h3><button class="lesson-study-toggle" data-lesson-mark="${safeText(lessonKey)}" aria-pressed="${lessonStudied}">${lessonStudied ? "✓ Studied" : "Mark studied"}</button></div>
+              <p>${courseMarkup(text).replace(/\n/g, "<br>")}</p>
+              ${deeper.length ? `<details class="module-references"><summary>Go deeper</summary>${deeper.map((part) => `<p>${courseMarkup(part)}</p>`).join("")}</details>` : ""}
+              ${lesson.example ? renderLessonExample(lesson.example) : ""}
+              ${lesson.exercise ? `<div class="lesson-practice"><strong>Practice this lesson</strong><p>${courseMarkup(lesson.exercise)}</p></div>` : ""}
+              ${lesson.takeaway ? `<div class="lesson-takeaway"><strong>Key point</strong><span>${courseMarkup(lesson.takeaway)}</span></div>` : ""}
+              <div class="lesson-navigation"><button class="button button-secondary button-small" data-course-lesson="${activeCourseLessonIndex - 1}" ${activeCourseLessonIndex === 0 ? "disabled" : ""}>← Previous lesson</button><span>Lesson ${activeCourseLessonIndex + 1} of ${selectedModule.lessons.length}</span>${activeCourseLessonIndex < selectedModule.lessons.length - 1 ? `<button class="button button-primary button-small" data-course-lesson="${activeCourseLessonIndex + 1}">Next lesson →</button>` : `<span class="tag tag-green">TOPIC CHECKPOINT NEXT</span>`}</div>
+            </section>`;
+          })()}
+        </div>
+      </div>
+      ${isFinalLesson ? `<div class="course-practice"><span class="eyebrow">PUT THE TOPIC TO WORK</span><p>${courseMarkup(selectedModule.practice)}</p>
+        ${selectedModule.id === "linux-basics" || selectedModule.id === "path-linux" ? `<button class="button button-primary button-small" data-view="commandlab">Practise Linux commands →</button>` : ""}
         ${selectedModule.id === "networking" || selectedModule.id === "path-networking" ? `<button class="button button-secondary button-small" data-view="range">Open the simulated network lab →</button>` : ""}
         ${selectedModule.id === "python-files" || selectedModule.id === "path-python-security" ? renderPythonLab() : ""}
       </div>
       ${selectedModule.projects?.length ? `<section class="project-list"><h3>Suggested portfolio projects</h3><p>Use fictional data and explain the limits of each project.</p><ol>${selectedModule.projects.map((project) => `<li>${safeText(project)}</li>`).join("")}</ol></section>` : ""}
       ${(selectedModule.references || []).length ? `<details class="module-references"><summary>References and further reading</summary><ul>${selectedModule.references.map((reference) => `<li>${safeText(reference)}</li>`).join("")}</ul><p>These are starting points, not a replacement for the lesson or a guarantee that an external resource is available offline.</p></details>` : ""}
-      <section class="checkpoint"><div class="eyebrow">PATH CHECKPOINT</div><h3>${safeText(selectedModule.question)}</h3><div class="course-answer-list">${selectedModule.options.map((option, index) => `<button class="course-answer ${checkpointPassed && index === selectedModule.answer ? "correct" : ""}" data-course-answer="${selectedModule.id}:${index}" ${(checkpointPassed || !selectedCanOpen || unmetPrerequisites.length) ? "disabled" : ""}><span class="option-letter">${String.fromCharCode(65 + index)}</span><span>${safeText(option)}</span></button>`).join("")}</div>
+      <section class="checkpoint"><div class="eyebrow">TOPIC CHECKPOINT · PASS TO UNLOCK THE NEXT TOPIC</div><h3>${safeText(selectedModule.question)}</h3><div class="course-answer-list">${selectedModule.options.map((option, index) => `<button class="course-answer ${checkpointPassed && index === selectedModule.answer ? "correct" : ""}" data-course-answer="${selectedModule.id}:${index}" ${(checkpointPassed || !selectedCanOpen || unmetPrerequisites.length) ? "disabled" : ""}><span class="option-letter">${String.fromCharCode(65 + index)}</span><span>${safeText(option)}</span></button>`).join("")}</div>
         <div class="course-feedback" id="course-feedback">${checkpointPassed ? `<div class="feedback"><strong>Path check passed.</strong>${safeText(selectedModule.explanation)} You can revisit this path whenever you like.</div>` : unmetPrerequisites.length ? `<span>Study and pass the prerequisite paths before opening this lesson and checkpoint.</span>` : `<span>Choose an answer to check your understanding. You can retry if needed.</span>`}</div>
         ${nextRequiredModule && nextRequiredModule.id !== selectedModule.id ? `<button class="button button-secondary button-small next-unit" data-course-module="${safeText(nextRequiredModule.id)}">Continue in order: ${safeText(nextRequiredModule.title)} →</button>` : checkpointPassed && nextModule ? `<button class="button button-secondary button-small next-unit" data-course-module="${safeText(nextModule.id)}" disabled>Pass this checkpoint to unlock the next path</button>` : !nextRequiredModule && scope === "foundations" ? `<button class="button button-primary button-small" data-view="careerhub" ${foundationsComplete() ? "" : "disabled"}>Foundations complete — choose a career →</button>` : !nextRequiredModule && scope !== "foundations" && selectedCareer ? `<button class="button button-primary button-small" data-view="expert" ${careerCourseComplete(selectedCareer.id) ? "" : "disabled"}>Career course complete — continue to Expert Track →</button>` : `<div class="course-finish-note">Complete this checkpoint to unlock the next topic in your route.</div>`}
-      </section></article></div>
+      </section>` : `<div class="lesson-next-gate"><strong>Checkpoint comes after the last lesson.</strong><span>Finish the ${selectedModule.lessons.length - activeCourseLessonIndex - 1} remaining lesson${selectedModule.lessons.length - activeCourseLessonIndex - 1 === 1 ? "" : "s"}, then test your understanding to unlock the next topic.</span><button class="button button-secondary button-small" data-course-lesson="${selectedModule.lessons.length - 1}">Go to final lesson →</button></div>`}
+      </article></div>
       <div class="callout"><strong>Honest learning boundary:</strong> completing these pages does not by itself make someone job-ready or authorize testing. Practical capability requires repeated work in real, isolated, properly scoped environments and feedback from experienced practitioners.</div>`;
 }
 
@@ -947,16 +983,16 @@ function renderStudySequence() {
   </article>`;
 
   return `<div class="eyebrow">YOUR CHRONOLOGICAL LEARNING ROUTE</div><h1>Study one step at a time.</h1>
-    <p class="subhead">Start with shared computer basics, then choose one career, complete its specialist lessons, and unlock the Expert Track. Completed lessons stay available for review. Future checkpoints stay locked until the current one is passed.</p>
+    <p class="subhead">New here? Start with Stage 1. Each topic has short numbered lessons, a practice task and a checkpoint. Pass the checkpoint to unlock the next topic. After the shared foundations, choose one career route.</p>
     <div class="study-sequence-list">
       ${stage("01", "Shared foundations", `${FOUNDATION_PATHS.length} checkpoints. ${foundationDone ? "All shared foundation checks are complete." : `Next: ${foundationNext?.title || "continue the foundation route"}.`}`, foundationDone ? "complete" : "current", "foundations", foundationDone ? "Review foundations" : "Continue foundations")}
       ${stage("02", "Choose a career", foundationDone ? (selectedCareer ? `Selected route: ${selectedCareer.name}. You can change direction later without losing completed foundation work.` : "Compare the available roles, then choose one specialist route.") : "Career previews are available, but choosing a specialist route unlocks only after all shared foundations are complete.", selectedCareer ? "complete" : foundationDone ? "current" : "locked", "careerhub", selectedCareer ? "Review career choices" : "Compare careers")}
       ${stage("03", "Complete specialist lessons", selectedCareer ? `${selectedCareer.name}: ${specialistCount} ordered specialist checkpoints after the shared foundations.${careerNext ? ` Next: ${careerNext.title}.` : " The selected course route is complete."}` : "Choose a career after the foundations to create your ordered specialist course.", careerDone ? "complete" : selectedCareer && foundationDone ? "current" : "locked", "career", careerNext ? "Continue specialist course" : "Open my career course")}
       ${stage("04", "Unlock the Expert Track", expertDone ? "The selected career's Expert modules are complete. Revisit any passed module or continue with its practical capstone." : expertNext ? `Expert modules unlock after the specialist course. Next Expert module: ${window.CYBERQUEST_EXPERT_TRACK?.modules.find((item) => item.id === expertNext)?.title || expertNext}.` : "Complete the selected career course first. The Expert Track then advances one module at a time.", expertDone ? "complete" : careerDone ? "current" : "locked", "expert", "Open Expert Track")}
-      ${stage("05", "Practise and build evidence", "The simulator and foundational practice can support your lessons. Advanced labs and portfolio work make most sense after their related specialist modules; only use local, explicitly authorized targets.", "available", "labs", "Open labs safely")}
+      ${stage("05", "Practise Linux commands", "Build command fluency with 122 short challenges, from navigation and reading files to searching logs, pipelines and safe report creation. Begin with the virtual practice; isolated Bash is optional.", "available", "commandlab", "Start Linux command challenges")}
     </div>
-    <div class="callout"><strong>How progress works:</strong> pass a topic's checkpoint before moving to the next topic. You can revisit completed modules. Career selection and the Expert Track have stage prerequisites. Optional safe simulators remain available for practice, but they do not replace the ordered course.</div>
-    <div class="study-sequence-actions"><button class="button button-secondary button-small" data-view="setup">Check this computer's setup →</button><button class="button button-secondary button-small" data-view="documents">Open the learner handbook →</button></div>`;
+    <div class="callout"><strong>Exactly where to start:</strong> choose the green “Continue foundations” button in Stage 1. Read Lesson 1, use Next lesson, complete the topic practice and checkpoint, then continue to the next topic. You do not need Linux installed to begin command challenges.</div>
+    <div class="study-sequence-actions"><button class="button button-secondary button-small" data-view="labs">Explore all lab types →</button><button class="button button-secondary button-small" data-view="setup">Check this computer's setup →</button><button class="button button-secondary button-small" data-view="documents">Open the learner handbook →</button></div>`;
 }
 
 function formatDiagnosticBytes(value) {
@@ -1217,7 +1253,8 @@ function renderLabsHub() {
   return `<div class="eyebrow">PRACTICE AFTER YOU LEARN THE CONCEPT</div><h1>Labs and practical exercises</h1><p class="subhead">Choose the right practice mode. Simulators are useful for first learning; container and virtual-machine labs provide genuine operating-system behaviour when their prerequisites are installed.</p>
     ${career ? `<div class="resource-context"><strong>Selected career: ${safeText(career.name)}</strong><p>Suggested tools: ${career.tools.map(safeText).join(" · ")}</p><button class="text-link" data-view="career">See the career practice roadmap →</button> · <button class="text-link" data-expert-career="${safeText(career.id)}">Open expert curriculum →</button></div>` : ""}
     <section class="labs-hub-grid">
-      <article class="labs-hub-card"><span class="tag">PROFESSIONAL · REAL BASH</span><h2>Real Linux command practice</h2><p>Use normal Bash commands in a genuine Bubblewrap-isolated PTY with synthetic logs and evidence files. The virtual command subset is shown only as a beginner primer; it is not representative of a production shell.</p><strong>Best for:</strong><span>Learners practising real command syntax and evidence-based workflows.</span><button class="button button-primary button-small" data-view="commandlab">Open real Bash laboratory →</button></article>
+      <article class="labs-hub-card"><span class="tag tag-green">START HERE · 122 CHALLENGES</span><h2>Linux command practice</h2><p>Practise one small command task at a time, in order: navigation, identity, file reading, search, counts, pipelines and safe report writing. Each challenge gives a hint, explains the command and reveals a worked solution.</p><strong>Best for:</strong><span>Beginners who want to learn and remember Linux commands before using a real shell.</span><button class="button button-primary button-small" data-view="commandlab">Start the Linux command challenges →</button></article>
+      <article class="labs-hub-card"><span class="tag">PROFESSIONAL · REAL BASH</span><h2>Real isolated Bash</h2><p>Use normal Bash commands in a genuine Bubblewrap-isolated PTY with synthetic logs and evidence files. This optional mode requires the Linux sidecar and is separate from the beginner virtual exercises.</p><strong>Best for:</strong><span>After learning basic commands and verifying isolation support.</span><button class="button button-secondary button-small" data-view="commandlab">Open Bash laboratory →</button></article>
       <article class="labs-hub-card"><span class="tag">OPTIONAL · LINUX ONLY</span><h2>Real isolated Linux Bash</h2><p>A genuine interactive Bash shell over a PTY, isolated with Bubblewrap user and network namespaces. This requires the Linux sidecar and supported host kernel features.</p><strong>Best for:</strong><span>After learning basic commands and verifying isolation support.</span><button class="text-link" data-document-path="./LEARNER_HANDBOOK.md">Read the Bash setup section →</button><button class="button button-secondary button-small" data-view="commandlab">Open terminal →</button></article>
       <article class="labs-hub-card"><span class="tag">OFFLINE PYTHON</span><h2>Python security exercises</h2><p>Six real exercises with fictional logs, CSV and JSON datasets, IOC analysis and SHA-256 integrity checks. Browser Python uses the bundled local Pyodide runtime.</p><strong>Best for:</strong><span>Programming practice and defensive automation.</span><button class="button button-secondary button-small" data-course-module="python-files">Open Python lessons →</button><a class="text-link" href="./labs/python/README.md" target="_blank" rel="noopener">Python exercise guide →</a></article>
       <article class="labs-hub-card"><span class="tag tag-green">NEW · LOCAL WEB TARGET</span><h2>Web security workshop</h2><p>A deliberately vulnerable local training app with synthetic records. Compare vulnerable and fixed SQL handling, object-level authorization, output encoding and debug information.</p><strong>Best for:</strong><span>Learning how HTTP input, application logic and database queries fit together.</span><a class="text-link" href="./labs/web-security-lab/README.md" target="_blank" rel="noopener">Read launch and safety instructions →</a><button class="button button-secondary button-small" data-document-path="./labs/web-security-lab/README.md">Open lab guide →</button></article>
@@ -1471,6 +1508,11 @@ function renderView() {
     mountIsolatedTerminal();
     syncIsolatedTerminalControls();
     startIsolatedTerminalPolling();
+    const beginnerChallenges = root.querySelector(".cl-simulator-panel");
+    if (beginnerChallenges) {
+      beginnerChallenges.open = true;
+      beginnerChallenges.scrollIntoView({ block: "start" });
+    }
   }
   syncPyodideControls();
 }
@@ -2376,6 +2418,7 @@ function resetProgress() {
   if (!window.confirm("Reset completed missions, range labs, course units, studied lessons, XP, study days and field notes on this device? This cannot be undone.")) return;
   state = emptyState();
   activeCourseModuleId = COURSE_MODULES[0].id;
+  activeCourseLessonIndex = 0;
   activeRangeLabId = null;
   rangeSession = newRangeSession();
   saveState("Progress and field notes reset.");
@@ -2508,6 +2551,7 @@ document.addEventListener("click", (event) => {
   if (rangeConnect) { document.querySelector(".range-manager-card")?.scrollIntoView({ behavior: "smooth", block: "center" }); document.getElementById("range-sidecar-url")?.focus(); return; }
   const documentationLink = event.target.closest("[data-document-path]");
   if (documentationLink) {
+    if (documentationLink.tagName === "A") event.preventDefault();
     void loadDocumentationFile(documentationLink.dataset.documentPath);
     return;
   }
@@ -2556,6 +2600,7 @@ document.addEventListener("click", (event) => {
     activeExpertCareerId = careerId;
     const career = CAREERS.find((item) => item.id === careerId);
     activeCourseModuleId = nextCourseModule("career")?.id || career.moduleIds[0];
+    activeCourseLessonIndex = 0;
     saveState();
     setView("career");
     return;
@@ -2576,6 +2621,7 @@ document.addEventListener("click", (event) => {
     if (rangeAction.dataset.rangeAction === "log-analysis") openMission("log-review");
     if (rangeAction.dataset.rangeAction === "python-data") {
       activeCourseModuleId = "python-files";
+      activeCourseLessonIndex = 0;
       setView("learn");
     }
     return;
@@ -2623,6 +2669,16 @@ document.addEventListener("click", (event) => {
     renderView();
     return;
   }
+  const lessonSelection = event.target.closest("[data-course-lesson]");
+  if (lessonSelection) {
+    const lessonIndex = Number(lessonSelection.dataset.courseLesson);
+    const module = COURSE_MODULES.find((item) => item.id === activeCourseModuleId);
+    if (module && Number.isInteger(lessonIndex) && lessonIndex >= 0 && lessonIndex < module.lessons.length) {
+      activeCourseLessonIndex = lessonIndex;
+      renderView();
+    }
+    return;
+  }
   if (event.target.closest("[data-pack-export]")) {
     if (window.CyberQuestContentPacks?.exportPack) window.CyberQuestContentPacks.exportPack(COURSE_MODULES);
     else showToast("Content-pack tools are not available. Check that content-packs.js is loaded.");
@@ -2636,6 +2692,7 @@ document.addEventListener("click", (event) => {
       return;
     }
     activeCourseModuleId = courseModule.dataset.courseModule;
+    activeCourseLessonIndex = 0;
     setView(activeView === "career" ? "career" : activeView === "foundations" ? "foundations" : "learn");
     return;
   }
@@ -2675,6 +2732,7 @@ document.getElementById("view-root").addEventListener("change", (event) => {
       if (result.ok) {
         showToast(`Imported ${result.count} module(s); skipped ${result.skipped || 0} identical installed module(s).`);
         activeCourseModuleId = COURSE_MODULES.find((item) => item.id === result.firstId)?.id || activeCourseModuleId;
+        activeCourseLessonIndex = 0;
         renderView();
       } else {
         showToast(`Import rejected: ${result.error}`);

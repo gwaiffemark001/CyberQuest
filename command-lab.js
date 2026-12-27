@@ -68,7 +68,7 @@
   // Drop repeated tasks; ids stay stable so saved progress survives.
   const unique=CHALLENGES.filter(c=>{if(!c.command)return true;if(seen.has(c.command))return false;seen.add(c.command);return true;});
   CHALLENGES.length=0; CHALLENGES.push(...unique);
-  window.CYBERQUEST_GRADING={list:CHALLENGES,check(id,line){const c=CHALLENGES.find(x=>x.id===id);resetFS();setup(c);return grade(c,line,execute(line));},answer:id=>answer(CHALLENGES.find(x=>x.id===id))};
+  window.CYBERQUEST_GRADING={list:CHALLENGES,check(id,line){const c=CHALLENGES.find(x=>x.id===id);resetFS();setup(c);return grade(c,line,execute(line));},answer:id=>answer(CHALLENGES.find(x=>x.id===id)),flagNotes:id=>flagNotes(CHALLENGES.find(x=>x.id===id))};
 
   function resetFS() { files = {...BASE_FILES}; dirs = new Set(DIRS); cwd = "/home/analyst"; history = []; }
   function norm(path) {
@@ -228,6 +228,47 @@
   }
   function saveState() { localStorage.setItem("cq-command-lab",JSON.stringify({solved})); }
   function esc(s) { return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  const FLAG_HELP = {
+    ls: { "-a": "Include all entries, even names beginning with a dot. Dot-prefixed names are hidden by convention, not protected.", "-l": "Use long format to show details such as permissions, owner, size and modification time." },
+    head: { "-n": "Show the number of lines given next. Example: -n 3 means the first three lines." },
+    tail: { "-n": "Show the number of lines given next. Example: -n 3 means the last three lines." },
+    grep: { "-i": "Ignore letter case when matching. For example, failed also matches FAILED.", "-n": "Show each matching line's line number.", "-E": "Use extended regular-expression syntax for the search pattern." },
+    find: { "-name": "Match entries by filename. The following argument is the name or pattern to search for." },
+    wc: { "-l": "Count lines.", "-w": "Count words.", "-c": "Count bytes in a real wc implementation; this simulator counts the text characters it receives." },
+    uniq: { "-c": "Prefix each group of adjacent identical lines with its count. Sort first when duplicates may not be adjacent." },
+    cut: { "-d": "Set the field delimiter; the following argument is the delimiter, such as a comma.", "-f": "Select one or more one-based field numbers; -f 2 selects the second field." },
+    sort: { "-r": "Reverse the selected sort order.", "-n": "Compare values numerically instead of lexically." }
+  };
+  function flagNotes(challenge) {
+    const used = [];
+    const solution = answer(challenge);
+    for (const pipelinePart of solution.split("|")) {
+      const tokens = pipelinePart.trim().match(/"[^"]*"|'[^']*'|\S+/g) || [];
+      const [command, ...args] = tokens;
+      if (!FLAG_HELP[command]) continue;
+      for (let index = 0; index < args.length; index += 1) {
+        const arg = args[index];
+        if (arg === "-n" && ["head", "tail"].includes(command)) {
+          used.push([arg, FLAG_HELP[command][arg], args[index + 1]]);
+          index += 1;
+        } else if (arg === "-d" && command === "cut") {
+          used.push([arg, FLAG_HELP[command][arg], args[index + 1]]);
+          index += 1;
+        } else if (arg === "-f" && command === "cut") {
+          used.push([arg, FLAG_HELP[command][arg], args[index + 1]]);
+          index += 1;
+        } else if (arg.startsWith("-") && FLAG_HELP[command][arg]) {
+          used.push([arg, FLAG_HELP[command][arg]]);
+        } else if (command === "ls" && /^-[al]+$/.test(arg)) {
+          for (const flag of arg.slice(1)) {
+            const key = `-${flag}`;
+            if (FLAG_HELP.ls[key]) used.push([key, FLAG_HELP.ls[key]]);
+          }
+        }
+      }
+    }
+    return [...new Map(used.map((item) => [`${item[0]}:${item[2] || ""}`, item])).values()];
+  }
   function render() {
     getState(); resetFS();
     const desktopRuntime = window.CYBERQUEST_DESKTOP_RUNTIME || {};
@@ -352,16 +393,18 @@ bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"</code></pre>
         <div id="isolated-terminal-host" class="isolated-terminal-host" role="application" aria-label="xterm.js terminal connected to the selected isolated CyberQuest Bash environment"></div>
         <small>Bubblewrap has no network. Analyst containers are non-root, have no host mounts or engine socket, and can reach only internal lab services. Sessions expire after 30 minutes. Use Stop or Destroy to close the shell; reset the entire range to clear its temporary filesystem.</small>
       </section>
-      <details class="cl-concept cl-simulator-panel">
-        <summary>Optional beginner browser simulator — this is not Bash or a real Linux machine</summary>
-        <p><strong>Use the genuine Bash PTY above for real command execution.</strong> The exercises inside this disclosure run in a JavaScript in-memory filesystem. They cannot test GNU/Linux implementation details, shell expansion, real permissions, processes, package tools, Nmap or TShark. They are only a safe syntax primer and must never be described as professional shell practice.</p>
+      <details class="cl-concept cl-simulator-panel" open>
+        <summary>Beginner Linux command challenges · 122 progressive tasks</summary>
+        <p><strong>Start with the virtual challenges below.</strong> They teach one small task at a time, with hints, flag explanations and solutions. This is a constrained teaching simulator, not Bash or a real Linux machine. When ready, use the optional genuine isolated Bash mode above.</p>
         <div class="cl-layout">
         <aside class="cl-challenge-list"><div class="cl-list-head"><span>CHALLENGE TRACK</span><b>${solved.length}/${CHALLENGES.length}</b></div>
-          ${CHALLENGES.map((x,i)=>`<button class="cl-challenge ${x.id===activeId?"active":""} ${solved.includes(x.id)?"solved":""}" data-cl-select="${x.id}"><span class="cl-num">${solved.includes(x.id)?"✓":String(i+1).padStart(2,"0")}</span><span><b>${esc(x.title)}</b><small>${esc(x.topic)} · ${x.level}</small></span></button>`).join("")}
+          <div class="cl-track-progress"><span>${Math.round((solved.length / CHALLENGES.length) * 100)}% complete</span><i><b style="width:${(solved.length / CHALLENGES.length) * 100}%"></b></i></div>
+          ${CHALLENGES.map((x,i)=>`${i === 0 || x.level !== CHALLENGES[i - 1].level ? `<div class="cl-level-heading">${esc(x.level)} · ${i + 1} of ${CHALLENGES.length}</div>` : ""}<button class="cl-challenge ${x.id===activeId?"active":""} ${solved.includes(x.id)?"solved":""}" data-cl-select="${x.id}"><span class="cl-num">${solved.includes(x.id)?"✓":String(i+1).padStart(2,"0")}</span><span><b>${esc(x.title)}</b><small>${esc(x.topic)} · ${x.level}</small></span></button>`).join("")}
         </aside>
         <section class="cl-workspace">
           <div class="cl-task-head"><div><div class="eyebrow">${esc(c.topic)} · ${c.level}</div><h2>${esc(c.title)}</h2></div><span class="tag">${c.xp} XP</span></div>
           <div class="cl-objective"><strong>YOUR OBJECTIVE</strong><p>${esc(c.objective)}</p></div>
+          ${flagNotes(c).length ? `<section class="cl-flag-notes" aria-label="Command option explanations"><strong>What the options mean</strong><dl>${flagNotes(c).map(([flag, description, value]) => `<div><dt><code>${esc(flag)}${value ? ` ${esc(value)}` : ""}</code></dt><dd>${esc(description)}</dd></div>`).join("")}</dl></section>` : ""}
           <div class="cl-terminal">
             <div class="cl-terminal-top"><span><i></i><i></i><i></i></span><b>analyst@cq-practice: ${esc(cwd)}</b><button data-cl-clear>Clear</button></div>
             <div class="cl-terminal-output" id="cl-terminal-output"><div class="cl-welcome">CyberQuest virtual shell · type <b>help</b> to see supported commands.<br>Current directory: ${esc(cwd)}</div></div>

@@ -1,5 +1,9 @@
 "use strict";
 
+const courseWorkedExample = (context, path, content, command, output, files = [], artifacts = [], language = "python") => ({
+  context, files, script: { path, content, language }, command, output, artifacts
+});
+
 window.COURSE_MODULES = [
   {
     id: "computer-basics", title: "Computers, operating systems & security thinking", level: "START HERE", time: "35 min", symbol: "⌂",
@@ -19,9 +23,34 @@ window.COURSE_MODULES = [
     id: "linux-basics", title: "Linux & the command line", level: "FOUNDATIONS", time: "45 min", symbol: "⌘",
     overview: "Understand the shell, navigate files, inspect text, and work carefully with permissions. The examples are for your own machine or training lab.",
     lessons: [
-      { title: "The shell is a conversation with your computer", body: "A terminal displays text; a shell reads commands and asks the operating system to perform them. A prompt is not magic and commands are not interchangeable. Learn what a command will do before running it. This course's browser terminal is a simulation and never calls your real shell.", example: "`pwd` prints the current directory; `ls` lists its contents. These are inspection commands. `cd` changes the directory for your next command.", takeaway: "Know which machine and directory you are in. Use practice files, and pause before commands that modify or remove data." },
-      { title: "Navigate and inspect", body: "Paths describe locations. An absolute path starts from the root of the filesystem; a relative path starts from your current directory. Listing and reading files are different actions from editing them. Some commands interpret spaces and special characters, so quoting a path with spaces matters.", example: "`cat notes.txt` displays a text file. `head` shows its first lines. `grep` filters lines containing a phrase. In an authorized lab, use these on the lab's own sample data.", takeaway: "Start with read-only inspection. Do not copy a command from a random source without understanding its arguments." },
-      { title: "Users, permissions & logs", body: "Permission listings separate access for the owner, a group, and other users. Read, write, and execute are distinct rights. System logs record events, but formats and retention vary. A log line is evidence to interpret in context, not a verdict by itself.", example: "In `-rw-r-----`, the owner may read and write, the group may read, and others have no access. A process may need execute permission for a script to run.", takeaway: "Never change permissions on a shared or managed system unless you have approval and understand the impact." }
+      { title: "The shell is a conversation with your computer", body: "A terminal displays text; a shell reads commands and asks the operating system to perform them. A prompt is not magic and commands are not interchangeable. Learn what a command will do before running it. This course's browser terminal is a simulation and never calls your real shell.", example: courseWorkedExample("In a new disposable practice folder, run this script to create one fictional note, list the current folder, move into `practice`, and read the note. It only changes files inside that practice folder.", "explore_folder.sh", `mkdir -p practice
+printf '%s\\n' "A fictional practice note." > practice/notes.txt
+printf '%s\\n' "Items in the starting folder:"
+ls -1
+cd practice
+printf '%s\\n' "Items inside practice:"
+ls -1
+printf '%s\\n' "Note contents:"
+cat notes.txt`, "bash explore_folder.sh", `Items in the starting folder:
+explore_folder.sh
+practice
+Items inside practice:
+notes.txt
+Note contents:
+A fictional practice note.`, [], [{ path: "practice/notes.txt", content: "A fictional practice note.\n" }], "bash"), takeaway: "Know which machine and directory you are in. Use practice files, and pause before commands that modify or remove data." },
+      { title: "Navigate and inspect", body: "Paths describe locations. An absolute path starts from the root of the filesystem; a relative path starts from your current directory. Listing and reading files are different actions from editing them. Some commands interpret spaces and special characters, so quoting a path with spaces matters.", example: courseWorkedExample("Put the supplied fictional log and this script in one new practice folder. These commands only display the first two lines and matching failure lines; they do not change the log.", "inspect_auth_log.sh", `printf '%s\\n' "First two lines:"
+head -n 2 auth.log
+printf '%s\\n' "Failed sign-ins:"
+grep -n "Failed password" auth.log`, "bash inspect_auth_log.sh", `First two lines:
+2026-04-04T10:01:14Z Failed password for demo from 192.0.2.44
+2026-04-04T10:02:09Z Failed password for demo from 198.51.100.27
+Failed sign-ins:
+1:2026-04-04T10:01:14Z Failed password for demo from 192.0.2.44
+2:2026-04-04T10:02:09Z Failed password for demo from 198.51.100.27
+3:2026-04-04T10:02:31Z Failed password for demo from 198.51.100.27`, [{ path: "auth.log", content: "2026-04-04T10:01:14Z Failed password for demo from 192.0.2.44\n2026-04-04T10:02:09Z Failed password for demo from 198.51.100.27\n2026-04-04T10:02:31Z Failed password for demo from 198.51.100.27\n2026-04-04T10:03:00Z Successful login for guest from 203.0.113.8\n" }], [], "bash"), takeaway: "Start with read-only inspection. Do not copy a command from a random source without understanding its arguments." },
+      { title: "Users, permissions & logs", body: "Permission listings separate access for the owner, a group, and other users. Read, write, and execute are distinct rights. System logs record events, but formats and retention vary. A log line is evidence to interpret in context, not a verdict by itself.", example: courseWorkedExample("In a fresh, disposable practice folder, this script creates one fictional report and limits access to its owner and group. Do not run permission experiments in a system or shared folder.", "set_demo_permissions.sh", `printf '%s\\n' "Fictional practice report" > access-demo.txt
+chmod 640 access-demo.txt
+stat -c '%A %a %n' access-demo.txt`, "bash set_demo_permissions.sh", "-rw-r----- 640 access-demo.txt", [], [], "bash"), takeaway: "Never change permissions on a shared or managed system unless you have approval and understand the impact." }
     ],
     practice: "Use the simulated log mission in the Mission board, then explain aloud what `pwd`, `ls`, `cat`, and `grep` do. Do not enter commands into a real system unless you know what they do.",
     question: "You want to check where you are before inspecting a practice file. Which command prints your current directory?",
@@ -48,9 +77,34 @@ window.COURSE_MODULES = [
     id: "python-foundations", title: "Python I: write your first useful scripts", level: "PROGRAMMING", time: "60 min", symbol: "Py",
     overview: "Learn the building blocks of Python: values, decisions, loops, functions, and readable errors.",
     lessons: [
-      { title: "Values, variables & collections", body: "A variable is a name for a value. Common types include strings for text, integers and floats for numbers, booleans for true/false values, lists for ordered collections, and dictionaries for key/value data. Choosing a clear type and variable name makes a script easier to reason about.", example: "<code>student = \"Amina\"</code><br><code>attempts = 3</code><br><code>events = [\"login\", \"logout\"]</code><br><code>profile = {\"role\": \"learner\"}</code>", takeaway: "Store data in an appropriate structure; do not make a script harder to understand just to make it shorter." },
-      { title: "Decisions, loops & functions", body: "An <code>if</code> statement selects a path based on a condition. A loop repeats work over items. A function gives a named, reusable step and can accept inputs and return a result. Breaking a task into small functions makes it easier to test and fix.", example: "<code>for line in lines:</code><br><code>    if \"warning\" in line.lower():</code><br><code>        print(line)</code>", takeaway: "Indentation is part of Python's syntax. Consistent indentation and small functions help prevent logic mistakes." },
-      { title: "Errors are useful information", body: "Syntax errors mean Python could not parse the program. Runtime errors occur while it runs, for example when a file is missing. A traceback points to where an error happened. Handle expected problems specifically; do not hide every error with a broad exception handler.", example: "If a training script expects a file, check that the named file exists and show a useful message when it does not. Do not silently claim the analysis succeeded.", takeaway: "Read the last line of a traceback, then inspect the reported line and the values it uses." }
+      { title: "Values, variables & collections", body: "A variable is a name for a value. Common types include strings for text, integers and floats for numbers, booleans for true/false values, lists for ordered collections, and dictionaries for key/value data. Choosing a clear type and variable name makes a script easier to reason about.", example: courseWorkedExample("Save a complete program, then run it from the folder containing the file.", "account_summary.py", `student = "Amina"
+attempts = 3
+topics = ["files", "Python", "security"]
+profile = {"role": "learner"}
+print(f"{student} ({profile['role']}) has {attempts} attempts.")
+print("Topics:", ", ".join(topics))`, "python3 account_summary.py", `Amina (learner) has 3 attempts.
+Topics: files, Python, security`), takeaway: "Store data in an appropriate structure; do not make a script harder to understand just to make it shorter." },
+      { title: "Decisions, loops & functions", body: "An <code>if</code> statement selects a path based on a condition. A loop repeats work over items. A function gives a named, reusable step and can accept inputs and return a result. Breaking a task into small functions makes it easier to test and fix.", example: courseWorkedExample("The program examines three fictional log lines, prints only lines containing “warning,” and counts how many matched.", "find_warnings.py", `lines = [
+    "INFO practice service started",
+    "WARNING sample account needs review",
+    "INFO practice service stopped",
+]
+matches = 0
+for line in lines:
+    if "warning" in line.lower():
+        print(line)
+        matches += 1
+print(f"Warnings found: {matches}")`, "python3 find_warnings.py", `WARNING sample account needs review
+Warnings found: 1`), takeaway: "Indentation is part of Python's syntax. Consistent indentation and small functions help prevent logic mistakes." },
+      { title: "Errors are useful information", body: "Syntax errors mean Python could not parse the program. Runtime errors occur while it runs, for example when a file is missing. A traceback points to where an error happened. Handle expected problems specifically; do not hide every error with a broad exception handler.", example: courseWorkedExample("Keep the supplied text file beside the script. If it is missing, this program reports the filename and does not pretend that analysis succeeded.", "check_sample.py", `from pathlib import Path
+
+sample = Path("sample.txt")
+try:
+    lines = sample.read_text(encoding="utf-8").splitlines()
+except FileNotFoundError:
+    print(f"Cannot continue: {sample} was not found.")
+else:
+    print(f"Read {len(lines)} lines from {sample}.")`, "python3 check_sample.py", "Read 2 lines from sample.txt.", [{ path: "sample.txt", content: "fictional sign-in succeeded\nfictional sign-in failed\n" }]), takeaway: "Read the last line of a traceback, then inspect the reported line and the values it uses." }
     ],
     practice: "Create a file called `hello.py`, print a short greeting, then add a list of three study topics and print each one with a `for` loop. Run it with `python3 hello.py` (Windows may use `py hello.py`).",
     question: "What is a function mainly useful for?",
@@ -62,9 +116,58 @@ window.COURSE_MODULES = [
     id: "python-files", title: "Python II: files, data & safe automation", level: "PROGRAMMING", time: "70 min", symbol: "Py",
     overview: "Read fictional text and CSV data, summarize it, and write a report using Python's standard library. No packages or internet required.",
     lessons: [
-      { title: "Read and write text safely", body: "Use <code>pathlib.Path</code> to describe a file path. Read text with an explicit encoding such as UTF-8. Write outputs to a new, clearly named file or folder; do not overwrite source evidence. A context manager (<code>with</code>) ensures a file is closed even when something goes wrong.", example: "<code>from pathlib import Path</code><br><code>source = Path(\"sample.txt\")</code><br><code>text = source.read_text(encoding=\"utf-8\")</code><br><code>Path(\"summary.txt\").write_text(text, encoding=\"utf-8\")</code>", takeaway: "Separate original input from generated output. Test on copies and inspect the output before trusting it." },
-      { title: "Work with structured data", body: "CSV stores rows and columns; Python's <code>csv.DictReader</code> maps each row to named fields. JSON stores structured values such as lists and dictionaries; Python's <code>json</code> module reads and writes it. Validate that expected columns exist before using them.", example: "A fictional CSV row might contain <code>timestamp,event_type,result</code>. A script can count event types without making any network connection or investigating real accounts.", takeaway: "Prefer the format's standard parser to fragile string splitting when reading CSV or JSON." },
-      { title: "Make small automation reliable", body: "A useful script has a narrow purpose, clear input and output, predictable behavior, and helpful errors. Avoid deleting or modifying source data. Keep test data synthetic. Start with one file and a few test rows, check the result, then handle missing or malformed input deliberately.", example: "The labs beside this lesson read only the included sample files and write reports into a new <code>lab_output</code> folder. They use Python's standard library only.", takeaway: "Automation should be repeatable and reviewable—not a mystery that runs across a machine." }
+      { title: "Read and write text safely", body: "Use <code>pathlib.Path</code> to describe a file path. Read text with an explicit encoding such as UTF-8. Write outputs to a new, clearly named file or folder; do not overwrite source evidence. A context manager (<code>with</code>) ensures a file is closed even when something goes wrong.", example: courseWorkedExample("Before running, the practice folder contains only `sample.txt`. The script reads it as UTF-8 and creates a separate report, leaving the input file unchanged.", "copy_report.py", `from pathlib import Path
+
+source = Path("sample.txt")
+destination = Path("summary.txt")
+with source.open("r", encoding="utf-8") as input_file:
+    text = input_file.read()
+with destination.open("w", encoding="utf-8") as output_file:
+    output_file.write(text)
+print(f"Wrote {destination} ({len(text.splitlines())} lines)")`, "python3 copy_report.py", "Wrote summary.txt (2 lines)", [{ path: "sample.txt", content: "Training event: learner login succeeded.\nTraining event: learner logout completed.\n" }], [{ path: "summary.txt", content: "Training event: learner login succeeded.\nTraining event: learner logout completed.\n" }]), takeaway: "Separate original input from generated output. Test on copies and inspect the output before trusting it." },
+      { title: "Work with structured data", body: "CSV stores rows and columns; Python's <code>csv.DictReader</code> maps each row to named fields. JSON stores structured values such as lists and dictionaries; Python's <code>json</code> module reads and writes it. Validate that expected columns exist before using them.", example: courseWorkedExample("The folder contains a CSV with four fictional events. This script checks for the required `result` column, counts each result, and writes a JSON report in a new output folder.", "summarize_events.py", `import csv
+import json
+from pathlib import Path
+
+counts = {}
+with Path("training_events.csv").open(encoding="utf-8", newline="") as source:
+    reader = csv.DictReader(source)
+    if "result" not in (reader.fieldnames or []):
+        raise ValueError("CSV is missing the required result column.")
+    for row in reader:
+        result = row["result"]
+        counts[result] = counts.get(result, 0) + 1
+
+output_dir = Path("lab_output")
+output_dir.mkdir(exist_ok=True)
+report = output_dir / "event_summary.json"
+report.write_text(json.dumps(counts, indent=2) + "\\n", encoding="utf-8")
+print(f"Report written to {report}")`, "python3 summarize_events.py", "Report written to lab_output/event_summary.json", [{ path: "training_events.csv", content: "event_id,event_type,result\nEVT-001,sign_in,REVIEW\nEVT-002,sign_in,OK\nEVT-003,password_reset,REVIEW\nEVT-004,sign_out,OK\n" }], [{ path: "lab_output/event_summary.json", content: `{
+  "REVIEW": 2,
+  "OK": 2
+}
+` }]), takeaway: "Prefer the format's standard parser to fragile string splitting when reading CSV or JSON." },
+      { title: "Make small automation reliable", body: "A useful script has a narrow purpose, clear input and output, predictable behavior, and helpful errors. Avoid deleting or modifying source data. Keep test data synthetic. Start with one file and a few test rows, check the result, then handle missing or malformed input deliberately.", example: courseWorkedExample("Run this against the included, fictional authentication log. It handles a missing file clearly, writes only to `lab_output/`, and leaves the source untouched.", "summarize_auth.py", `from pathlib import Path
+
+source = Path("sample_auth.log")
+output_dir = Path("lab_output")
+try:
+    lines = source.read_text(encoding="utf-8").splitlines()
+except FileNotFoundError:
+    raise SystemExit(f"Missing input file: {source}")
+
+failed = [line for line in lines if "Failed password" in line]
+output_dir.mkdir(exist_ok=True)
+report = output_dir / "auth_summary.txt"
+report.write_text(
+    f"Lines read: {len(lines)}\\nFailed sign-in events: {len(failed)}\\n",
+    encoding="utf-8",
+)
+print(f"Lines read: {len(lines)}")
+print(f"Failed sign-in events: {len(failed)}")
+print(f"Report written to {report}")`, "python3 summarize_auth.py", `Lines read: 4
+Failed sign-in events: 3
+Report written to lab_output/auth_summary.txt`, [{ path: "sample_auth.log", content: "2026-04-04T10:01:14Z Failed password for demo from 192.0.2.44\n2026-04-04T10:02:09Z Failed password for demo from 198.51.100.27\n2026-04-04T10:02:31Z Failed password for demo from 198.51.100.27\n2026-04-04T10:03:00Z Successful login for guest from 203.0.113.8\n" }], [{ path: "lab_output/auth_summary.txt", content: "Lines read: 4\nFailed sign-in events: 3\n" }]), takeaway: "Automation should be repeatable and reviewable—not a mystery that runs across a machine." }
     ],
     practice: "Download the starter scripts and sample data below. Run one from a terminal, inspect its generated report, then change the script to count a different event. Keep your edits and outputs inside a practice copy of the lab folder.",
     pythonLab: true,
@@ -92,7 +195,17 @@ window.COURSE_MODULES = [
     overview: "Understand the shape of a web request and the defensive habits that make applications safer.",
     lessons: [
       { title: "Requests, responses & sessions", body: "A browser sends an HTTP request; a server responds with a status and content. Cookies can carry session identifiers so the server can associate later requests with a signed-in session. Session identifiers are sensitive and need careful handling, including secure transport and suitable cookie settings.", example: "Signing out should invalidate a session where appropriate. A web page should not treat a visible user name as proof that the requester is authorized to change that account.", takeaway: "Authentication establishes who is signed in; authorization checks what that identity may do for each action." },
-      { title: "Keep data separate from instructions", body: "Applications receive input from browsers, files, APIs, and other systems. Treat it as untrusted until the server has checked it. Parameterized database queries keep query structure separate from values. Context-aware output encoding helps keep user text from being interpreted as page code.", example: "A library search should pass the search term as a parameter, not splice raw text into query instructions. A profile name should be encoded for the context where it is displayed.", takeaway: "Validation, parameterization, safe APIs, and output encoding solve different problems; use the right control at the right boundary." },
+      { title: "Keep data separate from instructions", body: "Applications receive input from browsers, files, APIs, and other systems. Treat it as untrusted until the server has checked it. Parameterized database queries keep query structure separate from values. Context-aware output encoding helps keep user text from being interpreted as page code.", example: courseWorkedExample("Run this self-contained Python example. The search text looks like SQL syntax, but the `?` placeholder makes SQLite treat it only as a value; the database exists only in memory.", "safe_search.py", `import sqlite3
+
+database = sqlite3.connect(":memory:")
+database.execute("CREATE TABLE books (title TEXT)")
+database.execute("INSERT INTO books VALUES (?)", ("Cybersecurity Basics",))
+search_text = "' OR '1'='1"
+matches = database.execute(
+    "SELECT title FROM books WHERE title = ?",
+    (search_text,),
+).fetchall()
+print(matches)`, "python3 safe_search.py", "[]"), takeaway: "Validation, parameterization, safe APIs, and output encoding solve different problems; use the right control at the right boundary." },
       { title: "Design for security from the start", body: "Use a threat model to ask what data matters, who should access it, what could go wrong, and which controls reduce risk. Keep secrets out of source code. Return helpful but non-sensitive errors. Log security-relevant events without recording passwords, session tokens, or unnecessary personal data.", example: "Before building a password-reset flow, identify how it proves account control, expires reset links, and avoids revealing whether a particular account exists.", takeaway: "Secure design is cheaper to review before release than to retrofit after exposure." }
     ],
     practice: "Sketch a fictional school library search page. Mark the browser/server boundary, the search input, the database, and the page output. Write one defensive control at each boundary.",
@@ -105,7 +218,21 @@ window.COURSE_MODULES = [
     id: "blue-team", title: "Blue team: logs, alert triage & incident response", level: "OPERATIONS", time: "55 min", symbol: "◉",
     overview: "Practice calm, evidence-led decisions using fictional logs and an approved response process.",
     lessons: [
-      { title: "Logs are evidence, not the whole story", body: "Logs record events from systems and applications. A useful event may include time, source, action, result, and a system identifier. Different systems use different clocks and formats; missing logs do not prove nothing happened. Keep access and retention appropriate to the data.", example: "Several failed sign-ins from one example address deserve context: is there a successful sign-in afterward, does the account normally behave that way, and is the timestamp reliable?", takeaway: "Correlate relevant signals and preserve uncertainty. One unusual event alone rarely proves a full story." },
+      { title: "Logs are evidence, not the whole story", body: "Logs record events from systems and applications. A useful event may include time, source, action, result, and a system identifier. Different systems use different clocks and formats; missing logs do not prove nothing happened. Keep access and retention appropriate to the data.", example: courseWorkedExample("The sample contains four fictional authentication events. This script counts only lines containing the known failure marker and groups them by the address after `from`; repetition is a lead to investigate, not proof of an attack.", "count_failed_sources.py", `from pathlib import Path
+
+source = Path("auth.log")
+counts = {}
+for line in source.read_text(encoding="utf-8").splitlines():
+    if "Failed password" not in line or " from " not in line:
+        continue
+    address = line.rsplit(" from ", 1)[1]
+    counts[address] = counts.get(address, 0) + 1
+
+print(f"Failed sign-in events: {sum(counts.values())}")
+for address, count in sorted(counts.items()):
+    print(f"{address}: {count}")`, "python3 count_failed_sources.py", `Failed sign-in events: 3
+192.0.2.44: 1
+198.51.100.27: 2`, [{ path: "auth.log", content: "2026-04-04T10:01:14Z Failed password for demo from 192.0.2.44\n2026-04-04T10:02:09Z Failed password for demo from 198.51.100.27\n2026-04-04T10:02:31Z Failed password for demo from 198.51.100.27\n2026-04-04T10:03:00Z Successful login for guest from 203.0.113.8\n" }]), takeaway: "Correlate relevant signals and preserve uncertainty. One unusual event alone rarely proves a full story." },
       { title: "Triage an alert methodically", body: "Read the alert, establish what it actually says, and check its source and confidence. Determine which asset and user may be affected. Compare related events and known context. Record what you checked, what you found, and what remains unknown.", example: "A fictional endpoint alert is not permission to inspect a real employee's personal data. Follow the organization's process and request the right authority and access.", takeaway: "Good triage is clear, reproducible, proportionate, and respectful of privacy." },
       { title: "Follow the incident plan", body: "Organizations prepare, detect, analyze, contain, eradicate, recover, and learn from incidents. The order and exact actions depend on the incident and the approved playbook. Escalate promptly. Preserve evidence. Containment must be authorized and should consider business impact.", example: "Do not delete a suspicious file just to make an alert disappear. Notify the response team, preserve relevant evidence, and follow the approved procedure.", takeaway: "Do not improvise high-impact changes on production systems. Know when to stop and escalate." }
     ],
@@ -120,7 +247,12 @@ window.COURSE_MODULES = [
     overview: "Learn the basics of evidence integrity, careful conclusions, and reports people can act on.",
     lessons: [
       { title: "Preserve and document evidence", body: "Forensic handling is governed by legal, organizational, and technical requirements. Document what was collected, when, by whom, from where, and how it was handled. Preserve originals, restrict access, and use approved procedures. Do not improvise on real evidence.", example: "A chain-of-custody record lets another authorized reviewer understand who handled an item and when. Gaps should be recorded, not concealed.", takeaway: "Evidence is more useful when its origin, handling, and limitations are clear." },
-      { title: "Hashes & timelines", body: "A cryptographic hash produces a digest that can help check whether file contents changed between two measurements. A matching digest does not prove that a file is harmless, authentic, or written by a particular person. Timelines combine events from multiple sources and must account for time zones, clock drift, and missing records.", example: "Record the hash of an authorized training fixture before analysis and compare it afterward. The exercise checks integrity; it does not identify who created the fixture.", takeaway: "State exactly what evidence supports, and avoid claims it cannot support." },
+      { title: "Hashes & timelines", body: "A cryptographic hash produces a digest that can help check whether file contents changed between two measurements. A matching digest does not prove that a file is harmless, authentic, or written by a particular person. Timelines combine events from multiple sources and must account for time zones, clock drift, and missing records.", example: courseWorkedExample("The input is a harmless, fictional text file. Run the same script before and after a change: identical contents produce the same SHA-256 digest. The result does not establish who made the file or whether it is safe.", "hash_evidence.py", `import hashlib
+from pathlib import Path
+
+evidence = Path("evidence.txt")
+digest = hashlib.sha256(evidence.read_bytes()).hexdigest()
+print(f"{evidence}: {digest}")`, "python3 hash_evidence.py", "evidence.txt: 480836008104625f4312ab4cfc9ee075f2c9fb318535321ad06cfc439c9e9ec6", [{ path: "evidence.txt", content: "fictional training evidence\n" }]), takeaway: "State exactly what evidence supports, and avoid claims it cannot support." },
       { title: "Write for decisions", body: "A clear report states scope and authorization, an executive summary, methods at a high level, verified observations, impact, evidence, recommended fixes, limitations, and retest status. Separate confirmed facts from assumptions. Make remediation specific enough for the owner to act.", example: "Instead of “the system is insecure,” describe the affected component, the observed condition, the realistic impact, and a proportionate remediation.", takeaway: "A finding is complete only when a stakeholder can understand the risk and what to do next." }
     ],
     practice: "Draft a one-paragraph report for a fictional finding: a training app stores a sample export in a folder shared with more users than necessary. Include evidence, impact, and a practical fix. Do not use real personal data.",

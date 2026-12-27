@@ -36,7 +36,7 @@ This repository's current source is on the existing `update` branch after the la
 - Locally bundled Pyodide 0.29.3 and xterm.js assets.
 - Synthetic IR-2026-014 and CQ-IR-004 incident evidence.
 - Professional tool-inventory, IOC extraction, synthetic vulnerability triage, harmless YARA marker, workflow and portfolio templates.
-- Service-worker cache version `cyberquest-offline-academy-v21-r32`.
+- Service-worker cache version `cyberquest-offline-academy-v21-r34`.
 
 ## Current verification on the development host
 

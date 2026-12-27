@@ -65,7 +65,9 @@
           "Paths may be absolute or relative. Mode bits apply to owner, group and others. Directory execute permission means search/traverse. `sudo` can run approved commands with elevated privileges according to policy.",
           "Use named service accounts, groups for shared access and restrictive defaults. Avoid recursive permission changes unless the impact is understood.",
           "Access decisions can involve POSIX ACLs, capabilities, namespaces, SELinux or AppArmor, mount flags and service sandboxing. Numeric modes represent permission bits, not universal secure settings.",
-          "In `-rw-r-----`, the owner can read/write, the group can read and others have no listed access. A directory also needs search permission to traverse.",
+          courseWorkedExample("This script creates a fictional report in the current practice folder, restricts it to owner read/write and group read, and prints the resulting mode. Run it only in a disposable folder you own.", "set_demo_permissions.sh", `printf '%s\\n' "Fictional training report" > report.txt
+chmod 640 report.txt
+stat -c '%A %a %n' report.txt`, "bash set_demo_permissions.sh", "-rw-r----- 640 report.txt", [], [], "bash"),
           "File permissions and parent-directory permissions work together.",
           "Interpret three sample permission strings. Do not change permissions on your own system."),
         L("Processes, packages, services and logs",
@@ -122,7 +124,21 @@
           "Events have provider, channel, ID, timestamp and fields. Firewall rules can be scoped by profile, program, port, protocol and remote address.",
           "Correlate logon, process creation, service changes and endpoint alerts. Check time synchronization and retention. Never disable protection just to make an application work.",
           "Detection can combine Windows telemetry, approved Sysmon events and centralized SIEM correlation. Event schemas vary by version and audit policy.",
-          "A failed-login event is only a clue; compare account, source, time window and expected behavior.",
+          courseWorkedExample("This PowerShell script reads four synthetic Windows events from `events.json` and groups only failed sign-ins. It does not query or change Windows event logs. The command's process-scoped execution-policy option is for a personal lab only; follow organizational policy on managed devices.", "summarize_events.ps1", `$events = Get-Content -LiteralPath "events.json" -Raw | ConvertFrom-Json
+$failed = @($events | Where-Object { $_.EventId -eq 4625 })
+
+"Failed sign-ins: $($failed.Count)"
+$failed |
+    Group-Object -Property SourceAddress |
+    Sort-Object -Property Name |
+    ForEach-Object { "$($_.Name): $($_.Count)" }`, "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File summarize_events.ps1", `Failed sign-ins: 3
+192.0.2.44: 1
+198.51.100.27: 2`, [{ path: "events.json", content: `[
+  {"EventId":4625,"SourceAddress":"192.0.2.44"},
+  {"EventId":4625,"SourceAddress":"198.51.100.27"},
+  {"EventId":4625,"SourceAddress":"198.51.100.27"},
+  {"EventId":4624,"SourceAddress":"203.0.113.8"}
+]` }], [], "powershell"),
           "An event ID is not an explanation by itself. Read the event fields and context.",
           "Inspect a harmless recent System event and record provider, time, ID and message.")
       ],
@@ -311,7 +327,17 @@
           "Parameterized SQL separates query structure and values. Avoid shelling out with constructed strings. Template engines should disable unsafe evaluation and escape output for its context.",
           "Compare vulnerable and fixed local source, inspect requests and responses, capture evidence and verify the unsafe behavior is removed without breaking intended behavior.",
           "Second-order injection, encoding mismatches and multi-stage interpreters complicate analysis. Defenses must consider every parser and execution context.",
-          "A vulnerable search endpoint concatenates input into SQL; a corrected endpoint uses a bound parameter and checks authorization separately.",
+          courseWorkedExample("This Python program creates an in-memory SQLite table and searches it using a bound parameter. The SQL-looking search string remains data, and no database file or network service is used.", "safe_search.py", `import sqlite3
+
+database = sqlite3.connect(":memory:")
+database.execute("CREATE TABLE books (title TEXT)")
+database.execute("INSERT INTO books VALUES (?)", ("Cybersecurity Basics",))
+search_text = "' OR '1'='1"
+matches = database.execute(
+    "SELECT title FROM books WHERE title = ?",
+    (search_text,),
+).fetchall()
+print(matches)`, "python3 safe_search.py", "[]"),
           "Practice only against an intentionally vulnerable local application, never a real site without written scope.",
           "Review two fictional code samples and identify which uses parameterized SQL."),
         L("XSS, CSRF and session management",
@@ -319,7 +345,10 @@
           "Prevent XSS with context-aware output encoding and safe DOM APIs. CSRF controls may include anti-CSRF tokens, SameSite cookies and origin checks. Session cookies should use Secure, HttpOnly and suitable SameSite settings.",
           "Test reflected, stored and DOM data flows locally. Verify state-changing actions require intentional requests and inspect session lifecycle behavior.",
           "CSP can reduce impact but does not replace injection prevention. OAuth/OIDC needs state, nonce, PKCE and strict redirect URI validation.",
-          "A profile page that renders a display name as raw HTML may create XSS; render it as text with contextual encoding.",
+          courseWorkedExample("This program encodes a fictional, untrusted display name for an HTML text context. It prints text that a browser should display literally; it does not open a browser or execute the input.", "escape_display_name.py", `from html import escape
+
+display_name = '<img src=x onerror=alert(1)>'
+print(escape(display_name))`, "python3 escape_display_name.py", "&lt;img src=x onerror=alert(1)&gt;"),
           "No single cookie flag or response header compensates for unsafe data handling.",
           "Explain the difference between XSS and CSRF."),
         L("Broken access control, IDOR and API authorization",
@@ -335,7 +364,15 @@
           "Use generated storage names, content inspection, size limits, non-executable storage and safe parsers. Canonicalize and constrain paths. SSRF needs destination allowlists and network egress controls.",
           "Test only within the local scenario. Record input, observed behavior, evidence, impact, remediation and verification.",
           "URL normalization, DNS rebinding, redirect chains, archive traversal and race conditions can bypass simple checks; use layered application and network controls.",
-          "A report service should not fetch arbitrary user-submitted URLs; restrict destinations and block private or metadata networks at the egress boundary.",
+          courseWorkedExample("This program resolves a candidate upload path and confirms it remains below the intended upload directory. It uses a fictional filename and does not access the network or write outside the practice folder. This illustrates path containment only; production upload handling must also address symlinks, races, validation, and storage permissions.", "check_upload_path.py", `from pathlib import Path
+
+upload_root = Path("uploads").resolve()
+candidate_name = "quarterly-report.txt"
+destination = (upload_root / candidate_name).resolve()
+
+if upload_root not in destination.parents:
+    raise ValueError("Upload path escapes the storage directory.")
+print(f"Accepted destination: {destination.relative_to(upload_root)}")`, "python3 check_upload_path.py", "Accepted destination: quarterly-report.txt"),
           "No single string check solves every file-handling or SSRF risk.",
           "For each vulnerability, name its trust boundary and one server-side mitigation.")
       ],
@@ -434,7 +471,12 @@
           "Filesystems record different timestamp types with platform-specific semantics. Images can preserve unallocated space and metadata where supported.",
           "Record timezone and clock assumptions. Hash originals and working copies. Avoid opening evidence with tools that may change metadata unless the procedure accounts for it.",
           "Timestamp interpretation is affected by drift, copying, extraction, journaling, snapshots and filesystem semantics. Validate forensic tools with known test data.",
-          "Matching SHA-256 digests strongly support unchanged contents between checks, but not that a file is safe.",
+          courseWorkedExample("Keep the supplied fictional evidence file beside the script. SHA-256 output is reproducible for identical bytes, but a matching digest does not prove authorship or safety.", "hash_evidence.py", `import hashlib
+from pathlib import Path
+
+evidence = Path("evidence.txt")
+digest = hashlib.sha256(evidence.read_bytes()).hexdigest()
+print(f"{evidence}: {digest}")`, "python3 hash_evidence.py", "evidence.txt: 480836008104625f4312ab4cfc9ee075f2c9fb318535321ad06cfc439c9e9ec6", [{ path: "evidence.txt", content: "fictional training evidence\n" }]),
           "A timestamp is an observation with a source and timezone, not an unquestionable account of a person's action.",
           "Hash the supplied file twice and state exactly what that supports."),
         L("Disk, memory, browser and network artifacts",
@@ -549,7 +591,8 @@
           "PE is common on Windows, ELF on many Unix-like systems and Mach-O on macOS. Formats describe sections, segments, imports, exports, relocations and entry points.",
           "Identify samples, hash them, record their source and analyze copies. Never execute unknown files on your everyday machine.",
           "Loaders map segments, resolve symbols, apply relocations and set memory protections. Packers and obfuscation complicate static interpretation.",
-          "Renaming an ELF executable to `notes.txt` does not change its file header.",
+          courseWorkedExample("The script creates a harmless text fixture with a misleading `.bin` extension and asks the standard `file` utility to inspect its contents. It never executes the file; the extension does not determine the detected type.", "inspect_file_type.sh", `printf '%s\\n' "Harmless training sample" > notes.bin
+file notes.bin`, "bash inspect_file_type.sh", "notes.bin: ASCII text", [], [{ path: "notes.bin", content: "Harmless training sample\n" }], "bash"),
           "An extension is a hint, not proof of file type or safety.",
           "Inspect a harmless supplied toy file header or hex dump."),
         L("Registers, assembly, stack, heap and control flow",

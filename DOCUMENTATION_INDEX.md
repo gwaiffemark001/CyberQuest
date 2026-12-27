@@ -2,6 +2,8 @@
 
 Start with the learner handbook. It combines first-run setup, the chronological study route, offline use, local lab instructions, troubleshooting and safety boundaries. The implementation specification and Copilot documents are for developers, not prerequisites for learning cybersecurity.
 
+In the in-app reader, Markdown guides open inside the reader, packaged scripts and data open at their local file locations, and secure external references open in a new tab.
+
 ## Start here
 
 - [`REAL_WORLD_LABS.md`](./REAL_WORLD_LABS.md) — overview and entry point for the CQ-IR-004 investigation case.

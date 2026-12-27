@@ -60,10 +60,17 @@
       return null;
     }
     if (target.username || target.password) return null;
-    if (target.protocol === "https:") return target.href;
-    if (target.protocol !== "http:" || target.origin !== base.origin ||
-      !target.pathname.startsWith(appRoot.pathname) || !target.pathname.endsWith(".md")) return null;
-    return target.href;
+    if (target.protocol === "https:" && target.origin !== base.origin) {
+      return { href: target.href, external: true, documentPath: "" };
+    }
+    if (!["http:", "https:", "tauri:"].includes(target.protocol) ||
+      target.origin !== base.origin || !target.pathname.startsWith(appRoot.pathname)) return null;
+    const relativePath = target.pathname.slice(appRoot.pathname.length);
+    const documentPath = target.pathname.toLowerCase().endsWith(".md") &&
+      relativePath && !target.search && !target.hash
+      ? `./${decodeURIComponent(relativePath)}`
+      : "";
+    return { href: target.href, external: false, documentPath };
   }
 
   function renderInline(source, baseUrl, appRootUrl) {
@@ -77,10 +84,10 @@
       if (match[1] !== undefined) {
         html += `<code>${escapeHtml(match[1])}</code>`;
       } else if (match[2] !== undefined) {
-        const href = safeLink(match[3], baseUrl, appRootUrl);
+        const link = safeLink(match[3], baseUrl, appRootUrl);
         const label = renderInline(match[2], baseUrl, appRootUrl);
-        html += href
-          ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+        html += link
+          ? `<a href="${escapeHtml(link.href)}"${link.documentPath ? ` data-document-path="${escapeHtml(link.documentPath)}"` : ""}${link.external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`
           : label;
       } else if (match[4] !== undefined) {
         html += `<strong>${escapeHtml(match[4])}</strong>`;

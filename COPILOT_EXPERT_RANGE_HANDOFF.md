@@ -34,7 +34,7 @@ The common analyst Dockerfile is pinned to `debian:bookworm-20261218-slim` for `
 
 ### Recipient and desktop verification
 
-`scripts/verify-recipient-machine.sh` performs the standard Linux checks and optionally builds the analyst images, Linux .deb and Playwright suite. The Tauri resource mapping now includes every required Compose build context and the Windows/AD lab. Offline cache version is `cyberquest-offline-academy-v21-r32`.
+`scripts/verify-recipient-machine.sh` performs the standard Linux checks and optionally builds the analyst images, Linux .deb and Playwright suite. The Tauri resource mapping now includes every required Compose build context and the Windows/AD lab. Offline cache version is `cyberquest-offline-academy-v21-r34`.
 
 The Linux .deb was rebuilt, inspected and smoke-launched from its extracted package root on this development host. No separate clean-recipient installation was performed. The unsigned Windows MSI workflow is not a Windows-native Bash, container or VM provider.
 

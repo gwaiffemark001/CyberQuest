@@ -1,3 +1,44 @@
+## 26 December 2026 — complete, verifiable worked examples for code and files
+
+### Changed
+
+- Extended structured worked examples across the Python lessons and code/file-focused Linux, web security, Windows administration, forensics and reverse-engineering paths. Each example identifies its fictional input, exact script name, command and expected output; file-producing examples also show the result artifact.
+- Added runnable Bash examples for folder navigation and text-file reading, inspecting synthetic authentication logs, setting a demonstration file mode in a disposable folder, and identifying a harmless text file despite its misleading extension. Added runnable Python examples for parameterized SQLite searches, safe HTML text encoding, synthetic log grouping, basic upload-path containment and SHA-256 evidence verification.
+- Added a PowerShell example that parses synthetic Windows event JSON without querying or changing the learner's event log. The example remains host-dependent.
+- Expanded `tests/test_curriculum.js` to execute curated Python and Bash examples in isolated temporary directories and assert exact output and generated files. It conditionally executes PowerShell examples when PowerShell is installed.
+- Added a browser test that verifies learners see Python, Bash and PowerShell examples with their relevant fixtures or generated files, complete code, exact run commands and expected output. Bumped the offline cache to `v21-r33` so existing browser clients refresh the new course content; synchronized current cache references.
+
+### Verification
+
+- `npm test` passed: 93 Python tests ran (91 passed, 2 skipped because YARA and PowerShell are unavailable); the separate auth-incident test and all curriculum, study-sequence, Expert Track, career, command, content-pack, documentation, offline, Pyodide and desktop-asset checks passed.
+- The curriculum test executed all curated Python and Bash examples and verified their expected output/artifacts. It explicitly reported that PowerShell examples were not executed because PowerShell is unavailable on this host.
+- The new worked-example browser test passed in Chromium, Firefox and WebKit. The offline-asset suite verified the updated cache version and all 158 cached paths.
+
+### Boundary
+
+- PowerShell execution remains unverified on this Linux host. Examples that require a real Windows host, scanner, analyst container or other optional runtime remain subject to their existing setup and authorization boundaries.
+
+## 25 December 2026 — repair document-reader link navigation
+
+### Findings and changes
+
+- Reproduced two causes of dead-looking document links: the Markdown renderer only accepted same-origin HTTP links ending in `.md`, and every accepted link opened a raw file in a new tab. That suppressed packaged script/data links, sent internal Markdown links away from the in-app reader, and excluded the Tauri custom protocol.
+- The renderer now allows safe same-app `http`, `https` and `tauri` links under the application root. Markdown targets in the indexed library carry an in-reader document path; other packaged files navigate directly; only off-origin HTTPS links open a new tab with `noopener noreferrer`. Unsafe schemes and cross-origin HTTP remain rejected.
+- The delegated reader handler prevents raw-file navigation for in-reader anchors. The documentation index now explains the three link behaviors.
+- Added renderer tests for Tauri-origin links, local script links, external HTTPS links and path containment. The documentation suite now checks every relative inline Markdown link in all 60 packaged Markdown files for an existing in-package target. Added browser click-through coverage for an internal incident workflow and an indexed local shell script.
+
+### Verification
+
+- `npm test` passed: 93 Python tests ran (91 passed, 2 skipped because YARA and PowerShell 7 are unavailable); the separate auth-incident test passed; all Node curriculum, study-sequence, career, command, content-pack, documentation, offline, Pyodide and desktop-asset tests passed.
+- The curriculum checks report 26 paths, 101 lessons, 93 glossary terms, 12 foundations, five Expert Track levels / 20 modules, and eight mapped career routes. The link-integrity check found no missing package-local Markdown links.
+- `npm run check:js` passed. The full 63-test Playwright matrix passed across Chromium, Firefox and WebKit. Separate 60-document reader sweeps also passed in all three engines; the sweep uses a 120-second limit because opening every guide exceeds the suite's normal 30-second per-test limit.
+- Focused Chromium click-throughs passed for an in-reader incident workflow and a local packaged shell script.
+
+### Boundary
+
+- External sites were not network-probed; their generated HTTPS links are not evidence of external availability. Custom-protocol rendering is unit-tested, but this does not replace a recipient-machine test in a native Tauri WebView.
+- Structural and link checks do not constitute a subject-matter review of every lesson or manual screen-reader testing. The existing host-dependent lab limitations in `IMPLEMENTATION_STATUS.md` remain unchanged.
+
 ## 24 December 2026 — PR #2 professional analyst workstation and evidence workflow
 
 ### Changed in professional-real-world-labs
@@ -540,7 +581,7 @@ The following source work is on the existing `update` branch. This section super
 
 ### Host acceptance results
 
-- `bash scripts/verify-recipient-machine.sh --runtime podman` passed on Ubuntu 24.04.5 x86-64 with rootless Podman 4.9.3 and Compose 2.40.3. The run completed JS/Python/shell checks, project tests and desktop-asset validation; 93 Python tests passed and two skipped because YARA and PowerShell 7 are unavailable.
+- `bash scripts/verify-recipient-machine.sh --runtime podman` passed on Ubuntu 24.04.5 x86-64 with rootless Podman 4.9.3 and Compose 2.40.3. The run completed JS/Python/shell checks, project tests and desktop-asset validation; 93 Python tests ran (91 passed, 2 skipped because YARA and PowerShell 7 are unavailable).
 - Both `linux/amd64` analyst images built and their in-image manifests were read. Both record Debian base digest `sha256:89752e4ca018819124905ecbc6990f385c0e2aab3b7cf7ccb104d7ad3fc5ab5b`, APT snapshot `20261218T000000Z`, and exact installed package versions.
 - Both ranges started through the CyberQuest UI. Live inspection confirmed loopback-only ports 8088/8090, internal networks, non-root identity 65532, zero effective analyst capabilities, no-new-privileges, read-only roots, no host bind mounts, and effective analyst PID/CPU/memory limits. Office PTY resize returned 22x71; Ctrl+C and Stop/Reset/Destroy worked. Blue-team analyst returned the expected synthetic 9-event, 6-failure triage; cross-range and malformed requests were rejected. Both ranges were stopped with no app-owned containers left running.
 - `npm run test:browser -- --reporter=dot` passed 57 tests across Chromium, Firefox and WebKit. The stale-cache test now waits for service-worker readiness, avoiding the race seen in the first full run. `cargo fmt --check --manifest-path src-tauri/Cargo.toml` passed.

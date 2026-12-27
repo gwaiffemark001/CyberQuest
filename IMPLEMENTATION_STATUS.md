@@ -1,6 +1,6 @@
 # CyberQuest implementation status — source branch review
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 This status describes the current source on the existing `update` branch. The branch was fast-forwarded to the current `main` tip before this acceptance work; the new work remains unmerged. The distinction between local development-host acceptance and clean-recipient or unavailable-platform tests is recorded below.
 
@@ -10,6 +10,14 @@ This status describes the current source on the existing `update` branch. The br
 - The local `update` branch includes the latest `main` merge before this review set. This feature set remains unmerged.
 - The current work is a review set for `update`; it does not change `main`.
 - GitHub Actions push run `51679864074` failed for jobs `container-ranges` and `quality`, but GitHub returned no job steps or log URL. Previous runs had the same runner-assignment problem. This is an Actions execution blocker; it is not evidence that source tests passed or failed.
+
+## Worked examples and curriculum verification — 26 December 2026
+
+- Expanded code/file-oriented lessons with complete examples that name the input files, script filename, exact command, expected output and generated files where applicable. Coverage now includes Bash folder navigation, log inspection, file permissions and file-type inspection; parameterized SQLite and HTML output encoding; Python log summaries and upload-path containment; SHA-256 evidence checks; and synthetic PowerShell event-log analysis.
+- The examples use fictional local fixtures. The upload-path lesson explicitly limits its code to a basic containment demonstration and notes that production handling must also address symlinks, races, validation and storage permissions.
+- `tests/test_curriculum.js` executes curated Python and Bash examples in separate temporary directories and verifies their expected output and generated artifacts. It runs the PowerShell example when a compatible PowerShell executable is installed; PowerShell was unavailable here, so that example was not executed.
+- Chromium, Firefox and WebKit browser tests confirm that representative Python, Bash and PowerShell examples visibly include the relevant fixture or generated file, complete script, run command and expected output.
+- The offline cache was advanced to `cyberquest-offline-academy-v21-r33` so existing service-worker clients retrieve the changed course data. `npm test` passed: 93 Python tests ran (91 passed, 2 skipped for missing YARA and PowerShell); the separate auth-incident test and all Node suites passed. The focused worked-example browser test passed in Chromium, Firefox and WebKit.
 
 ## Implemented in source on update
 
@@ -62,7 +70,7 @@ The digest and tag were checked against Docker Hub's official Debian image listi
 
 The script does not install operating-system packages, alter firewall settings, enable services, add privileged group membership or create VMs. The standard Podman run completed successfully on the development host; it is not a clean-recipient test.
 
-The Tauri resource list includes the sidecar, both Compose ranges, the shared analyst Docker build context, evidence/scripts, web lab and Windows/AD lab. The service-worker cache is `cyberquest-offline-academy-v21-r32`. Its entries are checked for uniqueness and existence by the offline-asset tests. The cache was audited against the source tree; obsolete references to deleted per-range analyst Dockerfiles have been removed.
+The Tauri resource list includes the sidecar, both Compose ranges, the shared analyst Docker build context, evidence/scripts, web lab and Windows/AD lab. The service-worker cache is `cyberquest-offline-academy-v21-r34`. Its entries are checked for uniqueness and existence by the offline-asset tests. The cache was audited against the source tree; obsolete references to deleted per-range analyst Dockerfiles have been removed.
 
 ## Verification evidence and limitations
 
@@ -72,7 +80,9 @@ The Tauri resource list includes the sidecar, both Compose ranges, the shared an
 - The helper ran `npm ci` (11 locked packages, zero reported vulnerabilities), JavaScript syntax, Python compilation, shell syntax, the complete project test set and the offline desktop asset checks.
 - Python tests: **93 passed, 2 skipped**. YARA was skipped because YARA is not installed; PowerShell parsing was skipped because PowerShell 7 is not installed. The additional auth-incident test passed.
 - Curriculum and offline checks passed: 26 curriculum paths, 101 lessons, 93 glossary terms and 158 allow-listed offline/desktop assets.
-- `npm run test:browser -- --reporter=dot` completed with **57 passed** across Chromium, Firefox and WebKit. The suite covers axe-based primary-view checks, five setup steps, keyboard-only navigation, laptop viewport overflow, cache refresh and desktop-origin sidecar API behavior. A service-worker readiness race in the cache-refresh test was fixed; its focused Chromium rerun passed before the full matrix.
+- The documentation audit checked all 60 indexed Markdown guides and found no missing relative inline local links. A browser sweep opened all 60 guides inside the reader in Chromium, Firefox and WebKit.
+- `npm run test:browser -- --reporter=dot` completed with **63 passed** across Chromium, Firefox and WebKit. The suite covers axe-based primary-view checks, five setup steps, keyboard-only navigation, laptop viewport overflow, cache refresh, reader navigation, local script navigation and desktop-origin sidecar API behavior. The exhaustive 60-guide sweeps passed separately in all three browsers.
+- The curriculum review also confirmed that internal Markdown links stay in the reader, local packaged files navigate to their target, and off-origin HTTPS references retain safe new-tab behavior. Live reachability of external websites was not tested.
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml` passed.
 
 ### Rootless Podman image and live range acceptance
