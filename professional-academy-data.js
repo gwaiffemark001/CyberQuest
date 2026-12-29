@@ -33,9 +33,11 @@
         "active-directory-testing",
         "wireless-assessment",
         "wifi-wps-attacks",
+        "wifi-wep-attacks",
+        "wifi-wpa-wpa2-attacks",
         "pentest-reporting"
       ],
-      "assessments": 24,
+      "assessments": 26,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -3647,6 +3649,274 @@
         "explanation": "A reproducible assessment records target identity, environment, parameters, evidence and limits."
       },
       "deliverable": "Controlled WPS PIN review on the spare AP with documented lockout and time limit."
+    },
+    {
+      "id": "wifi-wep-attacks",
+      "path": "pentest",
+      "title": "Wired Equivalent Privacy (WEP) Attacks",
+      "level": "Medium",
+      "duration": "5–8 h",
+      "summary": "Understand WEP's RC4/IV design, fake authentication, ARP replay, IV collection and offline key recovery using a spare legacy router and test client.",
+      "prerequisites": [
+        "wireless-assessment",
+        "networking-foundations"
+      ],
+      "tools": [
+        "Aircrack-ng",
+        "Airodump-ng",
+        "Aireplay-ng",
+        "Wireshark"
+      ],
+      "sections": [
+        {
+          "id": "wep-weakness",
+          "title": "Why WEP is cryptographically broken",
+          "theory": "WEP combines RC4 with a short initialization vector and weak integrity protection. IV reuse and statistical weaknesses make captured traffic useful for recovering the WEP key. It is obsolete and should never protect a real network.",
+          "deepDive": "Learn open-system and shared-key authentication, IV reuse, ARP packet replay and why stream-cipher keystream reuse exposes plaintext relationships. WEP is different from WPA/WPA2: fake authentication and ARP replay are WEP-specific.",
+          "workflow": "Use a spare legacy router configured only for WEP, a dedicated test client and a monitor adapter. Confirm the lab SSID and BSSID in the router owner panel.",
+          "commands": [
+            {
+              "command": "sudo airodump-ng --bssid <LAB_BSSID> --channel <LAB_CHANNEL> --write ./wifi-lab/wep-capture wlan1mon",
+              "environment": "Kali native terminal · sudo · dedicated monitor adapter",
+              "purpose": "Capture only frames from the owned WEP lab AP.",
+              "options": [
+                "--bssid restricts capture to one AP radio",
+                "--channel fixes the channel",
+                "--write sets a new output-file prefix",
+                "wlan1mon is the selected monitor interface"
+              ],
+              "expected": "Airodump-ng shows the AP and packet/IV counters; capture files appear under ./wifi-lab.",
+              "boundary": "The BSSID and channel must belong to your own legacy AP. Stop if unrelated clients appear."
+            },
+            {
+              "command": "sudo aireplay-ng --test -a <LAB_BSSID> wlan1mon",
+              "environment": "Kali native terminal · sudo · monitor adapter",
+              "purpose": "Check whether the adapter can inject frames to the selected lab AP.",
+              "options": [
+                "--test runs the injection test",
+                "-a selects the AP BSSID",
+                "wlan1mon is the monitor interface"
+              ],
+              "expected": "A result indicating injection success or failure; chipset and driver support differ.",
+              "boundary": "Test against the owned AP only. Injection capability is not permission to transmit elsewhere."
+            }
+          ],
+          "practice": "Explain how IV reuse enables WEP key recovery. Record adapter/driver, channel, IV count, capture hash and AP identity.",
+          "defender": "Inventory and remove legacy WEP; alert when an AP advertises obsolete privacy settings.",
+          "quiz": {
+            "question": "Which weakness is central to classic WEP key recovery?",
+            "choices": [
+              "Long SSIDs",
+              "Short/reused IVs and weak protocol construction",
+              "PMF",
+              "TLS certificates"
+            ],
+            "correct": 1,
+            "explanation": "WEP's IV and RC4 construction allow statistical key recovery."
+          },
+          "workedExample": "An AP advertising WEP is a configuration finding before any key recovery is attempted.",
+          "troubleshooting": "If no AP appears, check the channel and monitor interface. If injection fails, verify chipset/driver support rather than forcing driver changes.",
+          "cleanup": "Stop capture, hash the PCAP and power down the WEP AP after the lesson."
+        },
+        {
+          "id": "wep-replay",
+          "title": "Fake authentication, ARP replay and offline recovery",
+          "theory": "WEP fake authentication establishes a station identity for specific replay workflows. ARP replay retransmits a captured ARP request so the AP emits additional encrypted frames with new IVs. The collected IVs can then be analysed offline.",
+          "deepDive": "`aireplay-ng --fakeauth` is attack mode 1 and `--arpreplay` is mode 3. These do not apply to WPA2/WPA3. Offline recovery is performed against the saved capture, not by transmitting password guesses to the AP.",
+          "workflow": "Run fake authentication and ARP replay only after confirming the AP is WEP-only and the test adapter belongs to your lab.",
+          "commands": [
+            {
+              "command": "sudo aireplay-ng --fakeauth 0 -e CQ-WEP-LAB -a <LAB_BSSID> -h <TEST_ADAPTER_MAC> wlan1mon",
+              "environment": "Kali native terminal · sudo · isolated WEP AP",
+              "purpose": "Perform WEP fake authentication with your lab adapter identity.",
+              "options": [
+                "--fakeauth 0 selects fake authentication with zero-second reassociation delay",
+                "-e supplies the lab SSID",
+                "-a selects your AP BSSID",
+                "-h supplies the authorised lab adapter MAC",
+                "wlan1mon is the monitor interface"
+              ],
+              "expected": "Aireplay-ng reports authentication/association status; compatibility depends on the AP and adapter.",
+              "boundary": "Only the spare WEP AP and your own adapter. This mode is specific to WEP and must not be pointed at WPA networks."
+            },
+            {
+              "command": "sudo aireplay-ng --arpreplay -b <LAB_BSSID> -h <TEST_CLIENT_MAC> wlan1mon",
+              "environment": "Kali native terminal · sudo · isolated WEP lab",
+              "purpose": "Replay ARP requests for the single WEP AP using the lab client address.",
+              "options": [
+                "--arpreplay selects ARP-request replay",
+                "-b selects the WEP AP BSSID",
+                "-h supplies the authorised station MAC",
+                "wlan1mon is the monitor interface"
+              ],
+              "expected": "Aireplay-ng reports whether an ARP request was found and replayed; Airodump's IV counter may rise.",
+              "boundary": "Use only the owned WEP AP and test client. Stop after a short observation window."
+            }
+          ],
+          "practice": "Submit the sequence (capture → fake authentication/ARP replay → IV accumulation → offline analysis), capture hash, IV count and result limitations.",
+          "defender": "Explain why WPA2/WPA3 do not use this WEP ARP-replay workflow and why obsolete WEP must be disabled.",
+          "quiz": {
+            "question": "Does WEP ARP replay apply to WPA2?",
+            "choices": [
+              "Yes, it is identical",
+              "No; it is a WEP-specific traffic-generation technique",
+              "Only on 5 GHz",
+              "Only with WPA3"
+            ],
+            "correct": 1,
+            "explanation": "The technique exploits WEP's IV design."
+          },
+          "workedExample": "An offline 'not enough IVs' result means the capture lacks suitable traffic; it does not establish that another protocol is weak.",
+          "troubleshooting": "Stop aireplay-ng, stop airodump-ng, return to managed mode and retain only approved lab evidence.",
+          "cleanup": "Fake authentication, limited ARP replay and offline WEP analysis on a spare owned AP."
+        }
+      ],
+      "assessment": {
+        "question": "What makes this wireless assessment result reproducible?",
+        "choices": [
+          "A screenshot without context",
+          "Recorded AP/client identifiers, channel, adapter, command, output and limitations",
+          "A scan of every visible network",
+          "A guess based on signal strength"
+        ],
+        "correct": 1,
+        "explanation": "Reproducibility depends on recorded target identity, method and evidence."
+      }
+    },
+    {
+      "id": "wifi-wpa-wpa2-attacks",
+      "path": "pentest",
+      "title": "Attacking WPA/WPA2-Personal Wi-Fi",
+      "level": "Medium",
+      "duration": "5–8 h",
+      "summary": "Capture the four-way handshake or PMKID from your own WPA2 lab AP, understand offline passphrase auditing and test management-frame protections.",
+      "prerequisites": [
+        "wireless-assessment",
+        "networking-foundations"
+      ],
+      "tools": [
+        "Aircrack-ng",
+        "Airodump-ng",
+        "Aireplay-ng",
+        "Wireshark",
+        "Hashcat"
+      ],
+      "sections": [
+        {
+          "id": "wpa-handshake",
+          "title": "WPA/WPA2 authentication and the four-way handshake",
+          "theory": "WPA2-Personal derives key material from the passphrase and SSID. The four-way handshake confirms that client and AP possess the derived key material and establishes fresh session keys. The passphrase is not sent in plaintext over the air.",
+          "deepDive": "A capture needs a complete usable handshake from the target AP. PMKID-based approaches target a different exchange. The SSID is part of the derivation, so the capture and correct network identity matter. Protected Management Frames reduce spoofed deauthentication/disassociation risk when negotiated and enforced.",
+          "workflow": "Identify your owned AP and dedicated client, then passively capture the AP's channel while the test client reconnects normally.",
+          "commands": [
+            {
+              "command": "sudo airodump-ng --bssid <LAB_BSSID> --channel <LAB_CHANNEL> --write ./wifi-lab/wpa2-lab wlan1mon",
+              "environment": "Kali native terminal · sudo · dedicated monitor adapter",
+              "purpose": "Capture only the assigned WPA2 AP while the test client associates.",
+              "options": [
+                "--bssid limits the AP filter",
+                "--channel pins the adapter to the AP channel",
+                "--write chooses a new capture prefix",
+                "wlan1mon is the monitor interface"
+              ],
+              "expected": "Airodump-ng shows the AP and connected test client; a handshake indicator appears when a complete handshake is captured.",
+              "boundary": "Only the owned AP BSSID and dedicated test client. Do not collect other APs."
+            },
+            {
+              "command": "tshark -r ./wifi-lab/wpa2-lab-01.cap -Y eapol -T fields -e frame.number -e wlan.sa -e wlan.da",
+              "environment": "Kali native terminal · normal user · offline capture",
+              "purpose": "List EAPOL frames in the saved capture for handshake inspection.",
+              "options": [
+                "-r reads the saved capture",
+                "-Y eapol filters EAPOL frames",
+                "-T fields selects field output",
+                "-e chooses packet number, source and destination fields"
+              ],
+              "expected": "Rows of EAPOL frames if the file contains the handshake; no rows if none were captured.",
+              "boundary": "Analyse only the saved lab capture; preserve the original file."
+            }
+          ],
+          "practice": "Identify the four EAPOL message roles where available, AP/client addresses and capture time. Explain why the frames are not the plaintext PSK.",
+          "defender": "Detect repeated handshakes, abnormal association churn, deauthentication frames and weak PSK configuration. Enforce PMF where supported.",
+          "quiz": {
+            "question": "What does a captured WPA2 four-way handshake provide to an auditor?",
+            "choices": [
+              "The plaintext passphrase",
+              "Material that can be checked offline against candidate passphrases",
+              "The router administrator password",
+              "A guarantee the AP is vulnerable"
+            ],
+            "correct": 1,
+            "explanation": "The handshake permits offline candidate verification but does not reveal the passphrase directly."
+          },
+          "workedExample": "A packet list with EAPOL frames shows protocol activity; confirm a complete valid handshake before an offline audit.",
+          "troubleshooting": "If no handshake is shown, wait for the test client to reconnect naturally, verify channel/BSSID and confirm the interface is in monitor mode.",
+          "cleanup": "Stop capture after the lab handshake, hash the PCAP and move to offline analysis."
+        },
+        {
+          "id": "wpa-deauth-offline",
+          "title": "Targeted deauthentication and offline PSK audit",
+          "theory": "Deauthentication frames can force a client to reassociate; capturing the resulting handshake is a classic WPA/WPA2 assessment technique. Unprotected management frames allow spoofing; PMF helps protect robust management exchanges.",
+          "deepDive": "Use a very small count and a client MAC belonging to your own test device. Targeting all clients can disconnect everyone on the AP. WPA3 and PMF may block or ignore spoofed deauthentication frames.",
+          "workflow": "First attempt natural reconnect. Only when testing deauthentication protection on the isolated lab AP, send three frames to the dedicated test client and stop.",
+          "commands": [
+            {
+              "command": "sudo aireplay-ng -0 3 -a <LAB_BSSID> -c <TEST_CLIENT_MAC> wlan1mon",
+              "environment": "Kali native terminal · sudo · isolated AP and one test client",
+              "purpose": "Send exactly three deauthentication frames to your own test client, not every station.",
+              "options": [
+                "-0 selects deauthentication mode",
+                "3 caps the number of frames",
+                "-a selects the AP BSSID",
+                "-c restricts the target to one test-client MAC",
+                "wlan1mon is the monitor interface"
+              ],
+              "expected": "Aireplay-ng may report frames sent; the client may reconnect or ignore them if PMF is active.",
+              "boundary": "Use only your own isolated AP and test client. Never omit -c in this lesson; do not use continuous deauthentication."
+            },
+            {
+              "command": "aircrack-ng -b <LAB_BSSID> -w ./wifi-lab/lab-candidates.txt ./wifi-lab/wpa2-lab-01.cap",
+              "environment": "Kali native terminal · normal user · offline",
+              "purpose": "Test a small synthetic candidate list against the captured lab handshake.",
+              "options": [
+                "-b selects the AP BSSID",
+                "-w points to the chosen candidate file",
+                "the capture is the final argument",
+                "This is offline analysis; it does not transmit guesses to the AP"
+              ],
+              "expected": "Aircrack-ng reports a key only if the synthetic lab passphrase appears in the chosen list; otherwise no match is found.",
+              "boundary": "Use only the capture from your AP and a generated lab-only candidate list."
+            }
+          ],
+          "practice": "Compare natural reconnect and bounded deauthentication. Record client behaviour, PMF setting, EAPOL evidence, candidate-list hash and offline audit result.",
+          "defender": "Recommend a long random PSK, WPA3, PMF required where possible, firmware updates and wireless IDS monitoring.",
+          "quiz": {
+            "question": "What does a failed offline dictionary test prove?",
+            "choices": [
+              "The PSK cannot be recovered",
+              "Only that tested candidates did not match the captured exchange",
+              "The capture is always WPA3",
+              "PMF is disabled"
+            ],
+            "correct": 1,
+            "explanation": "Results are limited to capture validity and candidate coverage."
+          },
+          "workedExample": "A successful synthetic match proves the chosen passphrase was present in the supplied list; it is not a reason to test anyone else's passwords.",
+          "troubleshooting": "If injection fails, check driver support and PMF configuration; if offline testing fails, verify capture completeness, BSSID and wordlist format.",
+          "cleanup": "Stop aireplay-ng/airodump-ng, return to managed mode, delete temporary candidate lists and rotate the lab PSK."
+        }
+      ],
+      "assessment": {
+        "question": "What makes this wireless assessment result reproducible?",
+        "choices": [
+          "A screenshot without context",
+          "Recorded AP/client identifiers, channel, adapter, command, output and limitations",
+          "A scan of every visible network",
+          "A guess based on signal strength"
+        ],
+        "correct": 1,
+        "explanation": "Reproducibility depends on recorded target identity, method and evidence."
+      }
     }
   ],
   "pairings": [
