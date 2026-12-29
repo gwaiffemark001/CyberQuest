@@ -523,5 +523,55 @@ bash /lab-tools/nmap-office-inventory.sh "$OUT/port-scan"</code></pre>
   });
   document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="cl-command"){e.preventDefault();run();}});
   window.CYBERQUEST_COMMAND_COUNT = CHALLENGES.length;
+  window.CYBERQUEST_COMMAND_GYM = {
+    getChallenges() {
+      return CHALLENGES.map((c,index)=>({
+        id:c.id,number:index+1,title:c.title,level:c.level,topic:c.topic,xp:c.xp,
+        objective:c.objective,environment:c.startingEnvironment||"Fictional in-memory Linux workspace. It is not the host filesystem.",
+        hint:c.hint||"",hints:directHints(c),concept:c.concept||"",
+        steps:c.steps||["Read the objective.","Run a command in the training workspace.","Inspect the result and explain what it means."],
+        expected:c.expected||"The command should complete without an error and produce the requested simulated result.",
+        practice:c.practice||"Repeat the command and explain its output.",
+        command:answer(c),
+        options:flagNotes(c).map(item=>({flag:item[0],description:item[1],value:item[2]||""}))
+      }));
+    },
+    getProgress() {
+      if(!Array.isArray(solved))getState();
+      return {solved:solved.slice(),count:CHALLENGES.length,completed:solved.length,percent:Math.round(solved.length/CHALLENGES.length*100)};
+    },
+    select(id) {
+      getState();
+      const c=CHALLENGES.find(item=>item.id===id);
+      if(!c)return null;
+      activeId=id;hintProgress=0;resetFS();setup(c);
+      return this.getCurrent();
+    },
+    getCurrent() {
+      const c=CHALLENGES.find(item=>item.id===activeId);
+      return c?this.getChallenges().find(item=>item.id===c.id):null;
+    },
+    run(line) {
+      getState();
+      const c=CHALLENGES.find(item=>item.id===activeId);
+      if(!c)return {output:[],error:"Select a challenge first.",correct:false};
+      const result=execute(String(line||""));
+      const correct=grade(c,String(line||"").trim(),result);
+      if(correct&&!solved.includes(c.id)){solved.push(c.id);saveState();}
+      return {output:result.output||[],error:result.error||null,correct,solved:solved.includes(c.id),progress:this.getProgress()};
+    },
+    hint() {
+      const c=CHALLENGES.find(item=>item.id===activeId);
+      if(!c)return {text:"Select a challenge first.",index:0,total:0};
+      const hints=directHints(c),index=Math.min(hintProgress,hints.length-1);
+      hintProgress=Math.min(hintProgress+1,hints.length-1);
+      return {text:hints[index],index:index+1,total:hints.length};
+    },
+    reset() {
+      const c=CHALLENGES.find(item=>item.id===activeId);
+      resetFS();if(c)setup(c);
+      return {cwd,challenge:c?c.id:""};
+    }
+  };
   window.renderCommandLab=render;
 })();

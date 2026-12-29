@@ -1,7 +1,12 @@
-const CACHE_NAME = "cyberquest-offline-academy-v21-r37";
+const CACHE_NAME = "cyberquest-offline-academy-v22-r38";
 const APP_FILES = [
   "./",
   "./index.html",
+  "./professional-academy.css",
+  "./professional-academy-data.js",
+  "./professional-academy.js",
+  "./PROFESSIONAL_ACADEMY.md",
+  "./LAB_EXECUTION_GUIDE.md",
   "./styles.css",
   "./course.js",
   "./academy-curriculum.js",
