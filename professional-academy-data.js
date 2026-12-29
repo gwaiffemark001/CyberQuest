@@ -38,9 +38,11 @@
         "wifi-evil-twin-attacks",
         "wifi-wpa3-attacks",
         "wifi-captive-portals",
+        "wifi-password-cracking",
+        "wifi-tools-techniques",
         "pentest-reporting"
       ],
-      "assessments": 29,
+      "assessments": 31,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -4336,6 +4338,287 @@
         "explanation": "A bypass requires proof of access to a protected resource without the required authorization."
       },
       "deliverable": "Captive-portal protocol map and session-bypass report using synthetic identities only."
+    },
+    {
+      "id": "wifi-password-cracking",
+      "path": "pentest",
+      "title": "Wi-Fi Password Cracking and Offline Candidate Auditing",
+      "level": "Medium",
+      "duration": "5–8 h",
+      "summary": "Convert owned WPA/WPA2 captures into offline audit formats; compare Aircrack-ng, Hashcat, hcxtools, Pyrit and Cowpatty while using synthetic passphrases.",
+      "prerequisites": [
+        "wifi-wpa-wpa2-attacks"
+      ],
+      "tools": [
+        "Aircrack-ng",
+        "Hashcat",
+        "hcxtools",
+        "Pyrit",
+        "Cowpatty"
+      ],
+      "sections": [
+        {
+          "id": "wifi-capture-conversion",
+          "title": "Handshake/PMKID evidence and format conversion",
+          "theory": "Wi-Fi password auditing is usually an offline verification problem after a valid handshake or PMKID has been captured. The artifact must be complete, correctly associated with the target AP and in a format supported by the chosen tool. A file extension alone does not prove the capture contains usable material.",
+          "deepDive": "Aircrack-ng can audit classic capture files directly. hcxtools can parse PCAP/PCAPNG and export Hashcat 22000 records. Pyrit and Cowpatty offer alternative workflows. WPA3-SAE changes offline attack feasibility; do not assume a WPA2 handshake workflow applies to SAE.",
+          "workflow": "Capture only your WPA2 lab AP, preserve the original capture, hash it, inspect EAPOL frames and convert a copy with hcxtools.",
+          "commands": [
+            {
+              "command": "sha256sum ./wifi-lab/wpa2-lab-01.cap && tshark -r ./wifi-lab/wpa2-lab-01.cap -Y eapol -T fields -e frame.number",
+              "environment": "Kali native terminal · normal user · offline",
+              "purpose": "Hash the capture and verify that it contains EAPOL handshake frames.",
+              "options": [
+                "sha256sum records file integrity",
+                "&& runs the next command only if hashing succeeds",
+                "tshark -r reads the saved capture",
+                "-Y eapol filters EAPOL frames",
+                "-T fields outputs compact fields"
+              ],
+              "expected": "A SHA-256 line followed by EAPOL frame numbers if the capture contains the handshake.",
+              "boundary": "Use only the capture from your own lab AP; keep the original read-only."
+            },
+            {
+              "command": "hcxpcapngtool -o ./wifi-lab/wpa-lab.22000 ./wifi-lab/wpa2-lab-01.cap",
+              "environment": "Kali native terminal · normal user · offline",
+              "purpose": "Convert supported handshake/PMKID material into Hashcat 22000 format.",
+              "options": [
+                "hcxpcapngtool parses the capture",
+                "-o selects the output hash file",
+                "the last argument is the input capture"
+              ],
+              "expected": "A conversion summary and a 22000-format output file if usable records are present; otherwise zero hashes and a reason.",
+              "boundary": "Offline conversion only. Do not use captures from other networks."
+            }
+          ],
+          "practice": "Compare the original PCAP hash, exported file hash, record count and conversion warnings. Explain why a capture with no valid handshake cannot be cracked.",
+          "defender": "Reduce password-guessing risk with long random PSKs, WPA3-SAE, PMF, firmware maintenance and rogue association monitoring.",
+          "quiz": {
+            "question": "Why inspect EAPOL/PMKID material before password auditing?",
+            "choices": [
+              "To reveal plaintext passwords",
+              "To establish that the capture contains usable authentication evidence",
+              "To disable the AP",
+              "To change the SSID"
+            ],
+            "correct": 1,
+            "explanation": "A password audit needs valid authentication material before comparing candidates."
+          },
+          "workedExample": "If the conversion reports zero hashes, the output is not a candidate-audit input. Re-capture a natural test-client association and check the correct channel/BSSID.",
+          "troubleshooting": "Check capture format, EAPOL frames, tool version and BSSID. A WPA3-SAE capture is not interchangeable with WPA2 PSK material.",
+          "cleanup": "Keep the original PCAP and its hash; delete only generated conversion files when the lab is closed."
+        },
+        {
+          "id": "wifi-offline-candidates",
+          "title": "Hashcat, Aircrack-ng and offline candidate testing",
+          "theory": "Offline candidate testing derives candidate key material locally and compares it with captured authentication data. It does not send passwords to the AP. The result depends on capture validity, SSID, candidate coverage, rules, hardware and key-derivation cost.",
+          "deepDive": "Hashcat mode 22000 covers WPA-PBKDF2-PMKID+EAPOL records. Aircrack-ng can test a wordlist against WPA handshake data. Candidate generation can use dictionaries, masks and rules. A negative result only means the selected candidates did not match; it does not prove a passphrase is impossible to recover.",
+          "workflow": "Create a tiny synthetic candidate list, record its hash and line count, run a short local audit, inspect status and erase temporary candidates.",
+          "commands": [
+            {
+              "command": "wc -l ./wifi-lab/lab-candidates.txt && sha256sum ./wifi-lab/lab-candidates.txt",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Record the candidate count and wordlist integrity before running an audit.",
+              "options": [
+                "wc -l counts newline-delimited entries",
+                "&& runs the hash after the count command succeeds",
+                "sha256sum records the file digest"
+              ],
+              "expected": "A small candidate count and a SHA-256 digest.",
+              "boundary": "Use synthetic lab strings only; do not add personal, leaked or organisational passwords."
+            },
+            {
+              "command": "timeout 60s hashcat -m 22000 ./wifi-lab/wpa-lab.22000 ./wifi-lab/lab-candidates.txt --status --status-timer=5",
+              "environment": "Kali native terminal · normal user · offline",
+              "purpose": "Run a one-minute Hashcat test against the converted lab capture.",
+              "options": [
+                "timeout 60s stops the process after one minute",
+                "hashcat runs the local audit",
+                "-m 22000 selects WPA-PBKDF2-PMKID+EAPOL format",
+                "the next argument is the captured hash file",
+                "the next argument is the candidate list",
+                "--status prints progress",
+                "--status-timer=5 refreshes status every five seconds"
+              ],
+              "expected": "Hashcat reports candidate progress, speed and either a recovered synthetic key or no match before the time limit.",
+              "boundary": "Use only the owned AP capture and generated synthetic wordlist. This is offline; no network guesses are sent."
+            }
+          ],
+          "practice": "Run the same synthetic case with Aircrack-ng and Hashcat. Compare supported formats, candidate count, runtime and result. Explain why a negative result is bounded.",
+          "defender": "Prefer high-entropy random PSKs, prevent WPS fallback, monitor client churn and use Enterprise EAP with validated certificates where appropriate.",
+          "quiz": {
+            "question": "What does a failed one-minute Hashcat run prove?",
+            "choices": [
+              "The key is uncrackable",
+              "Only that no candidate matched within this run and candidate set",
+              "The AP is WPA3",
+              "The capture is necessarily invalid"
+            ],
+            "correct": 1,
+            "explanation": "The result is limited by runtime, capture quality and candidate coverage."
+          },
+          "workedExample": "Hashcat speed and progress are performance measurements, not a security verdict. Report candidate count and capture quality alongside any recovery result.",
+          "troubleshooting": "If mode 22000 rejects the file, re-run hcxpcapngtool and inspect its conversion output. If no candidate matches, use a known synthetic lab passphrase to confirm the capture pipeline.",
+          "cleanup": "Remove synthetic candidate files and generated hash exports after keeping the approved result and hashes."
+        }
+      ],
+      "assessment": {
+        "question": "What is the correct interpretation of an offline audit with no match?",
+        "choices": [
+          "The password cannot be recovered by any method",
+          "The tested candidates did not match the available capture",
+          "The AP has no security",
+          "The client is compromised"
+        ],
+        "correct": 1,
+        "explanation": "A negative result is constrained by capture completeness and candidate coverage."
+      },
+      "deliverable": "Offline Wi-Fi password-audit note with capture/list hashes, conversion status, tool versions, runtime and limitations."
+    },
+    {
+      "id": "wifi-tools-techniques",
+      "path": "pentest",
+      "title": "Wi-Fi Penetration-Testing Tools and Techniques",
+      "level": "Medium",
+      "duration": "6–10 h",
+      "summary": "Select wireless tools by assessment question, understand passive/active modes, automate bounded workflows and preserve radio evidence.",
+      "prerequisites": [
+        "wireless-assessment",
+        "wifi-wpa-wpa2-attacks"
+      ],
+      "tools": [
+        "Aircrack-ng",
+        "Kismet",
+        "LinSSID",
+        "WifiDB",
+        "Sparrow WiFi",
+        "WiGLE",
+        "Air-Hammer",
+        "Wacker",
+        "WifiBF",
+        "Wifite2",
+        "Fern WiFi Cracker",
+        "h4rpy",
+        "Airgeddon",
+        "EAPHammer",
+        "Wifipumpkin3",
+        "Pyrit",
+        "hcxtools",
+        "Bettercap",
+        "Ettercap"
+      ],
+      "sections": [
+        {
+          "id": "wifi-tool-selection",
+          "title": "Reconnaissance, sensors and protocol tooling",
+          "theory": "A wireless toolkit covers several different tasks: interface control, passive discovery, frame capture, injection testing, offline candidate auditing, rogue-AP testing and sensor monitoring. No single tool provides a complete methodology.",
+          "deepDive": "Aircrack-ng includes airmon-ng, airodump-ng, aireplay-ng, airdecap-ng and aircrack-ng. Kismet provides wireless discovery and sensor logging. LinSSID, WifiDB and Sparrow WiFi support visual reconnaissance. WiGLE is a crowdsourced wireless-location database and must be treated as OSINT, not a permission source.",
+          "workflow": "Inventory available packages and versions, classify each tool as passive/active/offline, then select only the tools needed for the owned lab objective.",
+          "commands": [
+            {
+              "command": "for t in iw nmcli airmon-ng airodump-ng aireplay-ng aircrack-ng kismet wash reaver bully tshark bettercap ettercap; do command -v \"$t\" || true; done",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Check which core wireless tools are installed and resolve their executable locations.",
+              "options": [
+                "for iterates over tool names",
+                "command -v resolves an executable",
+                "|| true continues when a package is missing",
+                "done ends the loop"
+              ],
+              "expected": "Executable paths for installed tools and no path for missing tools.",
+              "boundary": "This is local inventory; it does not scan or transmit on Wi-Fi."
+            },
+            {
+              "command": "kismet --version && wifite --help | head -n 20",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Read local tool versions and help without starting an attack.",
+              "options": [
+                "--version prints the installed version",
+                "&& runs the next command only if Kismet returns success",
+                "--help prints Wifite usage",
+                "head -n 20 limits output"
+              ],
+              "expected": "Version and usage output; Wifite may be absent until installed.",
+              "boundary": "Help inspection only. Do not launch automated attacks on surrounding networks."
+            }
+          ],
+          "practice": "Create a matrix with tool, task, passive/active/offline mode, required privilege, adapter support, evidence output and stop method.",
+          "defender": "Blue teams can use Kismet sensors, controller inventories and WIDS alerts to track rogue APs, channel shifts and association anomalies.",
+          "quiz": {
+            "question": "What should determine the selection of a Wi-Fi tool?",
+            "choices": [
+              "The largest number of command options",
+              "The question, adapter capability, scope and side effects",
+              "The highest privilege available",
+              "The broadest visible network list"
+            ],
+            "correct": 1,
+            "explanation": "Tool selection should follow the objective and the agreed test boundary."
+          },
+          "workedExample": "Use Kismet for broad passive visibility, airodump-ng for a targeted capture, aireplay-ng for a bounded active test and Aircrack-ng/Hashcat for offline analysis.",
+          "troubleshooting": "A tool may be installed but lack driver support. Confirm chipset, kernel module, monitor/AP mode and version before blaming syntax.",
+          "cleanup": "Stop sensors/captures, return adapters to managed mode and store only approved evidence."
+        },
+        {
+          "id": "wifi-automation-frameworks",
+          "title": "Automated frameworks, OSINT and advanced traffic techniques",
+          "theory": "Automation can combine reconnaissance, capture, password auditing and rogue-AP tasks. It is useful for repeatability but can be noisy and may select targets or actions too broadly if left at defaults.",
+          "deepDive": "Study Wifite2, Fern WiFi Cracker, h4rpy and Airgeddon for automation; Air-Hammer, Wacker and WifiBF for controlled online test concepts; EAPHammer, Wifipumpkin3 and Airgeddon for rogue AP/Enterprise lab simulation; Pyrit and hcxtools for offline workflows; Bettercap and Ettercap for traffic analysis and controlled MITM demonstrations.",
+          "workflow": "Review each framework's help and configuration, disable automatic target selection, bind it to your lab BSSID and adapter, set a short runtime and preserve logs.",
+          "commands": [
+            {
+              "command": "wifite --help",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Inspect Wifite2 options before choosing an explicitly scoped lab workflow.",
+              "options": [
+                "wifite starts the framework",
+                "--help prints usage without launching scans"
+              ],
+              "expected": "Help text for available options; version differences are possible.",
+              "boundary": "Do not run without a lab BSSID, adapter, client and stop condition."
+            },
+            {
+              "command": "eaphammer --help",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Inspect Enterprise Wi-Fi assessment options without launching a rogue AP.",
+              "options": [
+                "eaphammer is an Enterprise wireless assessment framework",
+                "--help prints command usage"
+              ],
+              "expected": "Subcommands and option descriptions for the installed version.",
+              "boundary": "Help-only step. Enterprise rogue-AP tests require a separate lab AP and synthetic identity."
+            }
+          ],
+          "practice": "For each framework, record which sub-tools it invokes, default target behaviour, radio mode, generated files, credential-handling risks and rollback steps.",
+          "defender": "Detect automation through repeated deauth frames, probe bursts, WPS attempts, unusual AP advertisements and correlated DHCP/DNS activity.",
+          "quiz": {
+            "question": "Why review an automated framework's defaults before running it?",
+            "choices": [
+              "It cannot transmit packets",
+              "It may select targets or disruptive actions beyond the intended lab scope",
+              "It always uses monitor mode safely",
+              "It disables access-point logging"
+            ],
+            "correct": 1,
+            "explanation": "Automation can broaden activity unless the user pins target and stops."
+          },
+          "workedExample": "A framework's help output and a named target filter are preparation; only a controlled run against the single lab AP is an assessment.",
+          "troubleshooting": "If an automated tool reports no adapter or no AP mode, verify wireless driver support and interface state before running with elevated privileges.",
+          "cleanup": "Stop the framework, verify no background processes remain, restore NetworkManager and remove temporary capture/output files."
+        }
+      ],
+      "assessment": {
+        "question": "Which principle makes automated wireless testing reproducible?",
+        "choices": [
+          "Accept all defaults",
+          "Pin the owned AP/client/interface, record version and outputs, and define a stop condition",
+          "Run every installed framework",
+          "Capture all nearby traffic"
+        ],
+        "correct": 1,
+        "explanation": "Reproducibility and scope come from target binding, configuration records and bounded execution."
+      },
+      "deliverable": "Wireless tooling comparison matrix and repeatable lab runbook."
     }
   ],
   "pairings": [
