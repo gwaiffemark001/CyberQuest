@@ -40,9 +40,10 @@
         "wifi-captive-portals",
         "wifi-password-cracking",
         "wifi-tools-techniques",
-        "pentest-reporting"
+        "pentest-reporting",
+        "wifi-corporate-networks"
       ],
-      "assessments": 31,
+      "assessments": 32,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -4619,6 +4620,148 @@
         "explanation": "Reproducibility and scope come from target binding, configuration records and bounded execution."
       },
       "deliverable": "Wireless tooling comparison matrix and repeatable lab runbook."
+    },
+    {
+      "id": "wifi-corporate-networks",
+      "path": "pentest",
+      "title": "Attacking Corporate Wi-Fi Networks",
+      "level": "Advanced",
+      "duration": "8–12 h",
+      "summary": "Run a scoped corporate wireless assessment from radio reconnaissance and guest-network review through WPA2/WPA3/Enterprise, router exposure, internal service discovery and Active Directory attack-path validation.",
+      "prerequisites": [
+        "wifi-tools-techniques",
+        "wifi-captive-portals",
+        "active-directory-testing",
+        "pivoting-tunneling"
+      ],
+      "tools": [
+        "Kismet",
+        "Aircrack-ng",
+        "EAPHammer",
+        "hostapd",
+        "FreeRADIUS",
+        "Nmap",
+        "NetExec",
+        "BloodHound",
+        "Impacket",
+        "Wireshark"
+      ],
+      "sections": [
+        {
+          "id": "corporate-wireless-engagement",
+          "title": "Engagement scope, guest Wi-Fi and wireless infrastructure",
+          "theory": "A corporate Wi-Fi assessment starts with the engagement letter and rules of engagement. Inventory corporate, guest, IoT and management SSIDs; identify radio/BSSID/channel/security; assess authentication, segmentation, client isolation, router/controller exposure and firmware. A guest network can be a path to internal services when VLAN/ACL boundaries are weak.",
+          "deepDive": "Review WPA2-Personal, WPA3-SAE, WPA3-Enterprise, 802.1X/EAP and PMF. Study Karma/Mana behaviour: a client may probe for a remembered SSID and an access point may respond to those probe requests. Router assessment covers default management exposure, firmware level, admin interface, WPS, UPnP, management VLAN and guest-to-LAN policy. Validate each finding with a narrow request and an expected business impact.",
+          "workflow": "Write a wireless scope sheet. Identify only the APs and client devices included in the lab; map the guest and internal subnets; test association, certificate policy and client isolation; then inspect router configuration and firmware.",
+          "commands": [
+            {
+              "command": "iw dev && nmcli -f DEVICE,TYPE,STATE,CONNECTION device status && ip -br addr",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Inventory the wireless adapters, active connection and local interface addresses before assessment.",
+              "options": [
+                "iw dev lists wireless devices/interfaces",
+                "&& runs each command only if the previous one succeeds",
+                "nmcli -f selects device, type, state and connection",
+                "ip -br addr displays interface addresses briefly"
+              ],
+              "expected": "Wireless interface names, active connection state and IPv4/IPv6 addresses.",
+              "boundary": "Read-only inventory; redact your home SSID and public address before sharing."
+            },
+            {
+              "command": "sudo airodump-ng --bssid <LAB_BSSID> --channel <LAB_CHANNEL> wlan1mon",
+              "environment": "Kali native terminal · sudo · monitor adapter",
+              "purpose": "Observe only the named corporate-lab AP and its associated test client.",
+              "options": [
+                "--bssid pins the capture to the lab AP",
+                "--channel fixes the radio channel",
+                "wlan1mon is the verified monitor interface"
+              ],
+              "expected": "The selected AP, advertised security and associated test-client metadata.",
+              "boundary": "Use only the AP in the written assessment scope. Do not retain records from neighbouring networks."
+            }
+          ],
+          "practice": "Create a wireless asset inventory and network diagram. Test guest client isolation against a deliberately published synthetic service, record AP firmware and identify any management interface exposed to the guest segment.",
+          "defender": "Use separate SSIDs/VLANs with enforced ACLs, client isolation, controller management-plane separation, WPS disabled, PMF required where supported and secure firmware lifecycle.",
+          "quiz": {
+            "question": "What is the first requirement before a corporate wireless assessment?",
+            "choices": [
+              "Start an automated attack",
+              "Written scope, owned lab targets and rules of engagement",
+              "Capture all visible wireless traffic",
+              "Disable the AP's logs"
+            ],
+            "correct": 1,
+            "explanation": "A professional assessment begins by defining authorized assets, methods, timing and exclusions."
+          },
+          "workedExample": "A guest client can reach the lab's internal service on TCP 445. Record the source VLAN, destination, response and business impact; do not infer full domain compromise from one open port.",
+          "troubleshooting": "If AP identity changes, verify the BSSID and controller inventory. If the client cannot join, inspect EAP certificate trust and RADIUS reject logs before changing security policy.",
+          "cleanup": "Disconnect test clients, remove temporary profiles, restore the AP's approved security/VLAN settings and preserve the configuration diff."
+        },
+        {
+          "id": "corporate-wifi-to-ad",
+          "title": "Enterprise EAP, internal pivoting and Active Directory validation",
+          "theory": "Enterprise Wi-Fi commonly uses 802.1X/EAP with a RADIUS server and a policy that assigns a VLAN/role after authentication. Once a test device obtains internal network access, a tester should determine which services are reachable, whether segmentation is effective and whether directory permissions expose attack paths.",
+          "deepDive": "The second stage uses CyberQuest's separate Windows AD range, domain cyberquest.test and controller 10.77.0.10/24. It is intentionally isolated and is not automatically bridged to the physical wireless AP. Practise the same authenticated internal-network workflow in that private range: service discovery, SMB/RPC/LDAP enumeration, BloodHound collection, Kerberos/NTLM configuration review, WinRM/SMB remote management, privilege escalation, lateral movement and post-exploitation evidence. Use synthetic accounts seeded by the lab.",
+          "workflow": "Complete Enterprise EAP review on the owned wireless lab. Then start the isolated Windows AD lab separately; verify the host-only route, enumerate only 10.77.0.0/24, test the seeded low-privilege account, map directory relationships and document the controlled attack path.",
+          "commands": [
+            {
+              "command": "ip route get 10.77.0.10 && nmap -sn 10.77.0.0/24",
+              "environment": "Kali native terminal · Windows AD lab network active",
+              "purpose": "Verify the private route to the CyberQuest domain controller, then discover hosts only on the isolated AD subnet.",
+              "options": [
+                "ip route get shows the route decision for the DC IP",
+                "&& stops if there is no route result",
+                "nmap -sn performs host discovery without a port scan",
+                "10.77.0.0/24 is the exact private AD lab network"
+              ],
+              "expected": "A route using the libvirt host-only interface and any responding lab hosts. The DC uses 10.77.0.10 when running.",
+              "boundary": "Run only when labs/windows-ad is configured and its cyberquest-ad-isolated network is active. Never replace this CIDR with a real corporate/home subnet."
+            },
+            {
+              "command": "nxc smb 10.77.0.10 -u <SYNTHETIC_LAB_USER> -p '<LAB_ONLY_PASSWORD>' --shares",
+              "environment": "Kali native terminal · normal user · isolated AD VM",
+              "purpose": "Enumerate SMB shares using the synthetic low-privilege account created by the AD lab.",
+              "options": [
+                "nxc smb selects NetExec's SMB module",
+                "10.77.0.10 is the lab domain controller",
+                "-u supplies the seeded lab account",
+                "-p supplies its temporary lab password",
+                "--shares requests share enumeration"
+              ],
+              "expected": "Authenticated/failed login status and visible share names/permissions; exact output depends on the seeded account and server settings.",
+              "boundary": "Use only the synthetic account in cyberquest.test. Avoid real passwords; a shell history may retain command arguments, so use a temporary lab-only value and clear it after practice."
+            }
+          ],
+          "practice": "In the AD lab, collect LDAP/SMB/Windows event evidence, map one misconfiguration or excessive permission, validate its impact without changing production data, then remediate and retest. Build a timeline that connects wireless association, RADIUS decision, VLAN assignment and later internal service access.",
+          "defender": "Correlate RADIUS accept/reject records, AP BSSID, assigned VLAN, DHCP lease, endpoint identity, SMB/LDAP/WinRM events and Windows logons. Alert on unexpected east-west access and privileged account use.",
+          "quiz": {
+            "question": "Which fact proves an internal pivot was successful?",
+            "choices": [
+              "The client joined a guest SSID",
+              "The authorized test host reached a named internal service through the documented private path",
+              "A BSSID was visible",
+              "The portal page loaded"
+            ],
+            "correct": 1,
+            "explanation": "A pivot is supported by evidence that the test host reached a scoped internal destination through the expected route."
+          },
+          "workedExample": "The AD range is a separate host-only lab. A route to 10.77.0.10 plus an authenticated SMB response demonstrates reachability and access under the synthetic account; it does not imply the wireless lab is bridged to AD.",
+          "troubleshooting": "No route: start the AD libvirt network and check virsh net-list/host routes. Authentication failure: verify the synthetic account was seeded and the VM clock/DNS are correct. Do not widen the CIDR or connect the domain to a bridged adapter.",
+          "cleanup": "Exit remote sessions, remove temporary credentials and collection files, revert the disposable client/DC snapshots according to the AD lab guide, and verify cyberquest-ad-isolated remains non-forwarding."
+        }
+      ],
+      "assessment": {
+        "question": "What makes the corporate Wi-Fi assessment chain complete?",
+        "choices": [
+          "A successful association only",
+          "Scope, radio/authentication evidence, segmentation tests, internal validation, impact, remediation and retest",
+          "A deauthentication screenshot",
+          "An open guest SSID"
+        ],
+        "correct": 1,
+        "explanation": "A complete assessment connects the wireless control plane to actual internal exposure and verified remediation."
+      },
+      "deliverable": "Corporate wireless assessment report with engagement scope, AP inventory, EAP/RADIUS evidence, guest segmentation, internal AD path analysis and retest results."
     }
   ],
   "pairings": [
