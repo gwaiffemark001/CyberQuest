@@ -1,9 +1,9 @@
 {
-  "name": "CyberQuest Offline Cybersecurity Academy",
+  "name": "CyberQuest Professional Academy",
   "short_name": "CyberQuest",
-  "description": "An offline-first cybersecurity academy with guided lessons, command-line challenges, safe cyber range simulations, and local Python labs.",
+  "description": "Offline-first Core Operator Skills, Penetration Tester and SOC Analyst learning paths with real commands and isolated labs.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#101812",
-  "theme_color": "#101812"
+  "background_color": "#0b1110",
+  "theme_color": "#0b1110"
 }

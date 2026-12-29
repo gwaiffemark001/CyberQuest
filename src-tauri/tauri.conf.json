@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "CyberQuest",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "identifier": "org.cyberquest.academy",
   "build": {
     "frontendDist": "../dist-desktop",
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "CyberQuest - Offline Cybersecurity Academy",
+        "title": "CyberQuest — Professional Cybersecurity Academy",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
@@ -57,7 +57,7 @@
       }
     },
     "category": "Education",
-    "shortDescription": "Offline-first cybersecurity academy",
-    "longDescription": "A guided, offline-first cybersecurity academy with lessons, simulated practice, local Python exercises, and optional isolated local labs."
+    "shortDescription": "Professional cybersecurity academy",
+    "longDescription": "An offline-first professional cybersecurity academy with a shared core foundation, Penetration Tester and SOC Analyst paths, command practice, local application exercises and isolated virtual-machine/container labs."
   }
 }
