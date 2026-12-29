@@ -4012,16 +4012,16 @@
               "boundary": "Use only the BSSID of your own AP and your own test-client MAC. Never omit -c; do not use continuous deauthentication."
             },
             {
-              "command": "sudo python3 labs/wireless/portal.py --bind 192.168.77.1 --port 80",
+              "command": "python3 labs/wireless/portal.py --bind 192.168.77.1 --port 8080",
               "environment": "Kali lab host · sudo · isolated AP subnet",
               "purpose": "Start the synthetic captive portal on the dedicated lab AP address.",
               "options": [
                 "python3 runs the standard-library HTTP server",
-                "portal.py is the local lab portal",
+                "portal.py is the local synthetic portal",
                 "--bind selects the private AP interface address",
-                "--port 80 uses the normal HTTP port"
+                "--port 8080 uses an unprivileged HTTP port"
               ],
-              "expected": "The server reports its listening address and port; the test client can browse to http://portal.test/ when lab DNS is running.",
+              "expected": "The server reports that it is listening on 192.168.77.1:8080; the test client can open http://portal.test:8080/ when lab DNS is running.",
               "boundary": "Run only on the isolated 192.168.77.0/24 AP subnet. The form accepts demo-only data and never stores submitted secret text."
             }
           ],
