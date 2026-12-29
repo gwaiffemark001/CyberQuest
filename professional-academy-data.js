@@ -33,6 +33,9 @@
         "traffic-assessment",
         "web-auth-access",
         "injection-sqlmap",
+        "sql-injection-fundamentals",
+        "xss-attacks",
+        "web-attacks",
         "web-vulnerability-classes",
         "password-auditing",
         "linux-privilege",
@@ -49,7 +52,7 @@
         "pentest-reporting",
         "wifi-corporate-networks"
       ],
-      "assessments": 38,
+      "assessments": 41,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -5534,6 +5537,382 @@
         "explanation": "Bounded inputs and telemetry make the test reproducible and reduce disruption."
       },
       "deliverable": "Online authentication test report with rate, lockout, log evidence and remediation."
+    },
+    {
+      "id": "sql-injection-fundamentals",
+      "path": "pentest",
+      "title": "SQL Injection Fundamentals",
+      "level": "Intermediate",
+      "duration": "5–7 h",
+      "summary": "Understand SQL query structure, input concatenation, boolean payloads, error/time signals, database context and parameterized remediation with the local synthetic web app.",
+      "prerequisites": [
+        "web-requests-apis",
+        "assessment-setup"
+      ],
+      "tools": [
+        "Burp Suite",
+        "curl",
+        "SQLite",
+        "OWASP ZAP",
+        "SQLMap"
+      ],
+      "sections": [
+        {
+          "id": "sqli-query-model",
+          "title": "How SQL injection changes query structure",
+          "theory": "SQL injection happens when an application concatenates untrusted input into SQL text. An attacker changes the meaning of the query instead of supplying only a data value. The root cause is that SQL syntax and user input are not kept separate.",
+          "deepDive": "Read the vulnerable `/lab/sql` handler and compare `/fixed/sql`. The lab contains only three fictional profiles in an in-memory database. The unsafe route performs one read-only SELECT; the fixed route binds parameters. Learn quote termination, boolean conditions, comments, UNION concepts, error-based behaviour and time-based inference without extracting real data.",
+          "workflow": "Start the local web lab or the isolated Office Network range. Capture a normal request, add one benign boolean expression and compare it with the parameterized route.",
+          "commands": [
+            {
+              "command": "curl -iG --data-urlencode \"q=alex\" http://127.0.0.1:8088/lab/sql",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Send a normal search term to the vulnerable SQL route.",
+              "options": [
+                "-i includes response headers",
+                "-G sends data as URL query parameters",
+                "--data-urlencode encodes the q value safely",
+                "127.0.0.1:8088 is the local training app"
+              ],
+              "expected": "HTTP 200 with fictional profile rows matching alex.",
+              "boundary": "Only use the CyberQuest local web lab and synthetic profiles."
+            },
+            {
+              "command": "curl -iG --data-urlencode \"q=' OR '1'='1\" http://127.0.0.1:8088/lab/sql",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Test a boolean SQL expression against the intentionally vulnerable read-only search.",
+              "options": [
+                "-i includes status/headers",
+                "-G uses the query string",
+                "--data-urlencode encodes apostrophes and spaces",
+                "q is the vulnerable search parameter"
+              ],
+              "expected": "The vulnerable route may return more fictional rows because the injected expression changes the SELECT condition. Exact body depends on SQLite parsing.",
+              "boundary": "This route performs a read-only SELECT against an in-memory synthetic database. Do not reuse the payload on other sites or APIs."
+            },
+            {
+              "command": "curl -iG --data-urlencode \"q=' OR '1'='1\" http://127.0.0.1:8088/fixed/sql",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Repeat the same input against the parameterized comparison route.",
+              "options": [
+                "-i includes status/headers",
+                "-G uses a query string",
+                "--data-urlencode safely encodes the value",
+                "/fixed/sql binds the value as data rather than SQL syntax"
+              ],
+              "expected": "HTTP 200 but no broad match; the payload is treated as an ordinary search string.",
+              "boundary": "Local training route only; compare responses rather than attempting data extraction."
+            }
+          ],
+          "practice": "Submit the original and injected requests, response difference, source-code root cause, parameterized fix and a regression-test case.",
+          "defender": "Correlate unusual quote/boolean payloads, SQL errors, query-volume spikes and unexpected database access. Parameterize statements and use least-privileged database accounts.",
+          "quiz": {
+            "question": "Why does parameter binding stop this form of SQL injection?",
+            "choices": [
+              "It blocks every special character",
+              "It keeps SQL syntax separate from user-supplied values",
+              "It encrypts the database",
+              "It hides the endpoint"
+            ],
+            "correct": 1,
+            "explanation": "The database receives the value as data, not executable SQL syntax."
+          },
+          "workedExample": "Expected result: vulnerable route returns more training rows while fixed route searches for the literal characters; verify this by comparing the row IDs.",
+          "troubleshooting": "If both results are identical, confirm the vulnerable endpoint and query string are correct. Restart the app to reset its in-memory database.",
+          "cleanup": "Keep evidence in a local note. Restart the app when the lesson is complete; no persistent data is changed."
+        },
+        {
+          "id": "sqli-automation",
+          "title": "SQLMap verification and evidence limits",
+          "theory": "SQLMap automates parameter testing. It should be used after manual understanding and with conservative settings; it may produce false positives or excessive requests if intensity is increased blindly.",
+          "deepDive": "`-u` supplies a URL, `-p` selects the parameter, `--batch` automates prompts, `--risk` and `--level` adjust test breadth/intensity, and `--technique` narrows payload families. Avoid database dump options for this lab: the minimum proof is the synthetic row behaviour already visible.",
+          "workflow": "Use SQLMap against only the loopback route and one parameter. Review tool output alongside the source and the fixed route.",
+          "commands": [
+            {
+              "command": "sqlmap -u \"http://127.0.0.1:8088/lab/sql?q=alex\" -p q --batch --risk=1 --level=1",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Run a conservative automated test of the one q parameter.",
+              "options": [
+                "-u supplies the local URL",
+                "-p q selects only the q parameter",
+                "--batch uses non-interactive defaults",
+                "--risk=1 selects the lowest risk setting",
+                "--level=1 uses the base test level"
+              ],
+              "expected": "SQLMap reports whether the q parameter appears injectable; output depends on current tool version and the local route.",
+              "boundary": "Keep host 127.0.0.1 and the named `/lab/sql` route. Do not add dump flags or substitute public targets."
+            }
+          ],
+          "practice": "Compare manual and automated evidence, request count, confidence and limitations. Explain why a detected injection is not permission to dump data.",
+          "defender": "Review WAF/application/database telemetry and alert on automated parameter probing, error sequences and unusual query patterns.",
+          "quiz": {
+            "question": "What is the appropriate proof threshold in this synthetic lab?",
+            "choices": [
+              "Dump the entire database",
+              "Show the bounded difference between vulnerable and fixed read-only behaviour",
+              "Create a database administrator",
+              "Attempt data deletion"
+            ],
+            "correct": 1,
+            "explanation": "The lab's fictional rows provide enough proof; data dumping is unnecessary."
+          },
+          "workedExample": "An SQLMap 'parameter appears injectable' message is one signal; confirm it against the manual route and source-code implementation.",
+          "troubleshooting": "If the app is not running, start it using the Web Security Lab README. If SQLMap sees no parameter, inspect the exact URL and `-p q` setting.",
+          "cleanup": "Stop SQLMap and keep only the request/response and tool summary. Restart the local app to reset in-memory state."
+        }
+      ],
+      "assessment": {
+        "question": "What proves a web vulnerability?",
+        "choices": [
+          "A product version guess",
+          "A reproducible request/response showing security impact in the assigned local app",
+          "A scanner severity label alone",
+          "An error message without context"
+        ],
+        "correct": 1,
+        "explanation": "A finding needs a reproducible, scoped observation and a validated impact."
+      },
+      "deliverable": "SQL injection comparison report with manual request, SQLMap result, root cause, parameterized fix and retest."
+    },
+    {
+      "id": "xss-attacks",
+      "path": "pentest",
+      "title": "Cross-Site Scripting (XSS): Reflected, Stored and DOM Contexts",
+      "level": "Intermediate",
+      "duration": "5–7 h",
+      "summary": "Study reflected, stored and DOM-based XSS, context-sensitive output encoding, browser execution boundaries, CSP and defensive detection using the local sandboxed reflection lab.",
+      "prerequisites": [
+        "web-requests-apis",
+        "web-vulnerability-classes"
+      ],
+      "tools": [
+        "Burp Suite",
+        "OWASP ZAP",
+        "Browser DevTools",
+        "curl",
+        "Python"
+      ],
+      "sections": [
+        {
+          "id": "xss-types",
+          "title": "XSS types and output contexts",
+          "theory": "Cross-site scripting occurs when untrusted data is interpreted as executable browser content. Reflected XSS returns input in the immediate response; stored XSS saves it and later renders it; DOM XSS arises from unsafe client-side DOM operations.",
+          "deepDive": "The required defence depends on context: HTML text, attribute, JavaScript, CSS and URL contexts need different encoders. Framework auto-escaping helps when used correctly. Content Security Policy is defence-in-depth, not a replacement for safe output handling. The CyberQuest `/lab/reflect` route puts input into an iframe sandbox that disables script execution, forms, navigation and network access; it demonstrates unsafe HTML context without turning the lesson into a credential theft exercise.",
+          "workflow": "Start the local web lab. Open `/lab/reflect` with a harmless HTML marker, inspect the iframe's sandbox attribute and compare `/fixed/reflect` where the input is encoded as text.",
+          "commands": [
+            {
+              "command": "curl -iG --data-urlencode 'name=<h2>CQ-XSS-MARKER</h2>' http://127.0.0.1:8088/lab/reflect",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Submit a harmless HTML marker to the reflected-output endpoint.",
+              "options": [
+                "-i includes response headers",
+                "-G creates a query string",
+                "--data-urlencode encodes HTML characters",
+                "name is the reflection parameter"
+              ],
+              "expected": "HTTP 200 and an iframe whose srcdoc contains the marker; the outer response escapes iframe attribute characters.",
+              "boundary": "Only the loopback training app. Do not test unapproved sites or insert real user data."
+            },
+            {
+              "command": "curl -iG --data-urlencode 'name=<h2>CQ-XSS-MARKER</h2>' http://127.0.0.1:8088/fixed/reflect",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Compare the safe text-encoding route.",
+              "options": [
+                "-i includes status/headers",
+                "-G uses query parameters",
+                "--data-urlencode encodes the marker",
+                "/fixed/reflect renders escaped text"
+              ],
+              "expected": "The marker is displayed as encoded text inside a preformatted block, not interpreted as HTML.",
+              "boundary": "Local training app only."
+            }
+          ],
+          "practice": "Record the reflected parameter, response location, frame sandbox flags, CSP and the difference between vulnerable context and fixed output encoding.",
+          "defender": "Correlate suspicious input/output patterns, add CSP, use framework auto-escaping and test stored content before rendering it to another account.",
+          "quiz": {
+            "question": "Which defence is the primary control for reflected HTML injection?",
+            "choices": [
+              "Hide the URL",
+              "Context-aware output encoding and safe templating",
+              "Only blacklist the word script",
+              "Disable HTTPS"
+            ],
+            "correct": 1,
+            "explanation": "Correct context-sensitive encoding prevents untrusted data becoming executable markup."
+          },
+          "workedExample": "The marker may appear as a heading inside the sandboxed iframe. Scripts still cannot run because the sandbox and CSP are restrictive; this is intentional.",
+          "troubleshooting": "If the marker does not appear, verify URL encoding and ensure `/lab/reflect` is running. Inspect browser developer tools for the iframe sandbox and CSP.",
+          "cleanup": "Clear the browser tab and restart the app if needed; the exercise does not store the reflected marker."
+        },
+        {
+          "id": "xss-dom-defence",
+          "title": "DOM XSS, CSP and safe client-side sinks",
+          "theory": "DOM XSS occurs when browser-side JavaScript reads attacker-controlled input and writes it into an executable sink such as `innerHTML`. Safer APIs such as `textContent` treat the value as text. Client-side source-to-sink review complements server response testing.",
+          "deepDive": "Review `location`, query strings, fragment identifiers, `postMessage`, `innerHTML`, `outerHTML`, `document.write`, `eval` and dynamic script construction. The safe lab uses a sandbox so learners can inspect the DOM effect and policy without accessing parent cookies, origin storage or network targets.",
+          "workflow": "Use the browser developer tools on the local training page. Inspect the reflected iframe and compare the `innerHTML` risk model to a `textContent` rendering.",
+          "commands": [
+            {
+              "command": "grep -nE 'innerHTML|outerHTML|document\\.write|eval\\(|textContent' labs/web-security-lab/app.py",
+              "environment": "Kali repository directory · normal user",
+              "purpose": "Search the local lab source for DOM/rendering sinks and safer text APIs.",
+              "options": [
+                "grep searches text",
+                "-n prints line numbers",
+                "-E enables extended regular expressions",
+                "the pattern lists common DOM sinks and textContent"
+              ],
+              "expected": "Matching source lines and line numbers; no output means none of the listed names were found in this server file.",
+              "boundary": "Read-only source inspection. Do not execute downloaded JavaScript samples."
+            }
+          ],
+          "practice": "Write a DOM data-flow note: source, transformation, sink, context, sandbox/CSP and remediation. Identify where textContent or framework escaping should be used.",
+          "defender": "Deploy CSP report-only before enforcement, monitor violations and include XSS regression tests for each rendering context.",
+          "quiz": {
+            "question": "Which DOM API treats supplied content as plain text?",
+            "choices": [
+              "innerHTML",
+              "textContent",
+              "document.write",
+              "eval"
+            ],
+            "correct": 1,
+            "explanation": "textContent inserts text rather than parsing the value as HTML."
+          },
+          "workedExample": "A safe renderer can display the literal string `<img>` without creating an image element.",
+          "troubleshooting": "Use browser DevTools to inspect the live DOM and console; do not loosen the iframe sandbox to enable script execution.",
+          "cleanup": "Keep CSP and sandbox protections intact. Clear the browser session after inspection."
+        }
+      ],
+      "assessment": {
+        "question": "What proves a web vulnerability?",
+        "choices": [
+          "A product version guess",
+          "A reproducible request/response showing security impact in the assigned local app",
+          "A scanner severity label alone",
+          "An error message without context"
+        ],
+        "correct": 1,
+        "explanation": "A finding needs a reproducible, scoped observation and a validated impact."
+      },
+      "deliverable": "XSS assessment report distinguishing reflection, storage and DOM sinks, with encoding/CSP remediation."
+    },
+    {
+      "id": "web-attacks",
+      "path": "pentest",
+      "title": "Web Attacks: HTTP Verb Tampering, IDOR/BOLA and XXE",
+      "level": "Intermediate",
+      "duration": "5–7 h",
+      "summary": "Test HTTP method handling, object-level authorization and XML parser boundaries using synthetic records and safe local request samples.",
+      "prerequisites": [
+        "web-auth-access",
+        "web-requests-apis"
+      ],
+      "tools": [
+        "Burp Suite",
+        "curl",
+        "OWASP ZAP",
+        "XML parser tooling"
+      ],
+      "sections": [
+        {
+          "id": "http-methods",
+          "title": "HTTP methods and authorization",
+          "theory": "GET, POST, PUT, PATCH, DELETE and OPTIONS have different semantics, but authorization must be enforced for every sensitive action. A hidden button or blocked browser route is not a server-side security control.",
+          "deepDive": "Method tampering checks whether an application applies access controls to only one HTTP verb. Object-level authorization failures occur when a user changes a record identifier and the server does not validate ownership. API BOLA/IDOR is one of the most common authorization design failures.",
+          "workflow": "Use the local web lab's vulnerable profile route and the fixed authenticated route. Compare anonymous, student and administrator sessions, and vary only the record ID.",
+          "commands": [
+            {
+              "command": "curl -i http://127.0.0.1:8088/lab/profile?id=2",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Request synthetic profile 2 through the intentionally vulnerable endpoint.",
+              "options": [
+                "curl sends an HTTP GET",
+                "-i includes status and headers",
+                "id=2 selects the fictional profile record"
+              ],
+              "expected": "HTTP 200 with synthetic record 2, despite no ownership check.",
+              "boundary": "Local app only; records are fictional and kept in memory."
+            },
+            {
+              "command": "curl -i http://127.0.0.1:8088/fixed/profile?id=2",
+              "environment": "Kali host → loopback web lab",
+              "purpose": "Request the same record from the fixed route without authentication.",
+              "options": [
+                "curl sends a GET request",
+                "-i prints status and headers",
+                "/fixed/profile performs session and owner checks"
+              ],
+              "expected": "HTTP 401 because no valid training session cookie is present.",
+              "boundary": "Do not modify the lab to accept client-supplied identity headers."
+            }
+          ],
+          "practice": "Record the object owner, authenticated actor, requested object ID, HTTP method, status, returned content and authorization decision.",
+          "defender": "Log denied object access and method mismatches, test server-side authorization on every resource operation and use default-deny policies.",
+          "quiz": {
+            "question": "What is required to prove IDOR/BOLA?",
+            "choices": [
+              "Changing a URL number only",
+              "Showing an actor can access another synthetic user's object without the required permission",
+              "An HTTP 200 to a public page",
+              "A hidden menu item"
+            ],
+            "correct": 1,
+            "explanation": "The test must show cross-owner access, not merely an identifier change."
+          },
+          "workedExample": "The vulnerable route returns the fictional Finance record because it omits an ownership check. The fixed route should deny an anonymous request.",
+          "troubleshooting": "If the fixed route returns 401/403, check whether the training login is active. Do not add `actor=admin` to the query string; the fixed handler intentionally ignores it.",
+          "cleanup": "Log out and clear the demo session cookie after the test."
+        },
+        {
+          "id": "xxe-xml",
+          "title": "XML external entities and parser hardening",
+          "theory": "XML External Entity (XXE) occurs when an XML parser resolves attacker-controlled external entities. Depending on parser configuration, this can cause local file reads, server-side request forgery or denial of service.",
+          "deepDive": "Defences include disabling DTD/external entity resolution, using hardened parser settings, schema validation, input size limits and avoiding XML where simpler formats suffice. Test with a synthetic local DTD marker, not sensitive operating-system files or cloud metadata.",
+          "workflow": "Review the XML parser configuration in a deliberately local parser exercise. The current web app does not expose an XML upload route; use a standalone parser fixture or code-review lab rather than inventing an endpoint.",
+          "commands": [
+            {
+              "command": "python3 -c \"import xml.etree.ElementTree as ET; root=ET.fromstring('<note><to>CQ-LAB</to></note>'); print(root.findtext('to'))\"",
+              "environment": "Kali host · normal user · local Python",
+              "purpose": "Parse a benign XML document using Python's standard ElementTree parser.",
+              "options": [
+                "python3 -c executes the supplied short Python statement",
+                "xml.etree.ElementTree parses XML",
+                "fromstring parses the inline string",
+                "findtext retrieves the text of the to element"
+              ],
+              "expected": "The output is `CQ-LAB`. This benign example does not use external entities.",
+              "boundary": "Do not add file-reading or network entity URLs. Use synthetic XML only."
+            }
+          ],
+          "practice": "Describe an XXE threat model, affected parser, entity resolution setting, safe parser configuration and required regression test.",
+          "defender": "Monitor unexpected outbound requests originating from application services, XML parser errors and file access from web workers.",
+          "quiz": {
+            "question": "Which parser setting is the primary XXE mitigation?",
+            "choices": [
+              "Enable external general and parameter entities",
+              "Disable DTD and external entity resolution",
+              "Allow arbitrary network resolution",
+              "Run the parser as root"
+            ],
+            "correct": 1,
+            "explanation": "Disabling external entity resolution prevents the parser from fetching or expanding attacker-controlled external resources."
+          },
+          "workedExample": "An XML document parsing correctly is not evidence of XXE. The relevant question is whether external entities are resolved.",
+          "troubleshooting": "Use only benign parser fixtures and remove any temporary XML files."
+        }
+      ],
+      "assessment": {
+        "question": "What proves a web vulnerability?",
+        "choices": [
+          "A product version guess",
+          "A reproducible request/response showing security impact in the assigned local app",
+          "A scanner severity label alone",
+          "An error message without context"
+        ],
+        "correct": 1,
+        "explanation": "A finding needs a reproducible, scoped observation and a validated impact."
+      },
+      "deliverable": "Web attack report covering method enforcement, IDOR/BOLA and XXE parser risks."
     }
   ],
   "pairings": [
