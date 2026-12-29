@@ -35,9 +35,10 @@
         "wifi-wps-attacks",
         "wifi-wep-attacks",
         "wifi-wpa-wpa2-attacks",
+        "wifi-evil-twin-attacks",
         "pentest-reporting"
       ],
-      "assessments": 26,
+      "assessments": 27,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -3917,6 +3918,143 @@
         "correct": 1,
         "explanation": "Reproducibility depends on recorded target identity, method and evidence."
       }
+    },
+    {
+      "id": "wifi-evil-twin-attacks",
+      "path": "pentest",
+      "title": "Wi-Fi Evil Twin, Rogue AP and Deauthentication Attacks",
+      "level": "Medium",
+      "duration": "6–10 h",
+      "summary": "Build a second access point you own with the same unique lab SSID, test client roaming, practise bounded deauthentication and study captive-portal/MITM indicators.",
+      "prerequisites": [
+        "wireless-assessment",
+        "wifi-wpa-wpa2-attacks"
+      ],
+      "tools": [
+        "hostapd",
+        "dnsmasq",
+        "Aircrack-ng",
+        "Kismet",
+        "Wireshark",
+        "Bettercap"
+      ],
+      "sections": [
+        {
+          "id": "evil-twin-setup",
+          "title": "Duplicate SSID and rogue AP mechanics",
+          "theory": "An evil twin is a rogue access point advertising the same SSID as a legitimate AP. A client may choose the rogue radio because of signal strength, saved network policy, security-mode compatibility or user selection. SSID equality does not establish that the AP is trusted.",
+          "deepDive": "A rogue AP may imitate an open, WPA2, WPA3 or Enterprise network. An open impostor does not automatically decrypt WPA2 traffic. The threat depends on client behaviour, portal trust, certificate validation, network routing and whether the user submits sensitive information.",
+          "workflow": "Create a second AP using a dedicated adapter. Set both APs to the unique CQ-LAB-ONLY SSID, disable upstream internet and place only your test client in the room.",
+          "commands": [
+            {
+              "command": "sudo hostapd ./labs/wireless/configs/evil-twin-open.conf",
+              "environment": "Kali lab host · sudo · dedicated AP-mode adapter",
+              "purpose": "Start the open secondary AP using the isolated lab configuration.",
+              "options": [
+                "sudo requests radio configuration privileges",
+                "hostapd manages an IEEE 802.11 access point",
+                "the configuration defines interface, SSID, channel and security"
+              ],
+              "expected": "hostapd reports that the interface is enabled and beacons are being transmitted.",
+              "boundary": "Use the spare AP-mode adapter and CQ-LAB-ONLY SSID. Do not connect it to a bridge or internet uplink."
+            },
+            {
+              "command": "nmcli -f SSID,BSSID,CHAN,SECURITY,SIGNAL dev wifi list",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Observe both AP advertisements and compare identity/security parameters.",
+              "options": [
+                "-f selects display fields",
+                "SSID is the network name",
+                "BSSID identifies each radio",
+                "CHAN and SECURITY show channel and advertised protection",
+                "SIGNAL is received signal strength"
+              ],
+              "expected": "Two entries may show the same CQ-LAB-ONLY SSID but different BSSIDs/security modes.",
+              "boundary": "Do not record unrelated nearby SSIDs/BSSIDs. Keep the exercise constrained to the lab SSID."
+            }
+          ],
+          "practice": "Create a topology diagram and record both AP BSSIDs, channel, security mode, signal strength, DHCP/DNS path and client association decision.",
+          "defender": "Rogue AP detection compares known SSID/BSSID/channel/security inventories, controller association records and unexpected DHCP/DNS paths.",
+          "quiz": {
+            "question": "What identifies two radios advertising the same SSID?",
+            "choices": [
+              "SSID alone",
+              "BSSID plus security and channel context",
+              "Browser homepage",
+              "User password"
+            ],
+            "correct": 1,
+            "explanation": "Different radios can advertise the same SSID; BSSID distinguishes them."
+          },
+          "workedExample": "Two entries with matching SSIDs and distinct BSSIDs prove duplicate advertisement, not yet that a client will connect to the rogue AP.",
+          "troubleshooting": "If hostapd fails, verify adapter AP-mode support and regulatory channel availability. Do not bypass regulatory controls.",
+          "cleanup": "Stop hostapd with Ctrl+C, power down the rogue AP and confirm the client reconnects to the primary AP."
+        },
+        {
+          "id": "evil-twin-deauth-portal",
+          "title": "Targeted deauthentication and synthetic captive portal",
+          "theory": "A rogue AP operator may use signal attraction (enticement) or management-frame disruption (coercion) to influence client roaming. After association, a captive portal may present a fake sign-in page or manipulate DNS/HTTP. TLS and correctly validated EAP server certificates limit credential exposure.",
+          "deepDive": "A WPA2 PSK network cannot be impersonated simply by copying its SSID. Enterprise evil twins often exploit weak certificate validation or users accepting prompts. This exercise uses a captive portal that accepts only a known synthetic marker and records only the result, never submitted credential text.",
+          "workflow": "First test natural roaming. Then, on the isolated AP only, send a tiny targeted deauthentication burst to your own test client, observe reassociation, and submit the fake training marker to the local portal.",
+          "commands": [
+            {
+              "command": "sudo aireplay-ng -0 3 -a <PRIMARY_LAB_BSSID> -c <TEST_CLIENT_MAC> wlan1mon",
+              "environment": "Kali native terminal · sudo · isolated wireless lab",
+              "purpose": "Send three deauthentication frames to your own test client.",
+              "options": [
+                "-0 selects deauthentication mode",
+                "3 caps the operation at three frames",
+                "-a selects the primary owned AP BSSID",
+                "-c restricts the target to one test-client MAC",
+                "wlan1mon is the monitor interface"
+              ],
+              "expected": "Aireplay-ng may report frames sent; the client may reconnect or ignore them if PMF is active.",
+              "boundary": "Use only the BSSID of your own AP and your own test-client MAC. Never omit -c; do not use continuous deauthentication."
+            },
+            {
+              "command": "sudo python3 labs/wireless/portal.py --bind 192.168.77.1 --port 80",
+              "environment": "Kali lab host · sudo · isolated AP subnet",
+              "purpose": "Start the synthetic captive portal on the dedicated lab AP address.",
+              "options": [
+                "python3 runs the standard-library HTTP server",
+                "portal.py is the local lab portal",
+                "--bind selects the private AP interface address",
+                "--port 80 uses the normal HTTP port"
+              ],
+              "expected": "The server reports its listening address and port; the test client can browse to http://portal.test/ when lab DNS is running.",
+              "boundary": "Run only on the isolated 192.168.77.0/24 AP subnet. The form accepts demo-only data and never stores submitted secret text."
+            }
+          ],
+          "practice": "Record the client trust decision, AP BSSID, deauth frame count, PMF behaviour, portal redirect, cookie flags, DNS response and synthetic result.",
+          "defender": "Monitor deauthentication/disassociation bursts, duplicate SSIDs, rogue DHCP/DNS, unexpected portal redirects and invalid EAP server certificates.",
+          "quiz": {
+            "question": "Which control most directly mitigates enterprise credential exposure to a rogue EAP server?",
+            "choices": [
+              "Matching SSID only",
+              "Strict server-certificate validation in the client supplicant",
+              "Higher AP power",
+              "Hiding the SSID"
+            ],
+            "correct": 1,
+            "explanation": "The client must validate the expected authentication server identity."
+          },
+          "workedExample": "Test marker: enter `training-user` and `demo-only`. The server logs only accepted/rejected status, timestamp and client IP; it does not log the entered values.",
+          "troubleshooting": "If the client stays on the primary AP, inspect saved-profile policy and signal levels; do not exceed regulatory power limits. If the portal does not load, inspect the isolated DHCP/DNS setup.",
+          "cleanup": "Stop the portal, DNS/DHCP and AP; delete portal cookies, remove temporary client profiles and confirm the primary AP is restored."
+        }
+      ],
+      "assessment": {
+        "question": "Which evidence best demonstrates an evil-twin test?",
+        "choices": [
+          "The rogue AP has a strong signal",
+          "The client association and BSSID/security change are observed and documented",
+          "The SSID text matches",
+          "The router has internet access"
+        ],
+        "correct": 1,
+        "explanation": "The client association decision and AP identity changes establish the test outcome."
+      },
+      "deliverable": "Evil-twin report with two AP identities, one test client, bounded deauthentication and synthetic portal evidence."
     }
   ],
   "pairings": [
