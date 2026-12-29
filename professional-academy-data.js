@@ -37,9 +37,10 @@
         "wifi-wpa-wpa2-attacks",
         "wifi-evil-twin-attacks",
         "wifi-wpa3-attacks",
+        "wifi-captive-portals",
         "pentest-reporting"
       ],
-      "assessments": 28,
+      "assessments": 29,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -4190,6 +4191,151 @@
         "explanation": "Evidence must show what was tested, where, how and what the result means."
       },
       "deliverable": "WPA3/OWE/Enterprise assessment report with transition-mode and PMF evidence."
+    },
+    {
+      "id": "wifi-captive-portals",
+      "path": "pentest",
+      "title": "Captive Portal Architecture, Bypass Testing and Session Security",
+      "level": "Medium",
+      "duration": "5–8 h",
+      "summary": "Understand captive-portal detection, DNS/DHCP/HTTP flows, session enforcement, weak client identity and safe bypass validation in the local synthetic portal.",
+      "prerequisites": [
+        "wifi-evil-twin-attacks",
+        "web-auth-access"
+      ],
+      "tools": [
+        "curl",
+        "dnsmasq",
+        "Wireshark",
+        "TShark",
+        "Python",
+        "Burp Suite"
+      ],
+      "sections": [
+        {
+          "id": "portal-protocol-flow",
+          "title": "Captive portal traffic flow and trust boundaries",
+          "theory": "A captive portal gates network access after a client joins Wi-Fi. The client receives an address and route using DHCP, resolves names using DNS and is redirected or prompted before broader access. Portal enforcement may live on a gateway, controller, firewall or identity service.",
+          "deepDive": "Captive-portal detection can use HTTP probes and DNS behaviour. HTTPS should not be transparently intercepted by substituting certificates. MAC-address-only admission is weak because clients randomise addresses and an attacker can change them. Session tokens, expiry, logout and server-side authorization matter.",
+          "workflow": "Start the CyberQuest synthetic portal on the isolated wireless subnet. Inspect the landing page, health route, response headers, DNS resolution and DHCP lease.",
+          "commands": [
+            {
+              "command": "curl -i http://portal.test:8080/",
+              "environment": "Kali test client → isolated portal",
+              "purpose": "Inspect the landing page and response headers.",
+              "options": [
+                "curl sends an HTTP request",
+                "-i includes status and response headers",
+                "portal.test resolves to the isolated portal address through lab DNS",
+                "8080 is the local training service port"
+              ],
+              "expected": "HTTP 200 and the synthetic-only training form; headers include no-store and security controls.",
+              "boundary": "Use the isolated lab DNS and synthetic portal only."
+            },
+            {
+              "command": "dig portal.test @192.168.77.1",
+              "environment": "Kali test client → lab DNS server",
+              "purpose": "Check that the lab DNS service resolves the portal hostname.",
+              "options": [
+                "dig is a DNS query tool",
+                "portal.test is the lab name",
+                "@192.168.77.1 selects the lab DNS server"
+              ],
+              "expected": "The answer points to 192.168.77.1 while the rogue AP lab is running.",
+              "boundary": "Do not replace DNS with an unapproved network."
+            }
+          ],
+          "practice": "Draw DHCP, DNS, gateway, redirect, portal, cookie and protected-resource flows. Record each HTTP status and cookie flag.",
+          "defender": "Monitor DHCP/DNS changes, portal redirects, DNS anomalies, unexpected access before authentication and session anomalies.",
+          "quiz": {
+            "question": "Why is a MAC address insufficient as a strong portal identity?",
+            "choices": [
+              "It is encrypted",
+              "It can be randomised or changed and does not authenticate a person",
+              "It is a password hash",
+              "It never appears on Wi-Fi"
+            ],
+            "correct": 1,
+            "explanation": "MAC addresses identify an interface at layer 2, not a trusted user identity."
+          },
+          "workedExample": "An HTTP redirect is visible in response status and Location headers; it does not demonstrate that the portal enforces authorization on every protected route.",
+          "troubleshooting": "If the name does not resolve, inspect the test client's DNS lease and dnsmasq log. If the page fails, test the health route by IP.",
+          "cleanup": "Stop DNS and portal services and delete the temporary client profile and cookies."
+        },
+        {
+          "id": "portal-bypass-and-sessions",
+          "title": "Session enforcement and captive-portal bypass validation",
+          "theory": "A captive portal is bypassed when a client reaches a protected resource without completing the required authorization step. Common weaknesses include trusting MAC allow-lists, exposing backend routes, weak session identifiers, missing expiry/logout, trusting client headers and enforcing authorization only in the browser.",
+          "deepDive": "Use the synthetic CyberQuest portal's protected route. Test unauthenticated access, submit only the fixed training marker, inspect Set-Cookie attributes, access the protected resource with and without the cookie, and test logout. This demonstrates session enforcement without capturing real credentials.",
+          "workflow": "Compare requests before login, after accepted synthetic login, after cookie removal and after logout. Treat status codes and server state as evidence.",
+          "commands": [
+            {
+              "command": "curl -i http://portal.test:8080/protected",
+              "environment": "Kali test client → isolated portal",
+              "purpose": "Request the protected resource without a session cookie.",
+              "options": [
+                "curl sends an HTTP GET",
+                "-i includes response headers",
+                "No cookie jar is supplied"
+              ],
+              "expected": "HTTP 403 before login; protected content is not returned.",
+              "boundary": "Use only the local/private lab service."
+            },
+            {
+              "command": "curl -i -c ./wifi-lab/portal-cookies.txt --data-urlencode 'lab_user=training-user' --data-urlencode 'lab_token=demo-only' http://portal.test:8080/login",
+              "environment": "Kali test client → isolated portal",
+              "purpose": "Submit the published synthetic marker and save the issued session cookie.",
+              "options": [
+                "-i includes headers",
+                "-c saves cookies to the named file",
+                "--data-urlencode encodes each synthetic form field",
+                "The values are fixed public lab markers, not real credentials"
+              ],
+              "expected": "HTTP 200 and a Set-Cookie response if accepted; the event log contains status only.",
+              "boundary": "Use only the synthetic values shown by the lab; never enter a real password."
+            },
+            {
+              "command": "curl -i -b ./wifi-lab/portal-cookies.txt http://portal.test:8080/protected",
+              "environment": "Kali test client → isolated portal",
+              "purpose": "Use the saved cookie to access the protected synthetic resource.",
+              "options": [
+                "-b sends cookies from the specified jar",
+                "The URL requests the protected resource"
+              ],
+              "expected": "HTTP 200 with synthetic protected content while the session is valid.",
+              "boundary": "Do not reuse this local session cookie outside the lab."
+            }
+          ],
+          "practice": "Show 403 before login, 200 after the synthetic login and 403 after logout/cookie removal. Explain server-side authorization.",
+          "defender": "Use short-lived random session IDs, HttpOnly/SameSite cookie attributes, expiry, logout revocation, server-side checks and monitoring.",
+          "quiz": {
+            "question": "What proves that a captive portal enforces authorization?",
+            "choices": [
+              "A login page is visible",
+              "A protected resource denies access before authentication and allows it only with a valid session",
+              "DNS points to the gateway",
+              "The SSID has a lock icon"
+            ],
+            "correct": 1,
+            "explanation": "Authorization must be checked at the protected resource, not only at the portal page."
+          },
+          "workedExample": "A login page without server-side session enforcement is only an authentication UI; it is not a meaningful network access-control boundary.",
+          "troubleshooting": "If a protected route returns 200 without a cookie, inspect the server handler and session lookup. If the cookie is missing, review the login response and cookie jar.",
+          "cleanup": "Log out, remove the cookie jar, stop the portal and verify that unauthenticated access is denied again."
+        }
+      ],
+      "assessment": {
+        "question": "Which evidence demonstrates a portal access-control weakness?",
+        "choices": [
+          "The sign-in page appears",
+          "An unauthenticated request reaches a protected resource and returns protected data",
+          "The SSID is visible",
+          "DNS responds"
+        ],
+        "correct": 1,
+        "explanation": "A bypass requires proof of access to a protected resource without the required authorization."
+      },
+      "deliverable": "Captive-portal protocol map and session-bypass report using synthetic identities only."
     }
   ],
   "pairings": [
