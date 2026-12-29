@@ -32,9 +32,10 @@
         "linux-privilege",
         "active-directory-testing",
         "wireless-assessment",
+        "wifi-wps-attacks",
         "pentest-reporting"
       ],
-      "assessments": 23,
+      "assessments": 24,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -3524,6 +3525,128 @@
         "explanation": "Success is a defensible investigation and measurable improvement."
       },
       "deliverable": "Incident report, action log, detection gap and recovery evidence."
+    },
+    {
+      "id": "wifi-wps-attacks",
+      "path": "pentest",
+      "title": "Attacking Wi-Fi Protected Setup (WPS)",
+      "level": "Medium",
+      "duration": "5–8 h",
+      "summary": "Investigate WPS PIN and push-button enrolment, lockout behaviour, implementation weaknesses and hardening on your personally owned lab access point.",
+      "prerequisites": [
+        "wireless-assessment"
+      ],
+      "tools": [
+        "wash",
+        "Reaver",
+        "Bully",
+        "Aircrack-ng",
+        "Wireshark"
+      ],
+      "sections": [
+        {
+          "id": "wps-design",
+          "title": "WPS design, PINs and enrolment",
+          "theory": "WPS simplifies joining a wireless network. PIN enrolment and push-button configuration (PBC) are different mechanisms. Some PIN implementations expose weaknesses because the verifier design and short PIN space reduce the effective search problem.",
+          "deepDive": "Learn registrar/enrollee roles, external and internal registrar, lock state, lockout policy, PBC windows, AP firmware, and the difference between a WPS-capable AP and an AP with WPS currently enabled.",
+          "workflow": "On the owner interface, enable WPS temporarily on the spare lab AP, create a test client, inspect WPS advertisements and confirm AP lockout behaviour.",
+          "commands": [
+            {
+              "command": "wash -i wlan1mon",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Passively list WPS advertisements visible to the selected adapter.",
+              "options": [
+                "wash is the WPS discovery utility",
+                "-i selects the monitor-mode interface",
+                "wlan1mon is an example name; use the interface you created"
+              ],
+              "expected": "Rows may show BSSID, channel, RSSI, WPS version and lock status; columns vary by release.",
+              "boundary": "Keep records only for your lab BSSID; do not interact with other APs."
+            },
+            {
+              "command": "iw dev wlan1mon info",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Confirm interface name, type and channel before testing.",
+              "options": [
+                "iw is the nl80211 wireless utility",
+                "dev selects a wireless interface",
+                "info displays interface details"
+              ],
+              "expected": "The output identifies the interface and its type; monitor mode should report type monitor.",
+              "boundary": "Read-only. Verify the interface belongs to your own adapter."
+            }
+          ],
+          "practice": "Record WPS enabled/disabled, configured method, AP lock status, firmware and whether lockout is enforced.",
+          "defender": "Disable WPS when unnecessary, monitor enrolment requests and lockouts, and review firmware/configuration changes.",
+          "quiz": {
+            "question": "Does a physical WPS button prove WPS PIN enrolment is enabled?",
+            "choices": [
+              "Yes",
+              "No; the AP may support PBC only or have WPS disabled",
+              "Only on WPA3",
+              "It proves the PIN is secure"
+            ],
+            "correct": 1,
+            "explanation": "A physical button does not establish the active WPS mode or lock policy."
+          },
+          "workedExample": "A WPS advertisement may be visible even when the router owner page shows WPS disabled; record both facts without claiming vulnerability.",
+          "troubleshooting": "If wash reports no devices, check adapter driver support and monitor interface state. If the AP reports locked, do not defeat the lockout.",
+          "cleanup": "Disable WPS after the exercise, return to managed mode and verify the test client reconnects."
+        },
+        {
+          "id": "wps-pin-audit",
+          "title": "Controlled WPS PIN validation",
+          "theory": "A WPS PIN assessment tests whether a router's enrolment implementation permits unauthorised PIN-based enrolment. It can create repeated authentication traffic and may lock or disrupt the AP.",
+          "deepDive": "Use a spare AP with no internet or production clients. Use its own BSSID and channel, set a short test window and stop when the router locks or the time limit expires. Modern APs may disable PIN enrolment or enforce lockout.",
+          "workflow": "After confirming the owner AP has WPS PIN enabled and is isolated, run a short time-bounded test and inspect router event logs.",
+          "commands": [
+            {
+              "command": "timeout 60s sudo reaver -i wlan1mon -b <LAB_BSSID> -c <LAB_CHANNEL> -vv",
+              "environment": "Kali native terminal · sudo · isolated WPS lab AP",
+              "purpose": "Run a maximum 60-second WPS PIN assessment against the owned AP.",
+              "options": [
+                "timeout 60s stops the process after one minute",
+                "sudo provides radio access normally required for injection",
+                "reaver is the WPS PIN assessment tool",
+                "-i selects the monitor interface",
+                "-b fixes the AP BSSID",
+                "-c fixes the channel",
+                "-vv increases diagnostic output"
+              ],
+              "expected": "Reaver reports association and WPS state; a short run may end before a result. Router lockout is a valid finding.",
+              "boundary": "Use only the spare AP you own, its exact BSSID/channel and the dedicated adapter. Keep the 60-second limit."
+            }
+          ],
+          "practice": "Record start/stop time, AP logs, WPS lock state, firmware, tool version, whether PIN enrolment was enabled and stopping condition.",
+          "defender": "Monitor bursts of WPS registrar traffic, repeated PIN attempts and WPS lock events. Disable WPS PIN where unnecessary.",
+          "quiz": {
+            "question": "What is the correct response when the AP enters WPS lockout?",
+            "choices": [
+              "Ignore the lockout",
+              "Stop, preserve evidence and verify the defensive lockout",
+              "Switch to nearby APs",
+              "Continue indefinitely"
+            ],
+            "correct": 1,
+            "explanation": "Lockout is a security control and must be respected."
+          },
+          "workedExample": "An inconclusive one-minute test proves only the observed lock behaviour in that time window; it does not prove that every WPS implementation is secure.",
+          "troubleshooting": "If association fails, confirm WPS PIN is enabled on the owner AP and that the correct BSSID/channel is used.",
+          "cleanup": "Stop Reaver, confirm it is no longer running, disable WPS on the router and verify the baseline."
+        }
+      ],
+      "assessment": {
+        "question": "What makes this WPS assessment result reproducible?",
+        "choices": [
+          "A screenshot without context",
+          "Recorded AP identity, channel, adapter, tool version, exact command and outcome",
+          "A guess based on signal strength",
+          "A scan of every visible network"
+        ],
+        "correct": 1,
+        "explanation": "A reproducible assessment records target identity, environment, parameters, evidence and limits."
+      },
+      "deliverable": "Controlled WPS PIN review on the spare AP with documented lockout and time limit."
     }
   ],
   "pairings": [
