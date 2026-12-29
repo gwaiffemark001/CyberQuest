@@ -119,3 +119,12 @@ On a supported Linux host, run the normal launcher and use the sidecar token fil
 For a container terminal, the selected range must already report `running`. The browser verifies the range status before requesting its analyst session. Terminal input, output polling, resize, stop, reset and destroy actions are sent through the authenticated loopback API. Sessions expire after 30 minutes.
 
 Never expose the sidecar to a LAN, public interface or reverse proxy. Do not share its bearer token. The Bubblewrap PTY has no network access and no personal host-folder mounts. The range analyst PTY is restricted to the selected training container. Read each range README before starting it.
+
+
+## 9. Command Gym simulator versus real Bash
+
+The **Linux Command Gym** contains 122 progressive challenges. It has a fictional in-memory Linux filesystem and a command interpreter designed for learning. Commands typed there do not invoke the host shell, change Kali files or access the network. It is a simulator, not Bash.
+
+The **genuine Bash PTY** is separate. It starts a real Bash process inside the Bubblewrap workspace or one of the fixed analyst containers. It has a real working directory and process state, but the isolation boundary is not the same as your daily Kali filesystem. It is not connected to the simulated Command Gym filesystem.
+
+Use the Command Gym for safe command syntax and task repetition. Use the genuine terminal for real command behaviour in its isolated environment. Use your own Kali terminal for host commands only when a lesson explicitly says Kali native terminal and the command's scope is appropriate. Check the environment label before every command.

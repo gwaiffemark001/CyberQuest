@@ -107,3 +107,10 @@ The launcher starts the local web app and the authenticated Linux sidecar when t
 In **Labs & real machines → Open a genuine Bash terminal**, enter the local sidecar address `http://127.0.0.1:8765` and the token. The app checks host capabilities before enabling Bubblewrap or analyst-container sessions. The token is held in page memory only; the app does not save it in local storage. Never send it to anyone, add it to Git or include it in a screenshot.
 
 The Bubblewrap session is a real Bash PTY with no network and no personal host-folder mounts. Analyst-container sessions are available only for the two fixed ranges, after the selected range is running. Sessions expire after 30 minutes. Use Stop/Reset/Disconnect controls and stop/reset the range when finished. On Windows or macOS, the browser courses remain available; the Linux sidecar terminal requires a supported Linux host.
+
+
+## Linux Command Gym — 122 progressive drills
+
+The replacement academy retains the progressive Linux command challenge catalogue as a separate practice area. It starts with navigation and file-reading tasks, then moves into searching, pipelines, permissions, users, processes, services and evidence workflows. Each challenge includes an objective, a safe in-memory practice workspace, hints, a suggested solution, and option explanations where applicable. Completion is saved separately from the career module checkpoints.
+
+The simulator does **not** run commands on your Kali host and does not access the network. It provides a fictional Linux filesystem so you can practise command syntax safely. When you are ready to repeat a suitable command in a real environment, use the genuine isolated Bash terminal in **Labs & real machines** and follow the command's stated boundary.

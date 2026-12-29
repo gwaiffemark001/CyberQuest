@@ -203,3 +203,19 @@ A session expires after 30 minutes. **Stop shell** stops the process; **Reset sh
 
 If the terminal is unavailable, continue with the normal Kali terminal or browser lessons. Do not use `--web-only` if you need the local sidecar. On systems without the supported Linux sidecar, the browser courses still work; the isolated terminal is unavailable.
 
+
+
+## 3A. Practise Linux commands in the Command Gym
+
+Open **Linux Command Gym** from the navigation. It contains 122 drills arranged from beginner tasks to more involved command combinations. Work through them in order when learning Linux command syntax:
+
+1. Read the objective and the numbered workflow.
+2. Type a command in the challenge input and select **Run command**.
+3. Inspect the simulated output and decide whether it satisfies the task.
+4. Use **Show a hint** when you are stuck. Reveal the suggested solution only after trying.
+5. Read the option explanations so that you understand flags such as \`-n\`, \`-i\`, \`-A\`, \`-B\`, \`-r\` and \`-p\`.
+6. Move to the next challenge after the current task is complete.
+
+The Command Gym is a safe in-memory Linux-like simulator. It uses a fictional filesystem and does not run shell commands on Kali, access your personal files or connect to a network. This makes it suitable for practising the syntax without risking the host. It is **not** a genuine Bash shell and its output is simulated.
+
+For real execution, open **Labs & real machines → Open a genuine Bash terminal** and connect to the isolated local PTY. Use that terminal only when the lesson says its environment is appropriate. The Bubblewrap terminal is a separate isolated workspace; it is not the same filesystem as the Command Gym or your everyday Kali home directory.

@@ -31,3 +31,15 @@ test("labs page labels native host, local app, containers and real Windows VMs",
  await expect(page.locator("#view-root input#sidecar-token")).toHaveAttribute("type","password");
  await expect(page.locator("#view-root #terminal-provider")).toBeDisabled();
 });
+
+test("Linux Command Gym exposes 122 progressive challenges and accepts a simulated command",async({page})=>{
+ await page.locator('#academy-nav [data-view="command-gym"]').click();
+ await expect(page.locator("#view-root h1")).toHaveText("Linux Command Gym");
+ await expect(page.locator(".gym-task")).toHaveCount(122);
+ await expect(page.locator("#view-root")).toContainText("safe in-memory simulator");
+ await page.locator("#gym-command").fill("pwd");
+ await page.locator("[data-gym-run]").click();
+ await expect(page.locator(".gym-output-line").first()).toHaveText("/home/analyst");
+ await expect(page.locator(".gym-attempt-note")).toContainText("Challenge completed");
+ await expect(page.locator(".gym-progress")).toContainText("1 / 122");
+});
