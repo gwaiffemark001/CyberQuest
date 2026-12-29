@@ -36,9 +36,10 @@
         "wifi-wep-attacks",
         "wifi-wpa-wpa2-attacks",
         "wifi-evil-twin-attacks",
+        "wifi-wpa3-attacks",
         "pentest-reporting"
       ],
-      "assessments": 27,
+      "assessments": 28,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -4055,6 +4056,140 @@
         "explanation": "The client association decision and AP identity changes establish the test outcome."
       },
       "deliverable": "Evil-twin report with two AP identities, one test client, bounded deauthentication and synthetic portal evidence."
+    },
+    {
+      "id": "wifi-wpa3-attacks",
+      "path": "pentest",
+      "title": "Attacking WPA3, OWE and Enterprise Wi-Fi",
+      "level": "Medium",
+      "duration": "5–8 h",
+      "summary": "Assess SAE, OWE, transition-mode downgrade exposure, PMF, WPA3-Enterprise and EAP-PWD using your own AP and synthetic client profiles.",
+      "prerequisites": [
+        "wifi-wpa-wpa2-attacks"
+      ],
+      "tools": [
+        "Wireshark",
+        "TShark",
+        "hostapd",
+        "wpa_supplicant",
+        "hcxtools",
+        "Kismet"
+      ],
+      "sections": [
+        {
+          "id": "wpa3-auth-model",
+          "title": "SAE, OWE and EAP-PWD",
+          "theory": "WPA3-Personal replaces the WPA2 PSK handshake design with Simultaneous Authentication of Equals (SAE), a password-authenticated key exchange designed to resist passive offline dictionary attacks. Opportunistic Wireless Encryption (OWE) provides encryption for open networks without authenticating the user. WPA3-Enterprise uses 802.1X/EAP.",
+          "deepDive": "SAE changes how password-derived key material is established; it does not make weak passwords, client mistakes, firmware vulnerabilities or online guessing impossible. OWE encrypts the radio link but does not prove that an AP is trustworthy. Enterprise EAP depends on server and, for some methods, client certificate validation.",
+          "workflow": "Compare the owner AP's WPA3-only and transition-mode settings. Connect only your test client and record the negotiated protocol, AP identity and PMF state.",
+          "commands": [
+            {
+              "command": "nmcli -f SSID,BSSID,CHAN,SECURITY,SIGNAL dev wifi list",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Observe the lab AP's advertised security and channel.",
+              "options": [
+                "nmcli invokes NetworkManager",
+                "-f selects the displayed fields",
+                "SSID/BSSID identify network name and radio",
+                "CHAN/SECURITY/SIGNAL show channel, mode and strength"
+              ],
+              "expected": "A row for the owned AP; transition mode may advertise more than one compatible security mode.",
+              "boundary": "Record only the lab SSID and BSSID."
+            },
+            {
+              "command": "iw dev <MANAGED_INTERFACE> link",
+              "environment": "Kali native terminal · normal user",
+              "purpose": "Check which AP the test adapter is associated with.",
+              "options": [
+                "iw is the nl80211 wireless utility",
+                "dev selects the interface",
+                "link prints current association details"
+              ],
+              "expected": "Connected BSSID, SSID and signal, or a Not connected result.",
+              "boundary": "Use the dedicated test adapter and redact identifiers before sharing."
+            }
+          ],
+          "practice": "Compare WPA2, WPA3-SAE and OWE behaviour; record AP firmware, transition mode, negotiated protocol and client profile.",
+          "defender": "Require modern WPA3 where compatible, disable unsafe transition settings when possible and maintain client certificate validation for Enterprise EAP.",
+          "quiz": {
+            "question": "Does OWE authenticate the access point?",
+            "choices": [
+              "Yes, it proves the AP is legitimate",
+              "No; it encrypts an open link but does not authenticate the AP",
+              "It is the same as EAP-TLS",
+              "It disables encryption"
+            ],
+            "correct": 1,
+            "explanation": "OWE protects link confidentiality without proving the AP identity."
+          },
+          "workedExample": "An OWE connection may be encrypted while still being connected to an impostor AP. Validate AP identity and application TLS separately.",
+          "troubleshooting": "If the client falls back to WPA2, inspect transition-mode settings and saved profiles. If WPA3 is unavailable, verify hardware and driver support.",
+          "cleanup": "Restore the router's approved security mode, remove temporary profiles and verify the client reconnects."
+        },
+        {
+          "id": "wpa3-transition-pmf",
+          "title": "Transition mode, PMF and implementation testing",
+          "theory": "WPA3 deployments require Protected Management Frames (PMF) for certified operation, but transition networks, client interoperability and implementation flaws can create downgrade or denial-of-service exposure.",
+          "deepDive": "Study OWE evil twins, SAE downgrade and online-guessing risks, transition-mode evil twins, DoS resilience and WPA3-Enterprise review. Assess only your owned AP/client pair, and distinguish protocol behaviour from an implementation vulnerability.",
+          "workflow": "Capture the lab AP's beacons and compare security information elements with the AP owner configuration. Verify PMF capability and whether it is optional or required.",
+          "commands": [
+            {
+              "command": "sudo tshark -i <MONITOR_INTERFACE> -Y 'wlan.fc.type_subtype==8' -c 25 -V",
+              "environment": "Kali native terminal · sudo · monitor adapter",
+              "purpose": "Inspect up to 25 beacon frames from the lab channel.",
+              "options": [
+                "-i selects the capture interface",
+                "-Y filters beacon frames",
+                "-c 25 limits the capture count",
+                "-V prints protocol details including RSN information"
+              ],
+              "expected": "Decoded beacon details include RSN and management-frame information where exposed by the adapter.",
+              "boundary": "Set the adapter to your AP's channel and inspect only your lab AP."
+            },
+            {
+              "command": "tshark -r ./wifi-lab/wpa3-lab.pcapng -Y 'wlan.fc.type_subtype==8' -T fields -e wlan.bssid -e wlan.ssid",
+              "environment": "Kali native terminal · normal user · offline capture",
+              "purpose": "Extract AP identity and network name from the saved lab capture.",
+              "options": [
+                "-r reads the saved capture",
+                "-Y selects beacon frames",
+                "-T fields selects compact output",
+                "-e chooses BSSID and SSID fields"
+              ],
+              "expected": "Rows identifying the lab AP if the saved capture contains beacon frames.",
+              "boundary": "Use only your own AP capture."
+            }
+          ],
+          "practice": "Create a table of security mode, negotiated protocol, PMF required/capable, client fallback behaviour and firmware version.",
+          "defender": "Monitor transition-mode use, unusual association changes and missing PMF requirements. Apply firmware updates and client supplicant policy.",
+          "quiz": {
+            "question": "What is the strongest PMF policy for a modern WPA3-only lab?",
+            "choices": [
+              "Disabled",
+              "Optional on every client",
+              "Required, where supported and compatible",
+              "Replace it with a hidden SSID"
+            ],
+            "correct": 2,
+            "explanation": "PMF-required protects robust management frames and is part of WPA3-certified operation."
+          },
+          "workedExample": "Beacon evidence and owner configuration together establish PMF capability/requirement; a UI label alone may be insufficient.",
+          "troubleshooting": "If no beacon is visible, confirm channel, adapter mode and capture permissions. Do not remove regulatory restrictions.",
+          "cleanup": "Stop capture, return the monitor adapter to managed mode and restore the approved AP configuration."
+        }
+      ],
+      "assessment": {
+        "question": "Which evidence makes this assessment defensible?",
+        "choices": [
+          "Only the final tool banner",
+          "Exact requests, environment, scope, result and remediation/retest evidence",
+          "The strongest signal",
+          "A guess based on product name"
+        ],
+        "correct": 1,
+        "explanation": "Evidence must show what was tested, where, how and what the result means."
+      },
+      "deliverable": "WPA3/OWE/Enterprise assessment report with transition-mode and PMF evidence."
     }
   ],
   "pairings": [
