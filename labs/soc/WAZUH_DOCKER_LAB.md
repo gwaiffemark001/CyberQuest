@@ -149,9 +149,11 @@ docker compose config
 
 The first command should exit without a validation error. In the second output, confirm the manager port is bound to the private SOC IP, the API and dashboard are bound to 127.0.0.1, and indexer port 9200 is not published to the host. If any management service is still exposed on 0.0.0.0, correct the Compose file before starting it.
 
-### 1.5 Prepare the certificate configuration
+### 1.5 Generate and verify certificates using the Wazuh 5.0.0 Docker procedure
 
-Create config.yml in the single-node directory with exactly these node names:
+The Docker deployment uses the certificate tools from the checked-out Wazuh Docker repository. Do not replace this procedure with an unrelated Compose generator or a certificate command from another Wazuh release.
+
+Create a file named config.yml in the single-node directory, the same directory as docker-compose.yml and wazuh-certs-tool.sh:
 
 ~~~yaml
 nodes:
@@ -168,25 +170,41 @@ nodes:
       dns: "wazuh.dashboard"
 ~~~
 
-Download the version-matched certificate creation tool:
+The node and DNS names must match the service names in the Compose file. This file describes certificates for the indexer, manager and dashboard. The address that agents use to reach the manager is added with the --agent-san option below; do not put the external Docker-host address into the node list instead.
+
+Download the Wazuh 5.0.0 certificate creation tool into this same single-node directory:
 
 ~~~bash
 curl -fsS -o wazuh-certs-tool.sh https://packages.wazuh.com/production/5.x/installation-assistant/wazuh-certs-tool-5.0.0.sh
 chmod 700 wazuh-certs-tool.sh
 ~~~
 
-curl -f makes an HTTP error fail the command, -sS suppresses progress but displays errors, and -o writes the download to the named file. Generate and copy the certificates:
+Generate and copy the certificates by running the repository helper from the single-node directory:
 
 ~~~bash
-bash ../tools/utils/deployment/certificates-conf.sh \
-  --cert --copy --priv --agent-san SOC_LAB_IP
+sudo bash ../tools/utils/deployment/certificates-conf.sh --cert --copy --priv --agent-san SOC_LAB_IP
 ~~~
 
-Replace SOC_LAB_IP with the same private address the agents will use. The --cert option generates certificates, --copy places them under config where Compose mounts them, --priv applies required container file ownership/modes, and --agent-san adds the address to the manager certificate.
+Replace SOC_LAB_IP with the exact private address that the Linux and Windows agents will use to connect. The options mean:
+- --cert generates the certificates.
+- --copy copies them into the config directories mounted by Docker Compose.
+- --priv applies the owner, group and file mode required by the Wazuh containers.
+- --agent-san adds the address to the manager certificate presented to agents.
 
-If agents use a DNS name instead of an IP, add that exact DNS name as another --agent-san value and ensure all endpoints resolve it to the same private manager address. Do not generate a certificate for one address and enroll agents against a different address.
+If the agents use both an IP address and a DNS name, add a separate --agent-san option for each name, and make sure both resolve to the same SOC host. Use --api-san only when an API client connects to port 55000 through a host address whose certificate name must be verified. This guide binds 55000 to loopback and the dashboard reaches the API through the Docker network, so an additional API SAN is not required for this topology.
 
-The helper creates a root certificate authority directory. Protect wazuh-ca/ and its private key. It is the trust root for this lab. Never commit the CA private key or manager private keys to Git.
+The script keeps the root CA certificate and private key in wazuh-ca/ under the single-node directory. It also copies the public root CA certificate to config/root-ca/certs/root-ca.pem for the containers. Back up wazuh-ca/ securely: the same CA is needed when issuing replacement certificates or adding another agent address. Always run the helper from the single-node directory; running it elsewhere can create a different CA, which existing agents will not trust.
+
+Inspect the generated certificate files and verify that the manager agent-listener certificate includes the address the agents will use:
+
+~~~bash
+find config -type f -path '*certs*' -name '*.pem' -print
+openssl x509 -in config/wazuh_manager/certs/wazuh.manager-remoted.pem -noout -subject -issuer -ext subjectAltName
+~~~
+
+The Subject Alternative Name output must contain SOC_LAB_IP. If you configured a DNS name with another --agent-san option, confirm it appears too. Do not proceed with a missing SAN, and do not disable certificate verification to bypass a mismatch.
+
+Protect the CA private key and all node private keys. The --priv option sets the certificate ownership and permissions expected by the containers; retain those settings if you later replace a certificate. Never commit wazuh-ca/, generated private keys or credentials to CyberQuest.
 
 ### 1.6 Generate the deployment passwords
 
@@ -280,15 +298,18 @@ sudo apt-get update
 apt-cache madison wazuh-agent
 ~~~
 
-The final command lists available package versions. Select the 5.0.0 package that matches this manager. Do not install a 4.x agent. If the exact 5.0.0 package is no longer available in the repository, use the versioned package from the official Wazuh package archive and verify its published checksum.
-
-Install the agent without the token in the package command:
+The last command lists available package versions. Select the entry that begins with 5.0.0. Install that exact repository version without embedding the enrollment token in the command:
 
 ~~~bash
-sudo apt-get install -y wazuh-agent=5.0.0-1
+AGENT_VERSION="$(apt-cache madison wazuh-agent | awk '$3 ~ /^5\.0\.0([+-]|$)/ {print $3; exit}')"
+printf 'Selected Wazuh agent package version: %s\n' "$AGENT_VERSION"
+test -n "$AGENT_VERSION" || { echo "The 5.0.0 agent package is not available in the configured repository."; exit 1; }
+sudo apt-get install -y "wazuh-agent=$AGENT_VERSION"
 ~~~
 
-Version 5.0.0-1 is the package version published for the v5.0.0 agent release. Confirm that apt-cache madison shows it before running the install. Do not omit the version and accidentally install a newer 5.x agent than the pinned manager. After successful installation, prevent an automatic package upgrade until you intentionally upgrade the manager and agent together:
+If the repository does not offer a 5.0.0 package, stop and use the official Wazuh 5.0.0 DEB package and its SHA-512 checksum from the Wazuh Packages list. Do not silently install a newer 5.x agent against this pinned lab manager.
+
+After successful installation, prevent an automatic package upgrade until you intentionally upgrade the manager and agent together:
 
 ~~~bash
 sudo apt-mark hold wazuh-agent
@@ -317,32 +338,53 @@ sudo grep 'Token bootstrap: enrollment succeeded' /var/ossec/logs/ossec.log
 sudo systemctl status wazuh-agent --no-pager
 ~~~
 
-**Expected observation:** the state file reports status='connected', the agent log includes Token bootstrap: enrollment succeeded, and the service is active. If the state is pending or disconnected, wait briefly and check again; if it persists, inspect the agent log, manager reachability, token expiry/usage and certificate address.
+**Expected observation:** the state file reports status='connected', the agent log includes Token bootstrap: enrollment succeeded, and the service is active. If the state is disconnected, inspect the agent log, manager reachability, token expiry/usage and certificate address.
 
 ### 2.3 Windows endpoint — install and enroll the agent
 
-Use the disposable CQ-WIN01 Windows client VM. Confirm the Windows host can reach SOC_LAB_IP on TCP 1517. Download the Wazuh Agent 5.0.0 MSI from the official Wazuh package list on the Windows VM. Verify its SHA-512 digest against the value published in the official package list before installation. In elevated PowerShell, calculate the local digest with:
+Use the disposable CQ-WIN01 Windows client VM. Confirm the Windows host can reach SOC_LAB_IP on TCP 1517. Download the Wazuh Agent 5.0.0 MSI and its corresponding SHA-512 checksum file from the official Wazuh Packages list. In elevated PowerShell, verify the installer before running it:
 
 ~~~powershell
-Get-FileHash .\\wazuh-agent-5.0.0.msi -Algorithm SHA512
+$package = ".\wazuh-agent-5.0.0.msi"
+$checksumFile = ".\wazuh-agent-5.0.0.msi.sha512"
+$actual = (Get-FileHash $package -Algorithm SHA512).Hash
+$expected = (Get-Content $checksumFile).Split(' ')[0].ToUpper()
+$actual -eq $expected
 ~~~
 
-Install the MSI without embedding the token in a shell command. Open Wazuh Agent Manager from the Start menu. In the agent GUI:
-1. open Manage → Enroll;
-2. paste the one-use token created for this Windows endpoint;
-3. confirm that the GUI reports Agent enrolled;
-4. start the Wazuh agent service when prompted.
+The final expression must return True. Do not install the package if the checksum does not match.
 
-The GUI enrolment method avoids storing the token in PowerShell command history. The agent service name is WazuhSvc.
-
-In elevated PowerShell:
+Install the MSI without embedding the token in the installer command. Open elevated PowerShell and create a temporary token file readable only by Administrators and SYSTEM:
 
 ~~~powershell
+$tokenDirectory = Join-Path $env:ProgramData "CyberQuest"
+$tokenPath = Join-Path $tokenDirectory "wazuh-enrollment-token.txt"
+New-Item -ItemType Directory -Path $tokenDirectory -Force | Out-Null
+icacls $tokenDirectory /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
+New-Item -ItemType File -Path $tokenPath -Force | Out-Null
+icacls $tokenPath /inheritance:r /grant:r "SYSTEM:F" "Administrators:F"
+
+$secureToken = Read-Host "Paste the one-use Wazuh enrollment token" -AsSecureString
+$pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+try {
+    $plainToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    [System.IO.File]::WriteAllText($tokenPath, $plainToken)
+}
+finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    Remove-Variable plainToken,secureToken -ErrorAction SilentlyContinue
+}
+
+& "C:\Program Files (x86)\ossec-agent\wazuh-agent-auth.exe" --token-file $tokenPath
+Remove-Item -LiteralPath $tokenPath -Force
+Start-Service -Name WazuhSvc
 Get-Service WazuhSvc
 Select-String -Path "C:\Program Files (x86)\ossec-agent\ossec.log" -Pattern "enrollment succeeded"
 ~~~
 
-**Expected observation:** the Wazuh service is running, its log contains the enrollment success message, and the dashboard lists the Windows endpoint as Active. The agent name is the Windows computer name unless you explicitly set a supported alternate name during deployment.
+The token file is temporary and should be deleted immediately after enrollment. If enrollment fails, inspect the Wazuh agent log and the error shown by wazuh-agent-auth.exe; do not leave the token file behind. The service name is WazuhSvc.
+
+**Expected observation:** the Wazuh service is running, its log contains the enrollment success message, and the dashboard lists the Windows endpoint as Active.
 
 ### 2.4 Prove network reachability separately from enrollment
 
@@ -387,12 +429,12 @@ In the editor, add this block inside the top-level ossec_config element, before 
 
 ~~~xml
 <localfile>
-  <location>/var/log/cyberquest-lab.log</location>
-  <log_format>plain</log_format>
+  <location>/var/log/cyberquest-lab.jsonl</location>
+  <log_format>json</log_format>
 </localfile>
 ~~~
 
-The localfile block tells the agent's log collector to read the specific file. plain means the training line is collected as text rather than interpreted as a system event format. Save the file, then restart the agent:
+The localfile block tells the agent to monitor this exact file and parse each line as a JSON event. Save the file, then restart the agent:
 
 ~~~bash
 sudo systemctl restart wazuh-agent
@@ -402,8 +444,8 @@ sudo systemctl status wazuh-agent --no-pager
 Generate one unique marker and inspect the source file:
 
 ~~~bash
-printf '%s\n' "$(date -Is) $(hostname) CQ-WAZUH-TRAINING-MARKER linux endpoint check" | sudo tee -a /var/log/cyberquest-lab.log
-sudo tail -n 5 /var/log/cyberquest-lab.log
+printf '{"timestamp":"%s","host":"%s","message":"CQ-WAZUH-TRAINING-MARKER linux endpoint check"}\n' "$(date -Is)" "$(hostname)" | sudo tee -a /var/log/cyberquest-lab.jsonl
+sudo tail -n 5 /var/log/cyberquest-lab.jsonl
 ~~~
 
 The source file is the ground-truth record. Search for the marker in Wazuh and compare the host and timestamp. If it is missing, inspect /var/ossec/logs/ossec.log, confirm that the XML block is inside the correct element, and check the agent restart. Do not claim successful ingestion until the indexed event is visible.
@@ -507,7 +549,7 @@ Create a deployment record containing:
 
 **Independent task:** repeat the event-ingestion proof after restarting only the Linux agent. Explain the difference between a service restart, a fresh enrollment and a new agent identity. Then produce a short SOC handover note stating which endpoints have verified telemetry, which are merely enrolled and which data sources remain unconfigured.
 
-After preserving your evidence, remove the temporary Linux test log and remove only the localfile block you added to the agent configuration. Restart the agent and verify that it is healthy. Keep the Wazuh agent package pinned while the manager is on this version; only remove the package hold when you deliberately plan a matched upgrade.
+After preserving your evidence, remove the temporary Linux JSONL test log and remove only the localfile block you added to the agent configuration. Restart the agent and verify that it is healthy. Keep the Wazuh agent package pinned while the manager is on this version; only remove the package hold when you deliberately plan a matched upgrade.
 
 ## Security and data handling
 
