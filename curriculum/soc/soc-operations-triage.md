@@ -1,91 +1,297 @@
 # SOC Analyst: operations, alert triage and case management
 
-**Execution boundary:** commands are read-only and run on the named lab endpoint or SOC node. Do not isolate hosts, disable accounts or block network traffic unless the exercise explicitly says the target is a disposable VM and the action has an approved rollback.
+**Execution boundary:** use the CyberQuest synthetic incident data and your own disposable endpoints. The commands in Lesson 1 are read-only. The live exercise in Lesson 2 uses only cq-linux-target and synthetic user cq-ir-demo. Do not isolate a real host, disable a real account or block a production address as a learning exercise.
 
 ## Learning outcomes
 
-Explain SOC responsibilities and escalation, validate an alert, build an initial timeline, distinguish facts from hypotheses, assign evidence-based priority and create an investigation record.
+By the end of the module you will be able to:
+1. describe the SOC function, analyst responsibilities, escalation and evidence handoff;
+2. distinguish telemetry, raw events, normalized events, detections, alerts and incidents;
+3. validate an alert by tracing it to its source event and checking parsing, time and asset context;
+4. build an evidence-backed timeline using host, user, network and process identifiers;
+5. prioritize work using impact, asset criticality, identity privilege, exposure and confidence;
+6. create, update, escalate and close a case with reproducible notes;
+7. distinguish confirmed facts, assumptions, hypotheses and unknowns;
+8. carry out a controlled triage investigation on a disposable endpoint and restore it to baseline.
 
-## Technical model
+## Technical model — how a SOC works
 
-A Security Operations Centre is a people/process/technology function, not just a SIEM dashboard. Analysts monitor events, triage alerts, investigate suspicious behaviour, coordinate response and improve detection. Roles differ by organisation; a Tier 1 analyst may validate and enrich alerts, while Tier 2/incident responders conduct deeper analysis and coordinate containment.
+A Security Operations Centre is a people, process and technology function. A SIEM is one tool in that function, not the SOC itself.
 
-An alert is a detection result, not a conclusion. A rule may match normal software behaviour, a misconfigured system, a test action or malicious activity. An analyst should determine:
-- what source generated the alert and which rule/version fired;
-- which host, user, IP, application and business service are involved;
-- when the activity occurred and whether clocks are aligned;
-- what evidence corroborates or contradicts the alert;
-- whether the behaviour was authorised;
-- what is known, unknown and assumed;
-- who has authority to approve containment.
+A typical workflow is:
 
-A case timeline should preserve source timestamps and original timezone, and add a normalised UTC value for correlation. Event order can be wrong if clocks drift, logs arrive late or one system records local time while another uses UTC.
+1. **Telemetry generation:** endpoints, identity providers, applications, cloud platforms and network sensors emit records.
+2. **Collection:** agents, APIs, syslog forwarders and sensors gather the records.
+3. **Transport:** events move to the SIEM, data lake or log platform.
+4. **Normalization:** parsers map vendor-specific fields to consistent fields.
+5. **Detection:** rules, correlation, thresholds and threat context identify suspicious patterns.
+6. **Alert triage:** an analyst validates the alert, checks context and decides what to investigate.
+7. **Case management:** evidence, decisions, ownership, escalation and status are recorded.
+8. **Response:** authorised responders contain, eradicate and recover.
+9. **Improvement:** detection logic, data coverage and playbooks are updated from the findings.
 
-## Lesson 1 — Alert validation and first triage
+An agent marked Active does not prove that the expected event channel is configured or that events reach the indexer. A rule that parses successfully does not prove that it detects the right behaviour. An alert is an analytic result, not a conclusion about intent.
 
-### Learning outcomes
+### L1, L2 and incident-response responsibilities
 
-Identify the detection source, rule name, time, host, user and affected asset; validate ingestion/parse quality; and decide what additional evidence is needed.
+The titles vary by employer, but a common division is:
 
-### Worked example
+- **Tier 1 / first-line analyst:** validate alert quality, enrich asset/user context, remove obvious false positives, create a case and escalate unresolved or high-impact activity.
+- **Tier 2 / investigator:** correlate multiple sources, scope affected assets and identities, investigate process/network activity, identify likely root cause and recommend containment.
+- **Incident responder / lead:** coordinate response decisions, evidence collection, containment, eradication, recovery and communications.
+- **Detection engineer:** improves rules, field mappings, thresholds and coverage using positive and negative tests.
 
-A SIEM alert says “multiple failed SSH logons.” The analyst first checks whether the endpoint is an internet-facing server or a private lab VM, whether the source IP is expected, whether failures are followed by success, and whether the account is valid. A burst of failures alone does not prove compromise.
+Do not confuse job title with authority. A Tier 1 analyst may recommend account suspension without having permission to perform it. The case must state who approved and who executed the action.
 
-### Command walkthrough — Linux target or analyst VM
+### Alert triage: the seven checks
+
+For every alert, answer:
+
+1. **Source:** which sensor, agent, channel, parser and rule produced it?
+2. **Event:** can you locate the original raw record, not just the alert card?
+3. **Asset:** which device, owner, network segment and business service are involved?
+4. **Identity:** which account, role, session and source address are involved?
+5. **Time:** what is the source time, timezone, ingestion time and possible clock drift?
+6. **Behaviour:** what happened before and after the event, and what benign explanation exists?
+7. **Decision:** what is known, what remains unknown, what is the impact, and who owns the next action?
+
+### Priority is not the same as alert severity
+
+A SIEM vendor severity is a property of its rule. Case priority should also consider the actual asset and business context. Use the following classroom scheme as a consistent exercise, not as a substitute for an employer's incident policy:
+
+| Priority | Typical interpretation | Required analyst action |
+|---|---|---|
+| P1 Critical | Credible ongoing compromise of a critical service, privileged identity or safety-critical system | Immediate escalation to incident lead; preserve evidence and follow the approved response plan |
+| P2 High | Strong evidence of harmful activity or significant exposure, but no confirmed critical-service impact | Prompt investigation and escalation to the service/security owner |
+| P3 Medium | Suspicious or policy-relevant activity with limited known impact or material uncertainty | Investigate during the current shift and document gaps |
+| P4 Low | Informational, low-impact or likely benign activity requiring a record or tuning | Document, close or tune after validation |
+
+A high alert count does not automatically mean high priority. One credible event on a domain controller may deserve more attention than many failed logons on an isolated practice VM.
+
+## Lesson 1 — Validate an alert and reconstruct the first timeline
+
+### Command walkthrough — confirm the analyst host and source data
+
+On the analyst VM:
 
 ~~~bash
+date -u --iso-8601=seconds
+timedatectl status
+hostnamectl
+ip -br addr
+~~~
+
+- date -u records UTC wall-clock time. --iso-8601=seconds selects an unambiguous timestamp format.
+- timedatectl status reports timezone and time synchronisation details.
+- hostnamectl identifies the analyst workstation.
+- ip -br addr lists addresses in brief form. It does not scan the network.
+
+On the Linux endpoint under investigation, inspect the source journal without changing it:
+
+~~~bash
+hostnamectl
+date -u --iso-8601=seconds
+journalctl --utc --since "30 minutes ago" --no-pager
 journalctl -u ssh --since "30 minutes ago" --no-pager
 last -ai | head -n 20
 who
 ~~~
 
-- journalctl -u ssh filters the system journal to the SSH service.
-- --since bounds the time window.
-- last -ai displays recent login history and remote host addresses when recorded.
-- who shows current logged-in sessions.
+- --utc displays timestamps in UTC.
+- --since "30 minutes ago" bounds the query.
+- --no-pager prints directly instead of opening an interactive pager.
+- -u ssh filters records from the SSH service unit. Some distributions name it sshd; check the actual unit with systemctl list-units.
+- last -a includes the remote host column and -i displays numeric addresses where available.
+- who displays currently logged-in sessions.
 
-Actual fields and log retention depend on the endpoint's SSH service, logging configuration and system time. If the service unit is sshd rather than ssh, query the actual unit shown by systemctl.
+On Windows CQ-WIN01, inspect recent authentication records:
 
-### Guided practical
+~~~powershell
+hostname
+Get-Date -Format o
+Get-TimeZone
+Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4624,4625} -MaxEvents 30 |
+  Select-Object TimeCreated,Id,MachineName,Message
+~~~
 
-Create three synthetic SSH failures and one successful test login to your isolated Linux VM. Use the endpoint's actual logs to identify timestamps, username and remote address. Mark the success as a separate event and explain why it changes the investigation priority.
+- Get-Date -Format o prints an ISO 8601 timestamp.
+- Get-TimeZone identifies the configured time zone.
+- Get-WinEvent filters the Security channel by event IDs 4624 and 4625.
+- -MaxEvents bounds the result set.
+- Select-Object chooses the most relevant fields for the first review.
 
-### Independent task
+A 4624 event is a successful logon and 4625 is a failed logon. Inspect the logon type, target account, source address and status/substatus in the raw event. The event IDs alone do not tell you whether the activity was authorised.
 
-Write triage notes for a hypothetical alert with missing source IP and a host whose time is five minutes behind the SIEM. Identify the missing data and explain how to avoid a false timeline.
+### Worked triage example
 
-## Lesson 2 — Severity, escalation and case management
+Suppose the dashboard shows:
+- several failed logons for cq-ir-demo;
+- one later successful logon;
+- a process event on the same host;
+- a DNS event from a second endpoint.
 
-Severity should reflect evidence, asset criticality, exposure, identity privilege, confidence and likely impact. A high number of events on a test VM may be low business impact; one event on a domain controller may require urgent escalation. Do not equate alert count with risk.
+That sequence is a hypothesis, not proof of compromise. The analyst must verify:
+- the events come from the same host and identity;
+- the source IP is accurate and not a proxy/NAT address;
+- the process event belongs to the same logon session;
+- the DNS event is causally related rather than merely close in time;
+- the account belongs to the lab and not a real person;
+- clocks and ingestion delays are understood.
 
-A case record should include:
-- case ID, analyst, opened time and current status;
-- alert source, rule name/version and raw event reference;
-- affected asset/user and business context;
-- investigation questions and actions;
-- evidence source, collection time and hashes;
-- findings, confidence, assumptions and unknowns;
-- escalation/containment approval and decision;
-- closure reason and lessons learned.
+### Guided practical — trace one alert to source evidence
 
-### Guided practical
+Use the synthetic incident records in labs/soc/incident-scenario/synthetic-events.jsonl and the live endpoints only where the practical explicitly asks.
 
-Create a case for the lab SSH test. Add a timeline with each failure and success, document the account and source address, assign a priority with justification and state whether containment is necessary. Because the target is your training VM, the response can be controlled; do not apply that decision automatically to a production host.
+1. Open one event from the JSONL file and record its event_id, timestamp, host, account and event_type.
+2. Find the matching source record on the actual VM only if that event came from a live test. The synthetic file does not represent real endpoint telemetry.
+3. Record source time and timezone separately from ingestion time.
+4. Identify one benign explanation that could produce the same event.
+5. Decide what extra event or data source would strengthen or disprove the hypothesis.
 
-## Lesson 3 — Correlation and evidence-led handoff
+### Evidence classification
+
+Mark each statement in your notes with one of these labels:
+- **Observed:** directly present in a raw event, packet or file.
+- **Corroborated:** independently supported by more than one source.
+- **Inferred:** a logical interpretation based on the available facts.
+- **Unverified:** plausible but not yet supported.
+- **Unknown:** evidence is unavailable or insufficient.
+
+Never rewrite an inference as an observed fact.
+
+## Lesson 2 — Prioritise, open a case and perform controlled triage
+
+### Case record fields
+
+A useful case record includes:
+- case ID, analyst, opened time, current status and priority;
+- alert name, rule ID/version, source and detection time;
+- asset identifier, hostname, owner, business function and exposure;
+- account, role, session and source/destination address;
+- original event references and evidence hashes;
+- investigation questions, actions and results;
+- confirmed facts, hypotheses, unknowns and benign explanations;
+- decision owner, escalation path and containment approval;
+- remediation, retest, closure reason and lessons learned.
+
+### Command walkthrough — collect only the evidence window
+
+On Linux, create a small evidence export without altering the source journal:
+
+~~~bash
+umask 077
+mkdir -p evidence/CQ-TRIAGE-001/original
+journalctl --utc --since "2026-12-30 08:00:00" --until "2026-12-30 08:30:00" --output=short-iso-precise > evidence/CQ-TRIAGE-001/original/linux-window.log
+sha256sum evidence/CQ-TRIAGE-001/original/linux-window.log
+stat evidence/CQ-TRIAGE-001/original/linux-window.log
+~~~
+
+Replace the example time window with the actual case interval. umask 077 creates owner-only files by default. The export is a copy of selected records, not the original journal database. Hash the export and record the acquisition time.
+
+On Windows, export the relevant channel without clearing it:
+
+~~~powershell
+New-Item -ItemType Directory -Path C:\CQ-TRIAGE-001 -Force
+wevtutil epl Security C:\CQ-TRIAGE-001\Security.evtx /ow:true
+Get-FileHash C:\CQ-TRIAGE-001\Security.evtx -Algorithm SHA256
+~~~
+
+wevtutil epl exports an Event Log channel to EVTX. /ow:true permits overwriting an earlier export file. It does not clear the Security log. Never use wevtutil cl for this exercise.
+
+### Guided practical — case cq-ir-demo
+
+Use cq-linux-target and the synthetic account cq-ir-demo. Do not create this account on your daily Kali host.
+
+1. Confirm the hostname and VM identity.
+2. Generate one failed login and one successful login using the lab's own test account.
+3. Inspect the journal/authentication records.
+4. Create a case record and assign P3 or another priority with a written reason.
+5. Check whether any successful logon is followed by a sudo action or new process.
+6. Record evidence gaps, such as missing auditd records or missing source IP.
+7. Recommend one next action and name the role that must approve it.
+
+Do not disable the account during this lesson. The account-lock action is covered separately in the Incident Response module.
+
+### Case status and escalation
+
+Use explicit case states so another analyst can understand what remains:
+- New: alert not yet validated.
+- Triage: source and context being checked.
+- Investigating: a hypothesis is being tested across sources.
+- Escalated: a decision or specialist action is required.
+- Contained: an approved containment action has been completed and verified.
+- Remediating: root cause is being corrected.
+- Monitoring: recovery is complete but recurrence is being watched.
+- Closed: evidence, decision and closure reason are recorded.
+
+A closed case must still preserve its evidence references and lessons. Do not close a case merely because the alert stopped firing; the source may have stopped reporting.
+
+## Lesson 3 — Correlate events and hand over the case
 
 ### Technical model
 
-Correlation combines events from multiple sources using entities and time. A common analytic joins authentication, process creation and network connection events by host, user, process ID or session. Correlation requires field normalisation and clock-awareness. Similar usernames on different systems are not necessarily the same identity.
+Correlation uses stable context:
+- hostname or agent ID;
+- user or security identifier;
+- process GUID or PID plus creation time;
+- source/destination address and port;
+- session/logon ID;
+- event time and timezone;
+- request ID, transaction ID or trace ID where available.
+
+PID values can be reused. Similar usernames on different systems may represent different identities. IP addresses may be shared through NAT or proxies. Correlation should retain the original field values so an analyst can audit the join.
+
+### Command walkthrough — inspect a process tree and listening sockets
+
+On Linux cq-linux-target:
+
+~~~bash
+ps -eo pid,ppid,user,lstart,cmd --forest | head -n 40
+ss -tupna
+systemctl --type=service --state=running --no-pager
+~~~
+
+- ps -e selects all processes; -o chooses columns; --forest draws the parent/child tree.
+- ss -tupna lists TCP/UDP sockets, numeric addresses and all states; process information may require sudo.
+- systemctl lists running service units.
+
+Use these outputs as a live triage snapshot. They are not historical records. Record the acquisition time.
+
+### Guided practical — evidence-led handoff
+
+Prepare a handoff containing:
+1. case ID and priority;
+2. one-sentence incident question;
+3. affected endpoint and synthetic account;
+4. a five-row UTC timeline with the original source time preserved;
+5. the strongest confirmed fact;
+6. the leading hypothesis and one benign alternative;
+7. missing telemetry and the next evidence request;
+8. the next action, responsible role and approval required.
+
+A receiving analyst should be able to continue the investigation without asking you to explain what your notes meant.
 
 ### Independent task
 
-Correlate an SSH logon with a subsequent sudo action and process execution on your Linux target. If you lack auditd or process telemetry, state that limitation rather than inventing the missing event.
+Build a timeline from one Linux authentication event, one sudo/audit event and one process event. If you lack one of these sources, show the gap and propose how to enable the appropriate telemetry. Do not invent a missing row.
 
 ### Defensive connection
 
-Penetration tests provide known activity that can validate triage quality. The SOC should identify which events were collected, which were missing and whether the rule would have produced a useful alert.
+The Penetration Testing path produces known activity through Nmap, SSH, Linux permission changes, Windows/AD actions, wireless assessment and web testing. The SOC analyst should trace those actions through the correct source, parser, query and case workflow. The aim is not to label every test as malicious; it is to identify what happened and explain the security context.
 
 ### Evidence and cleanup
 
-Keep redacted case notes and event references. Do not save real credentials. If you changed an account or service during the exercise, restore the original state and record the verification.
+Keep redacted case notes, original event references, export hashes, query text, tool versions and final decision. Do not store passwords, cookies, private keys or unrelated personal records. Remove only temporary exports when the retention/cleanup plan allows it. Preserve original source logs.
+
+## Independent task — full alert-triage assessment
+
+Using a new synthetic scenario or a known benign Pentest action, submit:
+- alert/source/asset/identity summary;
+- raw event and parser field comparison;
+- UTC timeline with time zone notes;
+- priority and justification;
+- a false-positive hypothesis;
+- missing telemetry;
+- next action, decision owner and escalation path;
+- closure criteria and evidence retention plan.
+
