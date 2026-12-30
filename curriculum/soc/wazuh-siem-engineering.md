@@ -34,6 +34,11 @@ The supported components and installation workflow change by release. Choose a v
 
 ## Lesson 1 — Size and isolate the SOC deployment
 
+### Command walkthrough — measure the SOC VM before deployment
+
+Run these checks inside the dedicated SOC VM before installing components. They report local capacity, interfaces and time; they do not install or modify the SIEM. Save the actual output as your preflight evidence and compare it with the selected Wazuh release's official requirements.
+
+
 ### Preflight — SOC VM
 
 ~~~bash
