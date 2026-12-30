@@ -386,6 +386,7 @@ finally {
     Remove-Variable plainToken,secureToken -ErrorAction SilentlyContinue
 }
 
+Stop-Service -Name WazuhSvc -ErrorAction SilentlyContinue
 & "C:\Program Files (x86)\ossec-agent\wazuh-agent-auth.exe" --token-file $tokenPath
 Remove-Item -LiteralPath $tokenPath -Force
 Start-Service -Name WazuhSvc
@@ -413,6 +414,56 @@ Test-NetConnection -ComputerName SOC_LAB_IP -Port 1517
 ~~~
 
 These commands test routing and TCP connectivity. They do not prove the certificate or token is accepted. A successful TCP connection followed by enrollment failure usually points to token, certificate SAN, identity or agent-version issues rather than simple routing.
+
+### 2.5 Configure the Windows Sysmon event channel
+
+The Windows agent collects the Application, Security and System event channels by default. Sysmon and PowerShell Operational are additional channels and must be configured explicitly. This practical adds Sysmon so the later process-creation test can be proved at source and in Wazuh.
+
+On CQ-WIN01, download Sysmon from the official Microsoft Sysinternals page. Extract it into a dedicated folder and verify the executable's digital signature before running it:
+
+~~~powershell
+Get-AuthenticodeSignature .\Sysmon64.exe |
+  Format-List Status,StatusMessage,SignerCertificate
+~~~
+
+The status must be Valid and the signer must be Microsoft. Install Sysmon with its default configuration on this disposable VM:
+
+~~~powershell
+.\Sysmon64.exe -accepteula -i
+Get-Service Sysmon64
+Get-WinEvent -ListLog "Microsoft-Windows-Sysmon/Operational"
+~~~
+
+The service must be running and the event channel must exist. If Sysmon is already installed, inspect its current configuration first; do not overwrite a configuration you need for another lab.
+
+Back up the Wazuh agent configuration before editing:
+
+~~~powershell
+$agentConfig = "C:\Program Files (x86)\ossec-agent\ossec.conf"
+Copy-Item $agentConfig "$agentConfig.cyberquest-backup"
+notepad $agentConfig
+~~~
+
+Add this block inside the existing top-level ossec_config element. Do not create a second root element and do not remove existing channels:
+
+~~~xml
+<localfile>
+  <location>Microsoft-Windows-Sysmon/Operational</location>
+  <log_format>eventchannel</log_format>
+</localfile>
+~~~
+
+Save the file, restart the Wazuh agent and verify that its log collector has opened the exact channel:
+
+~~~powershell
+Restart-Service -Name WazuhSvc
+Get-Service WazuhSvc
+Select-String -Path "C:\Program Files (x86)\ossec-agent\ossec.log" -Pattern "Analyzing event log: 'Microsoft-Windows-Sysmon/Operational'"
+~~~
+
+Expected observation: the Wazuh agent log reports that it is analysing the Microsoft-Windows-Sysmon/Operational channel. This proves local collection has started; it does not yet prove events are arriving in the indexer. Verify an actual event in Lesson 3.
+
+If the channel does not appear, check that Sysmon is installed, the channel exists, the XML block is inside the existing root element and the Wazuh service restarted successfully.
 
 ## Lesson 3 — Prove telemetry, create an investigation and clean up
 
@@ -461,17 +512,22 @@ sudo tail -n 5 /var/log/cyberquest-lab.jsonl
 
 The source file is the ground-truth record. Search for the marker in Wazuh and compare the host and timestamp. If it is missing, inspect /var/ossec/logs/ossec.log, confirm that the XML block is inside the correct element, and check the agent restart. Do not claim successful ingestion until the indexed event is visible.
 
-### 3.3 Generate a harmless Windows event
+### 3.3 Generate and verify a harmless Windows process event
 
-On CQ-WIN01, open PowerShell as the normal lab user:
+On CQ-WIN01, open PowerShell as the normal lab user and generate a unique marker through the Windows command processor:
 
 ~~~powershell
-Write-EventLog -LogName Application -Source "Windows PowerShell" -EventId 1001 -EntryType Information -Message "CQ-WAZUH-TRAINING-MARKER windows endpoint check"
-Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1001} -MaxEvents 3 |
+Start-Process -FilePath "$env:WINDIR\System32\cmd.exe" -ArgumentList "/c","echo CQ-WAZUH-TRAINING-MARKER windows endpoint check" -Wait -NoNewWindow
+Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; Id=1} -MaxEvents 50 |
+  Where-Object { $_.Message -match "CQ-WAZUH-TRAINING-MARKER" } |
   Select-Object TimeCreated,ProviderName,Id,Message
 ~~~
 
-If the built-in source rejects a custom event ID on your Windows version, use a harmless PowerShell command and find its process-creation event instead. Do not change audit policy on a host outside the lab. Record the local source event first, then search for the corresponding event in Wazuh. Exact fields depend on Windows audit/Sysmon configuration and Wazuh collection settings.
+Expected observation: a Sysmon Event ID 1 process-creation record whose command line contains the unique marker. If no source event appears, check Sysmon service status, the channel and the event time before troubleshooting Wazuh.
+
+In the Wazuh dashboard, open Explore then Discover, choose the wazuh-events-v5* data view if it is present in your release, and search for event.dataset: sysmon together with the marker text. Confirm that the event has the CQ-WIN01 host identity and a timestamp close to the source event. If the raw event is present in Event Viewer but absent from Wazuh, check the agent's Sysmon channel collection log, network connection, manager ingestion and indexer health.
+
+This positive marker proves the configured Sysmon event source reaches the SIEM only when the indexed record is visible. A running agent or a local Sysmon event by itself does not prove ingestion.
 
 ### 3.4 Compare raw event and indexed result
 
@@ -560,7 +616,11 @@ Create a deployment record containing:
 
 **Independent task:** repeat the event-ingestion proof after restarting only the Linux agent. Explain the difference between a service restart, a fresh enrollment and a new agent identity. Then produce a short SOC handover note stating which endpoints have verified telemetry, which are merely enrolled and which data sources remain unconfigured.
 
-After preserving your evidence, remove the temporary Linux JSONL test log and remove only the localfile block you added to the agent configuration. Restart the agent and verify that it is healthy. Keep the Wazuh agent package pinned while the manager is on this version; only remove the package hold when you deliberately plan a matched upgrade.
+After preserving your evidence:
+- remove the temporary Linux JSONL test log and the localfile block you added for it, then restart the Linux agent;
+- remove only the Sysmon localfile block you added to the Windows agent configuration, then restart the Windows agent;
+- uninstall Sysmon from CQ-WIN01 only if it was installed solely for this lesson, using the official Sysmon uninstall procedure;
+- verify both Wazuh agents are healthy and no temporary test file remains. Keep the Wazuh agent package pinned while the manager is on this version; only remove the package hold when you deliberately plan a matched upgrade.
 
 ## Security and data handling
 
