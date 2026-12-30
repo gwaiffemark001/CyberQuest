@@ -1,14 +1,14 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,".."),html=fs.readFileSync(path.join(root,"index.html"),"utf8"),worker=fs.readFileSync(path.join(root,"sw.js"),"utf8");
-for(const name of ["professional-academy.css","professional-academy-data.js","professional-academy.js","vendor/xterm/xterm.css"])assert.ok(html.includes(name));
+for(const name of ["professional-academy.css","professional-academy-data.js","professional-academy.js"])assert.ok(html.includes(name));
 assert.ok(!html.includes('src="app.js"'));assert.ok(!html.includes('src="career-paths.js"'));
-const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(scripts,["vendor/xterm/xterm.js","vendor/xterm/addon-fit.js","command-challenges.js","command-lab.js","professional-academy-data.js","professional-academy.js"]);
-assert.ok(scripts.includes("vendor/xterm/xterm.js") && scripts.includes("vendor/xterm/addon-fit.js"));
+const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(scripts,["professional-academy-data.js","professional-academy.js"],"Only the replacement academy entry point should load.");
+assert.ok(!scripts.some(s=>/command-challenges|command-lab|xterm|pyodide/i.test(s)),"Legacy terminal/simulator assets must not be loaded by the new academy.");
 const list=worker.match(/const APP_FILES = \[([\s\S]*?)\];/);assert.ok(list);
 const assets=[...list[1].matchAll(/"(\.\/[^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(assets).size,assets.length);
 const missing=assets.filter(a=>!fs.existsSync(path.join(root,a.replace(/^\.\//,""))));assert.deepEqual(missing,[], "Missing offline assets: "+missing.join(", "));
 assert.match(worker,/cyberquest-offline-academy-v22-r38/);
-for(const a of ["./index.html","./command-challenges.js","./command-lab.js","./professional-academy.js","./professional-academy-data.js","./professional-academy.css","./vendor/xterm/xterm.js","./vendor/xterm/addon-fit.js","./vendor/xterm/xterm.css","./README.md","./LEARNER_HANDBOOK.md","./PROFESSIONAL_ACADEMY.md","./LAB_EXECUTION_GUIDE.md","./labs/web-security-lab/app.py","./labs/ranges/office-network/compose.yaml","./labs/ranges/blue-team-incident/compose.yaml","./labs/windows-ad/README.md","./labs/professional-evidence/IR-2026-014/network/IR-2026-014.pcap"])assert.ok(assets.includes(a),"Required asset missing: "+a);
+for(const a of ["./index.html","./professional-academy.js","./professional-academy-data.js","./professional-academy.css","./README.md","./LEARNER_HANDBOOK.md","./PROFESSIONAL_ACADEMY.md","./LAB_EXECUTION_GUIDE.md","./labs/web-security-lab/app.py","./labs/ranges/office-network/compose.yaml","./labs/ranges/blue-team-incident/compose.yaml","./labs/windows-ad/README.md","./labs/wireless/README.md","./labs/wireless/portal.py","./labs/wireless/configs/evil-twin-open.conf","./labs/wireless/configs/dnsmasq-portal.conf","./labs/professional-evidence/IR-2026-014/network/IR-2026-014.pcap"])assert.ok(assets.includes(a),"Required asset missing: "+a);
 assert.match(worker,/new Request\(new URL\(file, self\.registration\.scope\), \{ cache: "reload" \}\)/);
 console.log("Offline asset checks passed: "+assets.length+" unique cached paths and the new academy entry point.");
