@@ -14,6 +14,11 @@ A private virtual network should allow the attacker VM, target VM and SOC sensor
 
 ## Lesson 1 — Inspect virtualisation readiness
 
+
+### Command walkthrough
+
+Run the following examples only in the named Windows VM, Linux target VM or Kali hypervisor context. Confirm the hostname/domain or VM identity first. Interpret the output in the context of your actual build; do not assume a successful query proves a security condition without validating permissions and configuration.
+
 ### Kali host — read-only checks
 
 ```bash

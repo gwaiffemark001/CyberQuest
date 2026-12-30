@@ -14,6 +14,11 @@ A Python venv separates the project's dependencies from Kali's system Python. It
 
 ## Lesson 1 — Requests, HTTP clients and safe automation
 
+
+### Command walkthrough
+
+Run each example in the environment named by the lesson. Confirm the machine identity and target before execution. Read the options, run one command at a time, and record the actual output; do not broaden the target scope to resolve an error.
+
 Install in the active venv:
 
 ```bash
@@ -114,6 +119,11 @@ Do not upload customer EVTX, PCAP or authentication logs to public analysis site
 ### Independent task
 
 Build a script that accepts a PCAP or EVTX filename, validates the extension, hashes the original, extracts a small summary into a new output file and logs parse failures. Add tests for missing files, invalid input and malformed records.
+
+
+### Guided practical
+
+Start your own Juice Shop instance using the lab guide. Run the Requests example against `http://127.0.0.1:3000/`, record its actual status code and content type, and compare the result with a browser request to the same local page. Then save a short response summary without cookies, tokens or personal data. Stop if the URL is not loopback or the local service is not the CyberQuest target.
 
 ### Defensive connection
 

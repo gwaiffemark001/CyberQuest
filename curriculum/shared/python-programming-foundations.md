@@ -14,6 +14,11 @@ A security script should be predictable and observable. Validate input, make err
 
 ## Lesson 1 — Interpreter, data types and control flow
 
+
+### Command walkthrough
+
+Run each example in the environment named by the lesson. Confirm the machine identity and target before execution. Read the options, run one command at a time, and record the actual output; do not broaden the target scope to resolve an error.
+
 ### Create a virtual environment
 
 ```bash

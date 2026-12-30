@@ -20,6 +20,11 @@ These components may be installed on one small evaluation node or distributed ac
 
 ## Lesson 1 — Plan the SIEM deployment
 
+
+### Command walkthrough
+
+Run each check in the environment named by the lesson. Confirm the endpoint, sensor and capture source before execution. Compare service state with actual event ingestion, and distinguish a missing alert from a missing sensor, absent event source or rule that did not match. Preserve the original evidence file.
+
 ### Preflight — SOC VM
 
 ~~~bash

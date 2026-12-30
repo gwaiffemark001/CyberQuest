@@ -16,6 +16,11 @@ CIDR notation expresses a network prefix. For IPv4, a /24 has 24 network bits an
 
 ## Lesson 1 — Interfaces, addresses, routes and subnet reasoning
 
+
+### Command walkthrough
+
+Run each example in the environment named by the lesson. Confirm the machine identity and target before execution. Read the options, run one command at a time, and record the actual output; do not broaden the target scope to resolve an error.
+
 ### Command walkthrough — Kali host
 
 ```bash
@@ -91,6 +96,15 @@ tshark -r capture.pcapng -Y 'tcp.flags.syn == 1 && tcp.flags.ack == 0'
 ### Guided practical
 
 Capture a local TCP connection, identify the SYN/SYN-ACK/ACK sequence and follow the stream. Record what you can see and what remains encrypted under TLS.
+
+
+### Independent task
+
+On the private CyberQuest VM network, capture one connection from Kali to a service on your disposable target. Identify the route, source/destination address, transport protocol, destination port and TCP handshake. Then calculate the target subnet's network and broadcast address independently. Do not scan any address that is not explicitly listed in your lab inventory.
+
+### Evidence and cleanup
+
+Record the interface, route, filter, capture start/end time and timezone, packet count and interpretation. Hash the PCAP with `sha256sum`, store it in your private evidence directory and redact any unrelated identifiers before creating a portfolio copy. Stop tcpdump/TShark and remove temporary captures only after preserving the evidence required by the exercise.
 
 ### Defensive connection
 

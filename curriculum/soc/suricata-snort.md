@@ -16,6 +16,11 @@ A signature usually contains an action, protocol, source/destination address/por
 
 ## Lesson 1 — Understand sensor placement and capture source
 
+
+### Command walkthrough
+
+Run each check in the environment named by the lesson. Confirm the endpoint, sensor and capture source before execution. Compare service state with actual event ingestion, and distinguish a missing alert from a missing sensor, absent event source or rule that did not match. Preserve the original evidence file.
+
 ### Check installed tools — Kali host
 
 ~~~bash

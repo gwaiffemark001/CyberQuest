@@ -16,6 +16,11 @@ SSH provides encrypted remote access. The client authenticates the server using 
 
 ## Lesson 1 — APT, package versions and service state
 
+
+### Command walkthrough
+
+Run each example in the environment named by the lesson. Confirm the machine identity and target before execution. Read the options, run one command at a time, and record the actual output; do not broaden the target scope to resolve an error.
+
 ### Command walkthrough — Kali host, read-only first
 
 ```bash
@@ -95,6 +100,11 @@ Do not expose SSH to a public interface to complete this exercise. Keep the targ
 ### Controlled break/fix
 
 On the disposable target only, change an SSH setting using a configuration backup, validate syntax with `sshd -t`, restart only after syntax passes, and confirm a new login from a second terminal before closing the existing session. Restore the original configuration if authentication fails. Never perform this exercise on your daily Kali host.
+
+
+### Independent task
+
+On the disposable target VM, compare password and public-key SSH authentication without changing the Kali host. Record the server host-key fingerprint from the VM console, verify it on the client, then document the difference between server identity verification and user authentication. Finish by showing that your private key remains on Kali and that the target account has only the intended group membership.
 
 ### Defensive connection
 

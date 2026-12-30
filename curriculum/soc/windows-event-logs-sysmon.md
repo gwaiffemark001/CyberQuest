@@ -14,6 +14,11 @@ Sysmon is a Windows system service and device driver that logs detailed system a
 
 ## Lesson 1 — Discover channels and query events
 
+
+### Command walkthrough
+
+Run the examples in the named environment and verify the machine, interface, target and authorisation before execution. Read each option before running it. Expected values depend on the VM and tool versions; record what actually happened and stop if the command reaches an unexpected system.
+
 ### PowerShell — Windows target VM
 
 ~~~powershell
