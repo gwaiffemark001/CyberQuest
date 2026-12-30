@@ -23,6 +23,9 @@ jobs:
         run: |
           bash -n labs/linux-target/provision-lab.sh
           bash -n labs/windows-ad/create-vms.sh
+          bash -n labs/pivoting/prepare-network.sh
+          bash -n labs/pivoting/attach-pivot-interface.sh
+          bash -n labs/pivoting/host-guard.sh
       - name: Run Python lab and curriculum tests
         run: python -m unittest discover -s tests -v
       - name: Check learner application JavaScript
