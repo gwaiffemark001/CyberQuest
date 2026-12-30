@@ -106,15 +106,15 @@
       "sections": [
         {
           "id": "foundation-assessment-methods-lesson-1",
-          "title": "How a professional security assessment is planned"
+          "title": "Plan a security test before you start"
         },
         {
           "id": "foundation-assessment-methods-lesson-2",
-          "title": "Scope, rules of engagement and safe test design"
+          "title": "Keep evidence safe and explain what it proves"
         },
         {
           "id": "foundation-assessment-methods-lesson-3",
-          "title": "Evidence integrity, severity and report structure"
+          "title": "Choose safe tests and explain how serious a problem is"
         }
       ],
       "checkpoint": {
@@ -150,15 +150,15 @@
       "sections": [
         {
           "id": "foundation-linux-shell-lesson-1",
-          "title": "The Linux model, terminal, shell and command grammar"
+          "title": "Terminal, shell, commands and paths"
         },
         {
           "id": "foundation-linux-shell-lesson-2",
-          "title": "Filesystem navigation, files, streams and text tools"
+          "title": "Files, streams, quoting, redirection and text processing"
         },
         {
           "id": "foundation-linux-shell-lesson-3",
-          "title": "Users, groups, permissions, processes and repair"
+          "title": "Permissions, users, processes and safe repair"
         }
       ],
       "checkpoint": {
@@ -196,15 +196,15 @@
       "sections": [
         {
           "id": "foundation-linux-admin-lesson-1",
-          "title": "APT, package provenance, services and systemd"
+          "title": "Set up an SSH server on a Linux device"
         },
         {
           "id": "foundation-linux-admin-lesson-2",
-          "title": "SSH keys, host verification and remote administration"
+          "title": "Verify host identity and connect with an SSH key"
         },
         {
           "id": "foundation-linux-admin-lesson-3",
-          "title": "Logs, firewall controls, network services and hardening"
+          "title": "Access Windows and Android devices, transfer files and forward one service"
         }
       ],
       "checkpoint": {
@@ -240,15 +240,15 @@
       "sections": [
         {
           "id": "foundation-networking-lesson-1",
-          "title": "Ethernet, ARP, IPv4/IPv6, CIDR and subnet calculations"
+          "title": "Interfaces, addresses, routes and subnet reasoning"
         },
         {
           "id": "foundation-networking-lesson-2",
-          "title": "Routing, TCP/UDP, DNS, DHCP, ports and firewalls"
+          "title": "DNS, TCP/UDP, ports and service reachability"
         },
         {
           "id": "foundation-networking-lesson-3",
-          "title": "TLS, packet capture, Wireshark filters and interpretation"
+          "title": "Capture and interpret real packets"
         }
       ],
       "checkpoint": {
@@ -287,15 +287,15 @@
       "sections": [
         {
           "id": "foundation-python-lesson-1",
-          "title": "Interpreter, variables, types, collections and control flow"
+          "title": "Interpreter, virtual environments, data types and control flow"
         },
         {
           "id": "foundation-python-lesson-2",
-          "title": "Functions, modules, exceptions, files, JSON/CSV and regex"
+          "title": "Functions, files, JSON, CSV and exceptions"
         },
         {
           "id": "foundation-python-lesson-3",
-          "title": "Command-line tools, logging, testing and packaging"
+          "title": "Command-line tools, bytes, hashes, subprocesses and tests"
         }
       ],
       "checkpoint": {
@@ -331,15 +331,15 @@
       "sections": [
         {
           "id": "foundation-python-libraries-lesson-1",
-          "title": "HTTP automation with Requests and structured data processing"
+          "title": "Requests, HTTP clients and safe automation"
         },
         {
           "id": "foundation-python-libraries-lesson-2",
-          "title": "Packet parsing with Scapy and PyShark; PCAP and protocol fields"
+          "title": "Scapy and PyShark for packet analysis"
         },
         {
           "id": "foundation-python-libraries-lesson-3",
-          "title": "EVTX parsing, hashing, safe subprocesses and tests"
+          "title": "EVTX parsing, event data and evidence-safe processing"
         }
       ],
       "checkpoint": {
@@ -373,15 +373,15 @@
       "sections": [
         {
           "id": "foundation-web-http-lesson-1",
-          "title": "Browser-to-server flow, HTTP requests, responses and TLS"
+          "title": "Understand requests, responses, methods and status codes"
         },
         {
           "id": "foundation-web-http-lesson-2",
-          "title": "Cookies, sessions, authentication, authorization and browser boundaries"
+          "title": "Headers, content types, cookies, sessions and TLS"
         },
         {
           "id": "foundation-web-http-lesson-3",
-          "title": "REST APIs, JSON, tokens, CORS, CSRF and security testing"
+          "title": "Browser origins, CORS, CSRF and JSON APIs"
         }
       ],
       "checkpoint": {
@@ -416,15 +416,15 @@
       "sections": [
         {
           "id": "foundation-windows-ad-lesson-1",
-          "title": "Windows security model, users, groups, services, ACLs and registry"
+          "title": "Identify Windows, users, groups and file permissions"
         },
         {
           "id": "foundation-windows-ad-lesson-2",
-          "title": "PowerShell object pipeline, event logs and process inspection"
+          "title": "Services, Registry and Windows Event Logs"
         },
         {
           "id": "foundation-windows-ad-lesson-3",
-          "title": "AD DS, DNS, LDAP, Kerberos, Group Policy and trust"
+          "title": "AD DS, DNS, LDAP, Kerberos and Group Policy"
         }
       ],
       "checkpoint": {
@@ -459,15 +459,15 @@
       "sections": [
         {
           "id": "foundation-virtualization-lesson-1",
-          "title": "Host, attacker, target and SOC network separation"
+          "title": "Inspect virtualisation readiness and define the private network"
         },
         {
           "id": "foundation-virtualization-lesson-2",
-          "title": "VM snapshots, restore points, container lifecycle and resource limits"
+          "title": "Snapshots, storage and safe recovery"
         },
         {
           "id": "foundation-virtualization-lesson-3",
-          "title": "Preflight, rollback, evidence capture and lab teardown"
+          "title": "Container lifecycle and resource planning"
         }
       ],
       "checkpoint": {
@@ -501,15 +501,15 @@
       "sections": [
         {
           "id": "pentest-methodology-lesson-1",
-          "title": "Pre-engagement, scope, ROE, objectives and test windows"
+          "title": "Establish scope and build the first inventory"
         },
         {
           "id": "pentest-methodology-lesson-2",
-          "title": "Passive reconnaissance, asset ownership and attack-surface mapping"
+          "title": "Passive intelligence, DNS and HTTP surface mapping"
         },
         {
           "id": "pentest-methodology-lesson-3",
-          "title": "Active discovery, validation and reproducible hypotheses"
+          "title": "Bounded active discovery and reporting"
         }
       ],
       "checkpoint": {
@@ -542,15 +542,15 @@
       "sections": [
         {
           "id": "pentest-nmap-lesson-1",
-          "title": "Host discovery, ARP/ICMP/TCP probes and target selection"
+          "title": "Host discovery and target selection"
         },
         {
           "id": "pentest-nmap-lesson-2",
-          "title": "TCP/UDP states, scan behaviour, timing and output"
+          "title": "TCP/UDP port scanning and state interpretation"
         },
         {
           "id": "pentest-nmap-lesson-3",
-          "title": "Version detection, NSE, OS guesses and evidence correlation"
+          "title": "Version detection, OS fingerprinting, NSE and evidence output"
         }
       ],
       "checkpoint": {
@@ -587,15 +587,15 @@
       "sections": [
         {
           "id": "pentest-service-enumeration-lesson-1",
-          "title": "SSH, TLS and DNS evidence"
+          "title": "SSH, TLS and DNS"
         },
         {
           "id": "pentest-service-enumeration-lesson-2",
-          "title": "SMB and LDAP enumeration boundaries"
+          "title": "SMB and LDAP in the CyberQuest AD lab"
         },
         {
           "id": "pentest-service-enumeration-lesson-3",
-          "title": "Databases, other services and evidence interpretation"
+          "title": "Database and additional service enumeration"
         }
       ],
       "checkpoint": {
@@ -630,15 +630,15 @@
       "sections": [
         {
           "id": "pentest-web-testing-lesson-1",
-          "title": "Proxy, browser scope, request anatomy and Repeater workflows"
+          "title": "Configure a proxy and understand HTTP requests"
         },
         {
           "id": "pentest-web-testing-lesson-2",
-          "title": "Content discovery, rate control, response comparison and false positives"
+          "title": "Content discovery, authentication and session lifecycle"
         },
         {
           "id": "pentest-web-testing-lesson-3",
-          "title": "Authentication, authorisation, sessions and API testing"
+          "title": "Object/function authorisation, API validation and CORS"
         }
       ],
       "checkpoint": {
@@ -673,7 +673,7 @@
       "sections": [
         {
           "id": "pentest-vulnerabilities-lesson-1",
-          "title": "SQL injection, XSS and server-side input/output contexts"
+          "title": "SQL injection and cross-site scripting"
         },
         {
           "id": "pentest-vulnerabilities-lesson-2",
@@ -681,7 +681,7 @@
         },
         {
           "id": "pentest-vulnerabilities-lesson-3",
-          "title": "SSRF, XXE, IDOR/BOLA, business logic and safe proof"
+          "title": "SSRF, XXE and authorization failures"
         }
       ],
       "checkpoint": {
@@ -715,15 +715,15 @@
       "sections": [
         {
           "id": "pentest-credentials-lesson-1",
-          "title": "Password storage, salts, KDFs and MFA"
+          "title": "Prepare tools and generate a lab hash"
         },
         {
           "id": "pentest-credentials-lesson-2",
-          "title": "Offline hash auditing with lab-generated hashes"
+          "title": "Offline candidate auditing with John and Hashcat"
         },
         {
           "id": "pentest-credentials-lesson-3",
-          "title": "Online authentication validation, lockout and monitoring"
+          "title": "Online authentication, monitoring and account protection"
         }
       ],
       "checkpoint": {
@@ -757,15 +757,15 @@
       "sections": [
         {
           "id": "pentest-exploitation-lesson-1",
-          "title": "Advisory research, version/build and prerequisites"
+          "title": "Verify build and inspect a Metasploit module"
         },
         {
           "id": "pentest-exploitation-lesson-2",
-          "title": "Metasploit module types, options and side effects"
+          "title": "Reproduce the intentionally vulnerable Linux service"
         },
         {
           "id": "pentest-exploitation-lesson-3",
-          "title": "Session safety, impact validation, cleanup and retest"
+          "title": "Remediate and retest the root cause"
         }
       ],
       "checkpoint": {
@@ -800,15 +800,15 @@
       "sections": [
         {
           "id": "pentest-linux-privesc-lesson-1",
-          "title": "Identity, sudo and effective privilege"
+          "title": "Identity, sudo and filesystem permissions"
         },
         {
           "id": "pentest-linux-privesc-lesson-2",
-          "title": "SUID, capabilities, services, scheduled tasks and writable paths"
+          "title": "Find candidate escalation paths and prove their context"
         },
         {
           "id": "pentest-linux-privesc-lesson-3",
-          "title": "Controlled break/fix, remediation and verification"
+          "title": "Controlled break/fix, remediation and retest"
         }
       ],
       "checkpoint": {
@@ -843,15 +843,15 @@
       "sections": [
         {
           "id": "pentest-windows-ad-lesson-1",
-          "title": "Local Windows privilege and service/task ACLs"
+          "title": "Confirm the domain and discover its computers"
         },
         {
           "id": "pentest-windows-ad-lesson-2",
-          "title": "AD enumeration, LDAP, Kerberos, delegation and ACL relationships"
+          "title": "Read users, groups, computers and service names"
         },
         {
           "id": "pentest-windows-ad-lesson-3",
-          "title": "Validate a lab attack path, remediate and verify logs"
+          "title": "Understand Kerberos tickets and inspect delegation"
         }
       ],
       "checkpoint": {
@@ -885,15 +885,15 @@
       "sections": [
         {
           "id": "pentest-pivoting-lesson-1",
-          "title": "Pivot hosts, routes and trust boundaries"
+          "title": "Build the segmented range"
         },
         {
           "id": "pentest-pivoting-lesson-2",
-          "title": "SSH local and remote forwarding"
+          "title": "Prove the boundary and tunnel through SSH"
         },
         {
           "id": "pentest-pivoting-lesson-3",
-          "title": "SOCKS use, verification and tunnel cleanup"
+          "title": "Verify, report and clean up"
         }
       ],
       "checkpoint": {
@@ -931,15 +931,15 @@
       "sections": [
         {
           "id": "pentest-wireless-lesson-1",
-          "title": "802.11 frames, SSID/BSSID, channels and adapter modes"
+          "title": "Verify adapter capability and observe your own AP"
         },
         {
           "id": "pentest-wireless-lesson-2",
-          "title": "Owned-AP duplicate SSID, DHCP/DNS and client roaming"
+          "title": "Build the duplicate-SSID AP and controlled portal"
         },
         {
           "id": "pentest-wireless-lesson-3",
-          "title": "WPA2/WPA3, PMF, WPS, enterprise EAP and hardening"
+          "title": "WPS, WPA2/WPA3, EAP validation and detection"
         }
       ],
       "checkpoint": {
@@ -972,15 +972,15 @@
       "sections": [
         {
           "id": "pentest-reporting-lesson-1",
-          "title": "Finding structure, evidence, severity and business impact"
+          "title": "Create a reproducible finding"
         },
         {
           "id": "pentest-reporting-lesson-2",
-          "title": "Root-cause remediation, exceptions and retest"
+          "title": "Severity, remediation and retest"
         },
         {
           "id": "pentest-reporting-lesson-3",
-          "title": "Client-ready reporting, limitations and secure handover"
+          "title": "Executive communication, residual risk and closeout"
         }
       ],
       "checkpoint": {
@@ -1013,15 +1013,15 @@
       "sections": [
         {
           "id": "soc-operations-lesson-1",
-          "title": "Alert validation, context and triage"
+          "title": "Validate an alert and reconstruct the first timeline"
         },
         {
           "id": "soc-operations-lesson-2",
-          "title": "Severity, escalation and case management"
+          "title": "Prioritise, open a case and perform controlled triage"
         },
         {
           "id": "soc-operations-lesson-3",
-          "title": "Correlation and evidence-led handoff"
+          "title": "Correlate events and hand over the case"
         }
       ],
       "checkpoint": {
@@ -1057,15 +1057,15 @@
       "sections": [
         {
           "id": "soc-linux-telemetry-lesson-1",
-          "title": "Linux log sources, timestamps, rotation and retention"
+          "title": "Discover log sources and investigate authentication"
         },
         {
           "id": "soc-linux-telemetry-lesson-2",
-          "title": "SSH authentication, sudo and file change telemetry"
+          "title": "Auditd and privilege/file-change telemetry"
         },
         {
           "id": "soc-linux-telemetry-lesson-3",
-          "title": "Correlate identity, process and service events"
+          "title": "Correlate authentication, privilege and endpoint collection"
         }
       ],
       "checkpoint": {
@@ -1099,15 +1099,15 @@
       "sections": [
         {
           "id": "soc-windows-sysmon-lesson-1",
-          "title": "Security/System/PowerShell event channels"
+          "title": "Read Windows sign-in records and export evidence"
         },
         {
           "id": "soc-windows-sysmon-lesson-2",
-          "title": "Sysmon process, network, file and registry telemetry"
+          "title": "Enable limited process telemetry and install the CyberQuest Sysmon configuration"
         },
         {
           "id": "soc-windows-sysmon-lesson-3",
-          "title": "Build a process tree and validate telemetry coverage"
+          "title": "Send Windows events to Wazuh and build a timeline"
         }
       ],
       "checkpoint": {
@@ -1140,15 +1140,15 @@
       "sections": [
         {
           "id": "soc-network-analysis-lesson-1",
-          "title": "Capture planning, PCAP hashes and capture/display filters"
+          "title": "Plan, capture and preserve a PCAP"
         },
         {
           "id": "soc-network-analysis-lesson-2",
-          "title": "TCP/DNS/HTTP/TLS analysis with TShark and Wireshark"
+          "title": "Inspect packet fields, streams and protocol behaviour"
         },
         {
           "id": "soc-network-analysis-lesson-3",
-          "title": "Zeek logs and multi-source correlation"
+          "title": "Use Zeek metadata and correlate multiple sources"
         }
       ],
       "checkpoint": {
@@ -1182,15 +1182,15 @@
       "sections": [
         {
           "id": "soc-wazuh-siem-lesson-1",
-          "title": "Manager/indexer/dashboard architecture and data flow"
+          "title": "Size and isolate the SOC deployment"
         },
         {
           "id": "soc-wazuh-siem-lesson-2",
-          "title": "Agent enrolment, decoders and event normalisation"
+          "title": "Agent enrolment and prove ingestion"
         },
         {
           "id": "soc-wazuh-siem-lesson-3",
-          "title": "Search, correlation, data quality and rule health"
+          "title": "Search, detection rules and quality assurance"
         }
       ],
       "checkpoint": {
@@ -1224,15 +1224,15 @@
       "sections": [
         {
           "id": "soc-ids-suricata-lesson-1",
-          "title": "IDS/IPS modes and sensor placement"
+          "title": "Prepare the sensor and capture a known request"
         },
         {
           "id": "soc-ids-suricata-lesson-2",
-          "title": "Suricata rules, EVE JSON and protocol events"
+          "title": "Validate a Suricata signature and inspect EVE JSON"
         },
         {
           "id": "soc-ids-suricata-lesson-3",
-          "title": "Rule testing, false positives and coverage"
+          "title": "Tune, compare Snort and operate a passive sensor"
         }
       ],
       "checkpoint": {
@@ -1266,15 +1266,15 @@
       "sections": [
         {
           "id": "soc-threat-hunting-lesson-1",
-          "title": "IOC quality, intelligence lifecycle and confidence"
+          "title": "Evaluate and match indicators"
         },
         {
           "id": "soc-threat-hunting-lesson-2",
-          "title": "ATT&CK tactics/techniques and detection data sources"
+          "title": "Map behaviour and choose data sources"
         },
         {
           "id": "soc-threat-hunting-lesson-3",
-          "title": "Hypothesis, query, pivots and hunt limitations"
+          "title": "Execute and report a hypothesis-driven hunt"
         }
       ],
       "checkpoint": {
@@ -1308,15 +1308,15 @@
       "sections": [
         {
           "id": "soc-detection-engineering-lesson-1",
-          "title": "Sigma logsource, field mapping and conditions"
+          "title": "Build and convert a Sigma process-creation rule"
         },
         {
           "id": "soc-detection-engineering-lesson-2",
-          "title": "YARA strings, conditions and match interpretation"
+          "title": "Write and test YARA rules"
         },
         {
           "id": "soc-detection-engineering-lesson-3",
-          "title": "Unit tests, benign controls and deployment"
+          "title": "Tune, package and maintain detection content"
         }
       ],
       "checkpoint": {
@@ -1351,15 +1351,15 @@
       "sections": [
         {
           "id": "soc-dfir-lesson-1",
-          "title": "Acquisition, hashes and chain of custody"
+          "title": "Acquire evidence and establish chain of custody"
         },
         {
           "id": "soc-dfir-lesson-2",
-          "title": "Timeline construction and artifact limitations"
+          "title": "Examine disk evidence and construct timelines"
         },
         {
           "id": "soc-dfir-lesson-3",
-          "title": "Host triage, memory/disk evidence and defensible findings"
+          "title": "Analyse memory and report defensible findings"
         }
       ],
       "checkpoint": {
@@ -1395,15 +1395,15 @@
       "sections": [
         {
           "id": "soc-malware-triage-lesson-1",
-          "title": "Safe sample handling, hashes and provenance"
+          "title": "Acquire, identify and preserve a sample"
         },
         {
           "id": "soc-malware-triage-lesson-2",
-          "title": "Static indicators, imports and file structure"
+          "title": "Inspect PE/ELF structure, strings, imports and signatures"
         },
         {
           "id": "soc-malware-triage-lesson-3",
-          "title": "YARA/capa triage and escalation criteria"
+          "title": "YARA/capa, triage decisions and escalation"
         }
       ],
       "checkpoint": {
@@ -1437,15 +1437,15 @@
       "sections": [
         {
           "id": "soc-incident-response-lesson-1",
-          "title": "CSF 2.0-aligned preparation, detection and response"
+          "title": "Validate the alert, scope the incident and preserve evidence"
         },
         {
           "id": "soc-incident-response-lesson-2",
-          "title": "Containment choices, evidence preservation and eradication"
+          "title": "Contain, eradicate and recover safely"
         },
         {
           "id": "soc-incident-response-lesson-3",
-          "title": "Recovery validation, lessons learned and communication"
+          "title": "Communicate, close and improve"
         }
       ],
       "checkpoint": {
@@ -1479,15 +1479,15 @@
       "sections": [
         {
           "id": "soc-vulnerability-management-lesson-1",
-          "title": "Asset inventory, scan validation and evidence"
+          "title": "Inventory assets and validate scanner findings"
         },
         {
           "id": "soc-vulnerability-management-lesson-2",
-          "title": "Risk-based prioritisation and patch verification"
+          "title": "Prioritise, assign and remediate"
         },
         {
           "id": "soc-vulnerability-management-lesson-3",
-          "title": "End-to-end SOC investigation of Pentest telemetry"
+          "title": "End-to-end SOC vulnerability capstone"
         }
       ],
       "checkpoint": {
