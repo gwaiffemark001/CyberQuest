@@ -12,6 +12,35 @@ This is a real Linux guest intended for controlled break/fix exercises. It is no
 
 Do not proceed if your VM network is attached to the physical LAN or if you cannot restore a known-good snapshot.
 
+
+## Managed lifecycle with `vmctl.py`
+
+The repository includes `vmctl.py` to manage only the fixed `cq-linux-target` guest. It checks the real KVM/libvirt prerequisites, verifies that the named CyberQuest network explicitly uses `forward mode=none`, and refuses unexpected network interfaces, remote graphics listeners, other disk paths, non-qcow2 disks and backing chains. It does not run commands inside a guest and does not simulate VM operations.
+
+Run these commands on the **Kali hypervisor host**, from the CyberQuest repository root. Use your normal account when it has permission to access `qemu:///system`; prefix the command with `sudo` only if your host's libvirt permissions require it.
+
+```bash
+python3 labs/linux-target/vmctl.py preflight
+python3 labs/linux-target/vmctl.py create --iso "$HOME/Downloads/debian.iso" --memory-mib 3072 --vcpus 2 --disk-gib 20
+python3 labs/linux-target/vmctl.py status
+python3 labs/linux-target/vmctl.py start
+python3 labs/linux-target/vmctl.py shutdown
+python3 labs/linux-target/vmctl.py snapshot --name clean-install
+python3 labs/linux-target/vmctl.py restore --name clean-install
+```
+
+`create` requires an existing Linux `.iso` path and refuses to overwrite a VM or disk with the fixed name. It defines or starts only the non-forwarding CyberQuest network and creates one guest NIC, one dedicated qcow2 disk and a loopback-only SPICE console. Complete the guest operating-system installation in the VM console before taking the clean snapshot. If `virt-install` fails part-way through, inspect its output and the libvirt inventory before retrying; the manager deliberately does not delete partially created resources automatically.
+
+`status` reports the VM state, disk, attached interfaces and snapshots. `start` revalidates the guest topology before starting it. `shutdown` requests a graceful guest shutdown; run `status` again until the state is `shut off` before snapshotting or restoring. Snapshot creation and restore both require the guest to be shut off. Export any evidence needed for the lesson before restoring, because rollback discards post-snapshot changes.
+
+For permanent removal, first preserve evidence and verify the exact guest is shut off. This command requires both the exact domain name and an explicit disk-deletion flag:
+
+```bash
+python3 labs/linux-target/vmctl.py destroy --confirm-domain cq-linux-target --delete-disk
+```
+
+This permanently removes the `cq-linux-target` libvirt definition and its dedicated `/var/lib/libvirt/images/cq-linux-target.qcow2` disk. It deliberately leaves the shared `cyberquest-isolated` network in place. Do not run the destroy command if you are unsure which VM or disk it will remove.
+
 ## 1. Define and start the isolated network
 
 From the Kali host:

@@ -4,9 +4,9 @@
   "private": true,
   "description": "Offline guided Penetration Testing and SOC Academy. No browser shell.",
   "scripts": {
-    "check:js": "node --check app.js",
+    "check:js": "node --check app.js && node --check sw.js",
     "check:python": "python3 -m compileall -q launcher.py labs tests",
-    "test": "python3 -m compileall -q launcher.py labs tests && bash -n labs/linux-target/provision-lab.sh && python3 -m unittest discover -s tests -v && node --check app.js && node tests/test_app.js && node tests/test_curriculum.js",
+    "test": "python3 -m compileall -q launcher.py labs tests && bash -n labs/linux-target/provision-lab.sh && python3 -m unittest discover -s tests -v && node --check app.js && node --check sw.js && node tests/test_app.js && node tests/test_curriculum.js",
     "serve": "python3 launcher.py",
     "check:shell": "bash -n labs/linux-target/provision-lab.sh"
   },

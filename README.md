@@ -38,7 +38,7 @@ The two paths are deliberately connected. Where it makes sense, the SOC lessons 
 ## Practical environments
 
 - **Kali workstation:** your real dual-boot Kali installation and real Kali packages.
-- **Disposable Linux target VM:** a VM on a private host-only libvirt network; snapshots are used before state-changing exercises.
+- **Disposable Linux target VM:** a VM on a private host-only libvirt network; `labs/linux-target/vmctl.py` provides guarded preflight, create, start, graceful shutdown, snapshot, restore and explicitly confirmed destroy operations for the named Linux guest. It refuses unsupported hosts rather than simulating virtualization.
 - **Windows / Active Directory VMs:** Windows evaluation/licensed media you provide, on the isolated lab network.
 - **Local web targets:** OWASP Juice Shop and other intentionally vulnerable applications bound to loopback/private lab networks.
 - **Wireless lab:** your own spare AP/router, dedicated monitor/AP-capable adapter and dedicated test client. Never practise against a neighbour, school, employer or public network.

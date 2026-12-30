@@ -232,6 +232,32 @@ Complete this practical with cq-linux-target only:
 
 Use the exact virsh commands in Lesson 2. Do not delete the disk or redefine the network during this assessment.
 
+
+## Managed Linux target lifecycle — `vmctl.py`
+
+The repository's `labs/linux-target/vmctl.py` provides real, guarded libvirt lifecycle commands for `cq-linux-target`. This is not a simulator and it does not run commands inside the guest. Run it on the Kali hypervisor host from the repository root. It checks `/dev/kvm`, installed hypervisor tools, access to `qemu:///system`, the explicit no-forwarding network configuration, and the live guest's disk and NIC topology.
+
+```bash
+python3 labs/linux-target/vmctl.py preflight
+python3 labs/linux-target/vmctl.py create --iso "$HOME/Downloads/debian.iso" --memory-mib 3072 --vcpus 2 --disk-gib 20
+python3 labs/linux-target/vmctl.py status
+python3 labs/linux-target/vmctl.py start
+python3 labs/linux-target/vmctl.py shutdown
+python3 labs/linux-target/vmctl.py snapshot --name clean-install
+python3 labs/linux-target/vmctl.py restore --name clean-install
+```
+
+`create` accepts an existing `.iso` and bounded CPU, memory and disk values. It uses one NIC on `cyberquest-isolated`, one dedicated qcow2 disk and a SPICE listener on loopback. Complete the guest OS installation before creating a baseline snapshot. If the preflight reports unsupported hardware, missing packages or a libvirt permission problem, resolve that exact prerequisite; do not treat a simulated VM as a successful lab.
+
+`status` reports the guest state and snapshot inventory. `shutdown` requests a graceful guest shutdown. Confirm `State: shut off` using `status` before snapshot or restore; both operations refuse a running guest. Preserve evidence outside the guest before rollback. Snapshot support depends on the actual hypervisor/storage configuration, so verify the snapshot is listed and test a restore before relying on it.
+
+Permanent deletion is a separate, irreversible operation. It requires the exact fixed domain name and the explicit disk-deletion flag, and only proceeds when the guest is shut off:
+
+```bash
+python3 labs/linux-target/vmctl.py destroy --confirm-domain cq-linux-target --delete-disk
+```
+
+The manager removes only the `cq-linux-target` definition and its dedicated qcow2 disk. It does not remove the shared private network, other VMs or any other disk. Use `sudo` only when required by the host's libvirt permissions.
 ## Lesson 3 — Container lifecycle and resource planning
 
 ### 3.1 Compare the local Juice Shop container

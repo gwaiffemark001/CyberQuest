@@ -30,6 +30,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check learner application JavaScript
         run: node --check app.js
+      - name: Check service-worker JavaScript
+        run: node --check sw.js
       - name: Validate learner application contract
         run: node tests/test_app.js
       - name: Validate curriculum contract

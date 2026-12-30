@@ -40,6 +40,12 @@ virsh domstate cq-linux-target
 
 Reverting discards changes made after the snapshot. Preserve evidence first if the lesson requires it. Do not run snapshot commands against an unknown VM or production host.
 
+
+## Guarded VM lifecycle
+
+For the supported CyberQuest Linux target, use `labs/linux-target/vmctl.py` from the Kali hypervisor host. Its `preflight`, `create`, `status`, `start`, `shutdown`, `snapshot`, `restore` and `destroy` commands operate only on the fixed `cq-linux-target` domain. The tool requires the explicitly non-forwarding `cyberquest-isolated` network, a single guest NIC, the dedicated qcow2 disk path and a loopback-only graphics listener. It refuses missing KVM/libvirt prerequisites and does not fall back to simulation.
+
+Snapshot/restore requires a shut-off guest. Permanent removal requires both `--confirm-domain cq-linux-target` and `--delete-disk`, and removes only that guest and its dedicated disk. The shared lab network remains. Inspect the exact VM state and export evidence before any destructive operation.
 ## Container boundaries
 
 Containers are useful for disposable web targets and repeatable services, but they share the host kernel. They are not equivalent to a full VM. Bind exposed web ports to 127.0.0.1, avoid privileged mode, drop unnecessary capabilities, do not mount the host root filesystem, and remove the lab after the exercise. Read each Compose file before starting it.
