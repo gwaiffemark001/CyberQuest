@@ -1,0 +1,25 @@
+title: CyberQuest Windows Security Group Membership Change
+id: 3c1f20a7-2d6e-4d74-9a4a-6c28e8e2c7e1
+status: test
+description: Records Windows security-enabled group membership additions and removals for analyst review.
+author: CyberQuest
+date: 2026/12/30
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID:
+            - 4728
+            - 4729
+            - 4732
+            - 4733
+            - 4756
+            - 4757
+    condition: selection
+falsepositives:
+    - Approved identity lifecycle changes
+    - Scheduled access reviews and group maintenance
+level: medium
+tags:
+    - attack.persistence

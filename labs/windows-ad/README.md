@@ -1,18 +1,19 @@
 # Windows and Active Directory lab
 
-This lab provisions two genuine Windows virtual machines from evaluation/licensed media that you obtain directly from Microsoft. CyberQuest does not distribute Windows ISOs, activation keys or pre-built domain credentials.
+This lab's base AD foundation provisions two genuine Windows virtual machines from evaluation/licensed media that you obtain directly from Microsoft. The optional advanced S4U practical adds a third Windows Server service host (cq-ad-svc). CyberQuest does not distribute Windows ISOs, activation keys or pre-built domain credentials.
 
 ## What you build
 
 - **cq-ad-dc** — Windows Server, AD DS and DNS, static address 192.168.77.30.
 - **cq-ad-client** — Windows 11 Pro/Enterprise/Education, DHCP address from the private lab range.
+- **cq-ad-svc (optional advanced range)** — Windows Server, static address 192.168.77.41/24, used as the real IIS/Kerberos constrained-delegation back end in [README_S4U.md](README_S4U.md).
 - Both guests have exactly one network adapter, attached to the same libvirt network used by the CyberQuest Linux target: cyberquest-isolated (192.168.77.0/24).
 - The network uses libvirt forward mode none. There is no NAT, bridge, default route or internet uplink.
 
 ## Host requirements
 
 - Kali Linux with working KVM/libvirt and hardware virtualisation.
-- At least 16 GB RAM is a practical starting point for Kali plus the two Windows VMs.
+- At least 16 GB RAM is a practical starting point for Kali plus the two base Windows VMs. The three-VM S4U practical needs additional RAM (plan for roughly 22–24 GB or run the guests sequentially).
 - 120–150 GB free disk space, depending on the Windows images and snapshots.
 - Windows Server evaluation/licensed media and a Windows 11 Pro/Enterprise/Education ISO.
 - Packages: virt-manager, virt-install, qemu-system-x86, libvirt-daemon-system, swtpm and swtpm-tools.
@@ -216,3 +217,8 @@ The lifecycle manager does not power off a guest forcibly. A pending graceful sh
 ## Advanced AD attack-path practical
 
 Complete [AD_ATTACK_PATH_WORKSHEET.md](AD_ATTACK_PATH_WORKSHEET.md) after the base domain and client are provisioned. It uses guarded PowerShell seed/reset scripts to create a dedicated LabScenarios OU with a Kerberoast SPN, an AS-REP account, constrained/unconstrained/RBCD directory settings and a harmless delegated group-membership ACL. It includes Kali-side Impacket requests, offline John checks, Windows verification, detection evidence and cleanup. The exercise is restricted to cq-lab.test and requires a VM snapshot before it changes the directory.
+
+
+## Live Active Directory service-host / S4U practical
+
+The directory-only delegation worksheet is not the full S4U lesson. After provisioning the Windows guests, complete [README_S4U.md](README_S4U.md). It provisions the third isolated Windows Server VM, creates actual IIS front-end and API services under different synthetic service identities, registers the matching HTTP SPNs, enables constrained delegation to one backend SPN, and demonstrates the authenticated lab user's identity crossing the front-to-back service boundary. It includes a negative control, Windows Security Event 4769 investigation and cleanup.

@@ -2,6 +2,20 @@
 
 **Execution boundary:** create and test rules against CyberQuest lab logs and harmless marker files. Run the process-creation practical only on CQ-WIN01, a disposable Windows VM. Do not deploy a new analytic to production without peer review, a change ticket, a rollback plan and an owner.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **ATT&CK** | **Adversarial Tactics, Techniques, and Common Knowledge** — MITRE's knowledge base of behaviours used by real-world attackers. |
+| **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
+| **SHA-256** | **Secure Hash Algorithm 256-bit** — A hash function that produces a 256-bit result to help check whether data has changed. |
+| **SIEM** | **Security Information and Event Management** — A system that collects security records from many computers so analysts can search them. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+| **YARA** | **YARA rule-matching tool** — A tool used to describe patterns that may identify files or malware families. |
+
 ## Learning outcomes
 
 By the end of this module you will be able to:
@@ -72,6 +86,34 @@ Every rule needs:
 - a version, owner, review date and rollback path.
 
 ## Lesson 1 — Build and convert a Sigma process-creation rule
+
+### Understand what a Sigma rule does before converting it
+
+Sigma is a common text format for describing security detections. A rule states which kind of log record to examine and what fields or values should match. Sigma does not collect logs and does not automatically install a detection in your monitoring system.
+
+The lesson creates a separate Python environment for the Sigma command-line tool:
+
+~~~bash
+python3 -m venv ~/cq-sigma-env
+source ~/cq-sigma-env/bin/activate
+python -m pip install --upgrade pip
+python -m pip install sigma-cli
+sigma version
+sigma plugin list
+~~~
+
+- python3 -m venv creates an isolated Python environment.
+- source activates it in the current terminal.
+- python -m pip installs packages into that environment.
+- sigma version confirms the program is available.
+- sigma plugin list shows the conversion backends and pipelines currently installed.
+
+A plugin adds support for a particular target format. The lesson installs the Splunk plugin, then lists available targets and pipelines. Splunk Search Processing Language (SPL) is the query language used by Splunk. Converting a Sigma rule to SPL means translating the general rule into a query format for that platform.
+
+The supplied rule file can be read with sed. It is YAML, a human-readable format that uses indentation to group fields. Read its title, logsource, detection and condition sections. Then run the conversion command from the lesson. The generated query should include the process fields and marker value from the rule.
+
+A successful conversion only proves that the converter produced text. You must still check the destination field names against real ingested events and run the query in the actual monitoring platform before claiming that detection works.
+
 
 ### Command walkthrough — prepare a local Sigma CLI environment
 
@@ -174,6 +216,32 @@ A correct conversion plus one observed positive event is still not enough. Confi
 
 ## Lesson 2 — Write and test YARA rules
 
+### Understand a YARA rule and test both matching and non-matching files
+
+YARA is a tool for describing patterns that may identify files. A rule can look for text strings or byte patterns and then decide whether a file matches. A match is a clue for investigation, not a final malware verdict.
+
+Check the tool and inspect the CyberQuest rule:
+
+~~~bash
+yara --version
+sed -n '1,180p' labs/soc/rules/cyberquest-marker.yar
+cat labs/soc/samples/benign-marker.txt
+yara -s labs/soc/rules/cyberquest-marker.yar labs/soc/samples/benign-marker.txt
+~~~
+
+- yara --version prints the installed tool version.
+- sed displays the beginning of the rule file.
+- cat prints the harmless sample file's contents.
+- yara runs the rule against the sample.
+- -s asks YARA to show which strings matched.
+
+The expected positive example should show the rule name and file path. The sample is intentionally harmless. The output proves only that the specified text pattern was found.
+
+The guided practical creates a positive copy and a negative example containing ordinary text. The strict rule should match the positive file and not the negative file. Check the exit status after each run if the lesson asks you to: a match and a no-match have different exit codes. Do not edit the rule to force a match.
+
+A false positive is a normal file incorrectly flagged by a rule. A false negative is a suspicious file the rule fails to match. Test both kinds of boundaries before releasing a rule.
+
+
 ### Command walkthrough — inspect the existing harmless YARA rule
 
 ~~~bash
@@ -229,6 +297,17 @@ Run the strict rule against all three. The positive should match; the two negati
 Never add real malware to this lesson's repository samples. Dynamic malware analysis belongs in the isolated malware-analysis lab, not this marker exercise.
 
 ## Lesson 3 — Tune, package and maintain detection content
+
+### Test, document and release detection changes carefully
+
+A detection should have an owner, a version, test evidence and a rollback plan. Before adding it to a live monitoring system, test it using a known positive event and normal activity that should not alert.
+
+The CyberQuest detection validation script checks the supplied test material and writes a report to the selected output path. Read its help before running it and check that the input folder contains synthetic training events. The report should identify which checks passed, which did not match and any error that prevented validation.
+
+For Sigma, test the rule against raw events and verify that the field mapping is correct for the platform. For YARA, test harmless positive and negative files. Do not treat a successful local validation as proof that a remote SIEM or endpoint agent has received the rule.
+
+Your release note should include the rule name and version, event source, intended behaviour, positive test result, negative test result, known false positives, deployment location, owner and rollback method. If the query field names or log source change, retest before relying on the alert.
+
 
 A rule is production-ready only after the owner knows its data source, expected event volume, false-positive profile, performance characteristics, deployment location, rollback method and review date.
 
@@ -296,3 +375,7 @@ A successful result validates only this training rule and its two controls. Cont
 - Sigma CLI upstream project: https://github.com/SigmaHQ/sigma-cli
 - Microsoft Sysmon: https://learn.microsoft.com/sysinternals/downloads/sysmon
 - YARA documentation: https://yara.readthedocs.io/
+
+## Detection engineering regression and release capstone
+
+Complete the [Detection Engineering Capstone](../../labs/soc/DETECTION_ENGINEERING_CAPSTONE.md) after Lesson 3. The capstone expands the marker rule into a small reviewed pack for authentication sequences, group changes, service installation and encoded PowerShell. It requires backend conversion, field-map review, positive/negative controls, regression tests, false-positive analysis, version ownership and rollback. The regression harness validates the local case-triage heuristics; execute the Sigma-generated query against your configured SIEM and verify raw ingestion separately before claiming live detection.

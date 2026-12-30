@@ -1,0 +1,22 @@
+[Unit]
+Description=CyberQuest Zeek sensor for the isolated libvirt lab
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/cyberquest-sensor.env
+
+[Service]
+Type=simple
+User=root
+Group=cq-sensorlogs
+UMask=0007
+EnvironmentFile=/etc/cyberquest-sensor.env
+ExecStart=/usr/local/sbin/cq-start-zeek
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/log/zeek/cyberquest
+
+[Install]
+WantedBy=multi-user.target

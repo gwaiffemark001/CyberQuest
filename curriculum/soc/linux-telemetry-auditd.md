@@ -2,6 +2,20 @@
 
 **Execution boundary:** start with read-only commands on the disposable Linux target. Audit-rule changes belong inside cq-linux-target and must be removed after the practical. Do not weaken logging or change security policy on Kali or a production endpoint.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
+| **NAT** | **Meaning** — Network Address Translation | A method a router can use to translate addresses between networks. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **SSH** | **Secure Shell** — A secure way to sign in to and manage another computer over a network. |
+| **SUID** | **Meaning** — Set User ID | A Linux file permission bit that can make a program run with the file owner's identity. |
+| **UTC** | **Coordinated Universal Time** — A common time reference used to compare events across locations. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+
 ## Learning outcomes
 
 You will:
@@ -40,6 +54,39 @@ A journal entry can contain:
 Audit records can contain multiple lines sharing one audit event serial number. A single action may generate SYSCALL, PATH, CWD and PROCTITLE records. Read the full event group rather than treating one line as the entire action.
 
 ## Lesson 1 — Discover log sources and investigate authentication
+
+### Find where the Linux computer records activity
+
+Telemetry means information a computer records about what happened. Linux can keep it in the system journal and in text files such as authentication logs.
+
+Run these on the disposable Linux target:
+
+~~~bash
+hostnamectl
+date -u --iso-8601=seconds
+timedatectl status
+systemctl is-active systemd-journald
+systemctl is-active rsyslog
+systemctl is-active auditd
+journalctl --disk-usage
+journalctl --list-boots
+~~~
+
+- hostnamectl identifies the computer.
+- date records the time using UTC.
+- timedatectl shows timezone and clock status.
+- systemctl is-active checks whether the named background service is running. It normally prints active or inactive.
+- journalctl --disk-usage shows how much disk space the journal uses.
+- journalctl --list-boots lists the boot sessions whose logs are available.
+
+The three service checks tell you which logging services are active; they do not prove that each log source contains the event you need. If a service is inactive, record that as a telemetry gap rather than assuming the event did not happen.
+
+Next, find the actual SSH service unit. Depending on the Linux distribution, it may be named ssh or sshd. Use the lesson's list-unit-files command to see the installed name, then inspect only the one that exists.
+
+The journal filters use --since to select a time period, -u to select one service, -p to select a severity level, and -b 0 to select the current boot. If the result is empty, check the unit name, time window and whether the service was active during that period.
+
+Some distributions also write authentication records to /var/log/auth.log or /var/log/secure. The lesson checks which file exists before reading it. If neither file is present, use journald and note the difference; do not create a fake log file.
+
 
 ### Command walkthrough — identify the host, boot and logging services
 
@@ -145,6 +192,42 @@ If password authentication is disabled, do not enable it on a normal host just t
 
 ## Lesson 2 — Auditd and privilege/file-change telemetry
 
+### Understand what Auditd watches
+
+Auditd is the Linux audit service. It can record selected security-relevant actions such as a file being changed. It records events according to configured rules; it does not automatically record every action on the computer.
+
+First, inspect the audit service and existing rules:
+
+~~~bash
+sudo systemctl status auditd --no-pager
+sudo auditctl -s
+sudo auditctl -l
+~~~
+
+- systemctl status shows whether the audit service is running.
+- auditctl -s displays the current audit subsystem status, including whether it is enabled and whether events have been lost.
+- auditctl -l lists the active audit rules.
+
+The file exercise creates a harmless marker under /opt/cq-lab. install -d creates the directory with the named owner, group and permissions. install -o, -g and -m create an empty file owned by root with the stated mode. stat then checks the result. These changes belong only in the disposable CyberQuest Linux VM.
+
+The temporary audit rule watches that exact file:
+
+~~~bash
+sudo auditctl -a always,exit -F path=/opt/cq-lab/marker.txt -F perm=wa -k cq_lab_marker
+sudo auditctl -l | grep cq_lab_marker
+~~~
+
+- -a always,exit adds a rule that checks relevant system calls when they exit.
+- -F path selects the exact file.
+- -F perm=wa watches write and attribute changes.
+- -k gives the rule a label that makes it easier to search.
+- auditctl -l lists rules; grep keeps the one with the matching label.
+
+The harmless printf/tee command appends a marker line to the file. chmod changes its mode and chown changes its ownership. These are deliberate changes to the practice marker only. Then use ausearch with the rule key to find the records. Look for the time, process, account identity, operation and result.
+
+Remove only the temporary rule after the exercise. Confirm it no longer appears in auditctl -l. Do not disable auditd or remove unrelated rules.
+
+
 ### Audit subsystem status
 
 ~~~bash
@@ -228,6 +311,23 @@ The delete command must match the rule added. Do not use auditctl -D because it 
 7. Confirm the remaining audit rules are unchanged.
 
 ## Lesson 3 — Correlate authentication, privilege and endpoint collection
+
+### Build a timeline from more than one source
+
+A timeline is a list of events sorted by time. It helps you see what happened first and which actions may be related.
+
+The lesson combines:
+- journal entries for logins and service messages;
+- audit records for the watched file change;
+- last output for sign-in sessions;
+- process information for programs that were running.
+
+The commands use the same time window. Use UTC when comparing times from multiple computers. ausearch can display interpreted records with -i, which makes numeric fields easier to read. A record may identify a user by a numeric identifier; compare that with the account list rather than guessing.
+
+When Wazuh collection is introduced, the lesson explains how to add a custom log file to an agent. An agent is a small program installed on an endpoint that sends selected information to the monitoring server. Adding a file path to the agent configuration does not prove the records arrived. Generate the harmless marker and check both the agent log and the Wazuh dashboard for the matching event.
+
+Your timeline should list the source, UTC time, account, action, result and confidence. If one source was not enabled, say so. A missing record is not automatically proof that the action did not occur.
+
 
 ### Build a local timeline
 

@@ -32,6 +32,203 @@ for(const module of data.modules){
   assert.ok(q.answer>=0&&q.answer<q.choices.length);
   assert.ok(q.explanation.length>20);
 }
+
+// Beginner-accessibility contracts: each module must explain its own short forms.
+const glossaryPath=path.join(root,"docs/BEGINNER_GLOSSARY.md");
+const glossary=fs.readFileSync(glossaryPath,"utf8");
+const curriculumGuide=fs.readFileSync(path.join(root,"curriculum/README.md"),"utf8");
+const lessonSchema=JSON.parse(fs.readFileSync(path.join(root,"docs/lesson-schema.json"),"utf8"));
+const beginnerMap=fs.readFileSync(path.join(root,"docs/BEGINNER_LEARNING_MAP.md"),"utf8");
+assert.ok(readmeHasBeginnerMap(curriculumGuide));
+function readmeHasBeginnerMap(text){ return text.includes("BEGINNER_LEARNING_MAP.md"); }
+for(const module of data.modules){
+  assert.ok(beginnerMap.includes(module.title),"beginner map missing module: "+module.id);
+  for(const section of module.sections){
+    assert.ok(beginnerMap.includes(section.title),"beginner map missing lesson: "+section.title);
+  }
+}
+
+assert.ok(curriculumGuide.includes("Plain-language teaching requirements"));
+assert.ok(curriculumGuide.includes("What should I see?"));
+assert.ok(glossary.includes("Transmission Control Protocol"));
+assert.ok(glossary.includes("Security Operations Center"));
+assert.ok(glossary.includes("Denial of Service"));
+assert.ok(lessonSchema.properties.plainLanguageSummary);
+assert.ok(lessonSchema.properties.acronyms);
+for(const field of ["whereToType","whatToDo","whatToExpect","whatItMeans","ifDifferent"]){
+  assert.ok(lessonSchema.properties.workflow.items.required.includes(field),"lesson schema missing beginner step field: "+field);
+}
+for(const module of data.modules){
+  const doc=fs.readFileSync(path.join(root,module.doc),"utf8");
+  assert.ok(doc.includes("## Short forms you may see in this module"),module.id+" missing its module-specific short-form guide");
+  assert.ok(doc.includes("../../docs/BEGINNER_GLOSSARY.md"),module.id+" missing beginner dictionary link");
+}
+const sshBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/shared/linux-admin-services-ssh.md"),"utf8");
+for(const required of [
+  "sudo adduser cqstudent",
+  "getent passwd cqstudent",
+  "ssh-keyscan -t ed25519 -p 22 TARGET_IP | ssh-keygen -lf -",
+  "SHA256:",
+  "python3 -m http.server 8080 --bind 127.0.0.1",
+  "HTTP/1.0 200 OK",
+  "received-report.txt",
+  "cqstudent@TARGET_IP"
+]){
+  assert.ok(sshBeginnerGuide.includes(required),"SSH beginner walkthrough missing: "+required);
+}
+assert.ok(!sshBeginnerGuide.includes("labuser@TARGET_IP"),"SSH examples must use the account created by the lesson");
+
+const networkBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/shared/networking-protocols-and-packets.md"),"utf8");
+for(const required of [
+  "ipcalc 192.168.10.70/27",
+  "ipcalc 192.168.10.70/28",
+  "python3 -m http.server 8000 --bind 127.0.0.1",
+  "nc -vz 127.0.0.1 8000",
+  "loopback-8000.pcap",
+  "tshark -r",
+  "HTTP/1.0 200 OK",
+  "sha256sum"
+]){
+  assert.ok(networkBeginnerGuide.includes(required),"Networking beginner walkthrough missing: "+required);
+}
+
+const pythonBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/shared/python-programming-foundations.md"),"utf8");
+for(const required of [
+  "cat > types_demo.py <<'PY'",
+  "python types_demo.py",
+  "cat > collections_demo.py <<'PY'",
+  "python conditions_demo.py",
+  "cat > function_demo.py <<'PY'",
+  "cat > events.json <<'JSON'",
+  "cat > read_json.py <<'PY'",
+  "cat > users.csv <<'CSV'",
+  "cat > read_csv.py <<'PY'",
+  "python cli_demo.py events.json --limit 2",
+  "cat > subprocess_demo.py <<'PY'",
+  "python -m unittest -v",
+  "INFO Read input file"
+]){
+  assert.ok(pythonBeginnerGuide.includes(required),"Python beginner walkthrough missing: "+required);
+}
+
+const pythonSecurityGuide=fs.readFileSync(path.join(root,"curriculum/shared/python-security-libraries.md"),"utf8");
+for(const required of [
+  "docker compose -f labs/juice-shop/compose.yaml up -d",
+  "cat > request_demo.py <<'PY'",
+  "python request_demo.py",
+  "cat > session_demo.py <<'PY'",
+  "loopback-8000.pcap",
+  "cat > scapy_read_demo.py <<'PY'",
+  "cat > pyshark_read_demo.py <<'PY'",
+  "New-Item -ItemType Directory -Force -Path C:" + String.fromCharCode(92) + "CQ-PYTHON-LAB",
+  "wevtutil epl System",
+  "owned-export.evtx",
+  "display_filter=" + String.fromCharCode(34) + "tcp.port == 8000" + String.fromCharCode(34),
+  "cat > evtx_preview.py <<'PY'",
+  "mkdir -p evidence/CQ-PYTHON-001",
+  "Processed 3 events; 0 malformed records."
+]){
+  assert.ok(pythonSecurityGuide.includes(required),"Python security-libraries beginner walkthrough missing: "+required);
+}
+
+const virtualizationBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/shared/virtualization-and-lab-operations.md"),"utf8");
+for(const required of [
+  "python3 labs/linux-target/vmctl.py preflight",
+  "python3 labs/linux-target/vmctl.py create --iso",
+  "--memory-mib 3072",
+  "ip route | grep -F '192.168.77.'",
+  "sudo virsh --connect qemu:///system net-dhcp-leases cyberquest-isolated",
+  "scp labs/linux-target/provision-lab.sh cqstudent@GUEST_IP",
+  "sudo bash /home/cqstudent/provision-lab.sh --confirm-disposable-vm",
+  "python3 labs/linux-target/vmctl.py snapshot --name clean-install",
+  "python3 labs/linux-target/vmctl.py restore --name clean-install",
+  "docker compose -f labs/juice-shop/compose.yaml port juice-shop 3000",
+  "127.0.0.1:3000"
+]){
+  assert.ok(virtualizationBeginnerGuide.includes(required),"Virtualization beginner walkthrough missing: "+required);
+}
+
+const webHttpBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/shared/web-http-api-foundations.md"),"utf8");
+for(const required of [
+  "docker compose -f labs/juice-shop/compose.yaml port juice-shop 3000",
+  "http://127.0.0.1:3000/",
+  "Press F12 on your keyboard",
+  "mkdir -p evidence/http-foundation",
+  "cat > json_demo.py <<'PY'",
+  "openssl req -x509 -newkey rsa:2048 -keyout lab-key.pem",
+  "openssl s_server -accept 127.0.0.1:8443",
+  "Verify return code: 0 (ok)",
+  "Origin: http://127.0.0.1:8080",
+  "cat > index.html <<'HTML'",
+  "python3 -m http.server 8080 --bind 127.0.0.1",
+  "rm -f evidence/http-foundation/cookies.txt"
+]){
+  assert.ok(webHttpBeginnerGuide.includes(required),"Web/HTTP beginner walkthrough missing: "+required);
+}
+
+const windowsBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/shared/windows-and-active-directory-foundations.md"),"utf8");
+for(const required of [
+  "Open the CQ-WIN01 console in Virtual Machine Manager",
+  "Get-LocalUser |",
+  'Get-LocalGroupMember -Group "Administrators"',
+  "Remove-Item -LiteralPath C:\\CQ-Permissions -Recurse",
+  "Start-Process notepad.exe",
+  "wevtutil epl Security C:\\CQ-Windows-Evidence\\Security.evtx",
+  "nltest /dsgetdc:cq-lab.test",
+  "Resolve-DnsName -Type SRV _ldap._tcp.dc._msdcs.cq-lab.test",
+  'Get-ADUser -Identity "leo.morgan"',
+  'Get-ADComputer -Identity "CQ-WIN01"',
+  "klist tgt",
+  "gpresult /scope computer /r"
+]){
+  assert.ok(windowsBeginnerGuide.includes(required),"Windows/AD beginner walkthrough missing: "+required);
+}
+
+const windowsSocGuide=fs.readFileSync(path.join(root,"curriculum/soc/windows-event-logs-sysmon.md"),"utf8");
+for(const required of [
+  "before-cq-sysmon",
+  "auditpol /set /subcategory:\\"Process Creation\\" /success:enable",
+  "EnableScriptBlockLogging",
+  "Install-CQSysmon.ps1 -SysmonPath C:\\CQ-SOC-Lab\\Sysmon64.exe -ConfirmCyberQuestLab -SnapshotVerified -AcceptSysmonEula",
+  "CQ-SYSMON-TRAINING-MARKER",
+  "Configure-CQWazuhChannels.ps1 -AgentConfigPath",
+  "CQ-WAZUH-TRAINING-MARKER",
+  "Get-Service WazuhSvc",
+  "wevtutil epl Microsoft-Windows-Sysmon/Operational"
+]){
+  assert.ok(windowsSocGuide.includes(required),"Windows SOC beginner walkthrough missing: "+required);
+}
+
+const adPentestBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/pentest/windows-active-directory.md"),"utf8");
+for(const required of [
+  "cq-ad-client",
+  "hostname",
+  "nltest /dsgetdc:cq-lab.test",
+  "Test-NetConnection 192.168.77.30 -Port 389",
+  'Get-ADUser -Identity "leo.morgan"',
+  'Get-ADGroupMember -Identity "Domain Admins" -Recursive',
+  "ServicePrincipalName",
+  "DoesNotRequirePreAuth",
+  "msDS-AllowedToDelegateTo",
+  "klist tgt",
+  "labs/windows-ad/README_S4U.md"
+]){
+  assert.ok(adPentestBeginnerGuide.includes(required),"Windows AD assessment beginner walkthrough missing: "+required);
+}
+
+const firstFoundations=fs.readFileSync(path.join(root,"curriculum/shared/assessment-methods.md"),"utf8");
+const firstFoundationsLower=firstFoundations.toLowerCase();
+for(const required of [
+  "First, what are you learning to do?",
+  "What should I see?",
+  "## Lesson 2 — Keep evidence safe",
+  "## Lesson 3 — Choose safe tests",
+  "127.0.0.1",
+  "stop condition",
+  "denial-of-service (trying to make a service stop working"
+]){
+  assert.ok(firstFoundationsLower.includes(required.toLowerCase()),"beginner foundations lesson missing: "+required);
+}
 assert.ok(!JSON.stringify(data).toLowerCase().includes("core-operator-career"));
 assert.ok(!JSON.stringify(data).toLowerCase().includes("purple-team-path"));
 console.log("Curriculum checks passed: two paths, nine shared foundations, 33 modules and 99 lesson sections.");

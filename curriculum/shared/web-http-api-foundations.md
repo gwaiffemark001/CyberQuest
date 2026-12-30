@@ -2,6 +2,27 @@
 
 **Execution boundary:** every network example in this module targets the local CyberQuest Juice Shop at 127.0.0.1:3000. Do not replace the URL with an unrelated website. Use synthetic accounts and records only.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **API** | **Application Programming Interface** — A defined way for one program to request information or actions from another. |
+| **CORS** | **Cross-Origin Resource Sharing** — Browser rules controlling whether one website may read certain responses from another. |
+| **CSRF** | **Cross-Site Request Forgery** — A trick that causes a signed-in browser to send an unwanted request. |
+| **DNS** | **Domain Name System** — The service that looks up computer names and finds their network addresses. |
+| **HTTP** | **Hypertext Transfer Protocol** — The rules browsers and websites use to exchange requests and responses. |
+| **SNI** | **Server Name Indication** — A name sent during a TLS handshake so a server can select the correct certificate. |
+| **HTTPS** | **Hypertext Transfer Protocol Secure** — HTTP protected by encryption using TLS. |
+| **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
+| **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **TCP** | **Transmission Control Protocol** — A network method that establishes a connection and checks that data arrives in order. |
+| **TLS** | **Transport Layer Security** — The protocol that encrypts data sent between systems and helps verify the server. |
+| **UDP** | **User Datagram Protocol** — A network method that sends packets without setting up a TCP-style connection. |
+| **URL** | **Uniform Resource Locator** — The address used to identify a webpage or other online resource. |
+
 ## Learning outcomes
 
 By the end of this foundation module you should be able to:
@@ -96,6 +117,37 @@ HTTP status alone does not prove that a business operation succeeded. An applica
 
 ## Lesson 1 — Understand requests, responses, methods and status codes
 
+### What happens when you open a website?
+
+A browser sends a request to a web server. The server sends a response back. A request is like asking for a page; the response is what the server sends in reply.
+
+This lesson uses the deliberately vulnerable CyberQuest practice website, Juice Shop, on your own computer. From the CyberQuest repository's main folder, first check and start it:
+
+~~~bash
+docker compose -f labs/juice-shop/compose.yaml config
+docker compose -f labs/juice-shop/compose.yaml up -d
+docker compose -f labs/juice-shop/compose.yaml ps
+docker compose -f labs/juice-shop/compose.yaml port juice-shop 3000
+curl -i http://127.0.0.1:3000/
+~~~
+
+- docker compose manages the application's containers using its Compose file.
+- -f labs/juice-shop/compose.yaml tells it which configuration file to use.
+- config checks the configuration and prints the resulting setup; it does not start the application.
+- up -d creates/starts the application in the background. -d means detached, so it does not keep printing logs in this terminal.
+- ps lists the containers and their current state. Look for a running state.
+- port juice-shop 3000 shows which host address is connected to port 3000 inside the container. It should print 127.0.0.1:3000. That means the service is reachable only from your own computer.
+- curl -i requests the local page and includes the response headers in the output.
+
+The first lines from curl should include an HTTP status line and headers such as Content-Type. Below the blank line, you should see the returned page content. The actual page may be large. If curl says it cannot connect, check the output of Compose ps and the container logs. Do not substitute another site.
+
+A Uniform Resource Locator (URL) has parts. In http://127.0.0.1:3000/, http is the connection method, 127.0.0.1 means your own computer, 3000 is the service port and / asks for the site's home page.
+
+To see a shorter summary instead of the full page, run the command in subsection 1.1. It hides the page body and prints the final address and the three-digit response status. The status may differ from 200 depending on the application.
+
+The OPTIONS request asks which methods the server says are available for that resource. The -I option sends a HEAD request, which asks for the headers without the page body. These requests help you observe normal server behaviour; they do not prove a vulnerability.
+
+
 ### Command walkthrough — verify the local target
 
 From the CyberQuest repository root:
@@ -104,6 +156,7 @@ From the CyberQuest repository root:
 docker compose -f labs/juice-shop/compose.yaml config
 docker compose -f labs/juice-shop/compose.yaml up -d
 docker compose -f labs/juice-shop/compose.yaml ps
+docker compose -f labs/juice-shop/compose.yaml port juice-shop 3000
 curl -i http://127.0.0.1:3000/
 ~~~
 
@@ -181,17 +234,61 @@ Record the status and any Allow or Access-Control headers. OPTIONS may return no
 
 ### Guided practical — compare request and response
 
-Open the local application in a browser. In Developer Tools → Network:
-1. select the main document request;
-2. record method, URL, status and remote address;
-3. inspect request headers and response headers;
-4. inspect content type and a small part of the response body;
-5. repeat the same request with curl;
-6. explain which details match and which are browser-specific.
+Open the local application in Chrome or Chromium:
 
-Do not copy cookie or token values into your report.
+~~~text
+http://127.0.0.1:3000/
+~~~
+
+Now follow these steps:
+1. Press F12 on your keyboard. A panel called Developer Tools should open.
+2. Select the Network tab. This tab records the web requests the browser makes.
+3. Reload the page using Ctrl+R.
+4. Look at the list that appears. Click the first request whose name is `/` or the main page.
+5. Open the Headers section. Find Request Method, Request URL and Status Code.
+6. Scroll to Response Headers and find Content-Type.
+7. Select the Response section to see part of the data the server sent back.
+8. Return to the terminal and repeat the page request with `curl -i http://127.0.0.1:3000/`.
+
+Write down the method, URL, status and content type. The status and content type should broadly match the curl result. The browser may add headers such as User-Agent and Accept-Language.
+
+Do not copy cookie or token values into your report. If you do not see the Network tab, widen the Developer Tools panel or click the small double-arrow to see more tabs.
 
 ## Lesson 2 — Headers, content types, cookies, sessions and TLS
+
+### Read the labels attached to a web message
+
+A web request and response contain a start line, headers and sometimes a body. Headers are short pieces of information describing the message. For example, Content-Type says what kind of data the body contains; Cookie can carry a session identifier; Set-Cookie asks the browser to store a cookie.
+
+Run:
+
+~~~bash
+curl -sS -D - -o /dev/null http://127.0.0.1:3000/
+~~~
+
+- -sS hides the progress meter but shows errors.
+- -D - prints response headers to the terminal. The second dash means standard output.
+- -o /dev/null discards the body so only the headers are visible.
+
+You should see a status line and headers. The precise values depend on the Juice Shop version and configuration.
+
+The small Python example loads a JSON string. JavaScript Object Notation (JSON) is a text format for structured information. When you run it, the output is:
+
+~~~text
+dict
+login
+False
+2
+~~~
+
+The first word means Python created a dictionary (a collection of named values). The next lines are the values for event, success and attempts. False means the sample login did not succeed.
+
+Cookies are small pieces of information the browser stores and sends back to the same website under defined rules. A session is the server's way of remembering that several requests belong to the same signed-in user.
+
+The lesson's curl -c evidence/http-foundation/cookies.txt saves cookies sent by the server into a file. -b tells curl to send cookies from that file on the next request. The chmod 600 command restricts the file so only your account can read or write it. Cookie files may contain login information; keep them private and delete them after the exercise.
+
+Transport Layer Security (TLS) protects HTTPS connections. A browser checks the website's certificate and name. If a certificate warning appears, do not simply click through it. For this local lesson, use the exact target and follow the documented local-certificate setup.
+
 
 ### 2.1 Headers describe the request/response
 
@@ -218,26 +315,40 @@ Headers are client/server input, not proof of identity by themselves. A User-Age
 
 A browser form may submit application/x-www-form-urlencoded or multipart/form-data. A JSON API commonly uses application/json.
 
-Inspect the local root response:
+Inspect the local home page response headers:
 
 ~~~bash
 curl -sS -D - -o /dev/null http://127.0.0.1:3000/
 ~~~
 
-Look for Content-Type. The value tells you how the browser should interpret the representation. A server should not trust a filename or Content-Type supplied by the client for uploaded files; it should validate content and store files safely.
+Look for Content-Type. The value tells the browser what kind of information the server returned. A server should not trust a filename or Content-Type supplied by a client for uploaded files; it should check the content and store files safely.
 
-Use Python to parse a small JSON example without sending a request:
+Now create a small Python program that reads JSON without sending anything over the network. Make sure you are in your CyberQuest repository folder, then create the file:
 
 ~~~bash
-python3 - <<'PY'
+cat > json_demo.py <<'PY'
 import json
+
 sample = '{"event":"login","success":false,"attempts":2}'
 record = json.loads(sample)
+
 print(type(record).__name__)
 print(record["event"])
 print(record["success"])
 print(record["attempts"])
 PY
+~~~
+
+- cat > json_demo.py creates a file named json_demo.py.
+- The lines between the first and last PY markers are saved as Python code.
+- import json loads Python's built-in JSON reader.
+- json.loads changes the JSON text into Python values.
+- record["event"] looks up the value stored under the name event.
+
+Run the program:
+
+~~~bash
+python3 json_demo.py
 ~~~
 
 Expected output:
@@ -249,7 +360,9 @@ False
 2
 ~~~
 
-JSON objects become Python dictionaries. JSON booleans become Python True/False values, and JSON numbers become numeric Python values. Treat untrusted JSON as data; do not pass its contents to eval or exec.
+dict means Python created a dictionary, which stores named values. False means the sample login did not succeed. The number 2 is stored as a number, not as text.
+
+Treat untrusted JSON as data. Do not pass its contents to eval or exec, because those features can run Python instructions.
 
 ### 2.3 Cookies and session state
 
@@ -264,15 +377,28 @@ A cookie may have these defensive attributes:
 
 These attributes do not fix broken authorisation. A logged-in user may still access another user's object if the server trusts a client-controlled object ID without checking ownership.
 
-A cookie jar is a credential. Demonstrate cookie handling only with a synthetic local application session:
+A cookie jar is a file that stores cookies received from the website. It may contain login information, so create it with private permissions.
+
+Run these commands from the CyberQuest repository root:
 
 ~~~bash
 umask 077
 mkdir -p evidence/http-foundation
 curl -i -c evidence/http-foundation/cookies.txt http://127.0.0.1:3000/
+ls -l evidence/http-foundation/cookies.txt
 curl -i -b evidence/http-foundation/cookies.txt http://127.0.0.1:3000/
 chmod 600 evidence/http-foundation/cookies.txt
+ls -l evidence/http-foundation/cookies.txt
 ~~~
+
+- umask 077 makes newly created files private to your account by default.
+- mkdir -p creates the folder evidence/http-foundation. It does not complain if that folder already exists.
+- curl -c saves cookies sent by the server into cookies.txt.
+- ls -l shows the file name, size and permissions.
+- curl -b sends saved cookies back to the local website.
+- chmod 600 makes the file readable and writable only by its owner.
+
+The file may be empty or contain no authentication cookie if the home page did not set one. That is a valid observation; do not invent a cookie or log in with a real account for this exercise.
 
 - -c writes cookies received from the server to a cookie-jar file.
 - -b sends cookies from a cookie jar.
@@ -283,17 +409,81 @@ The page may not issue an authentication cookie. Inspect the response headers an
 
 ### 2.4 TLS and certificate trust
 
-TLS protects data in transit between the client and the TLS endpoint. For HTTPS, the client checks that the certificate chains to a trusted authority and is valid for the hostname being used. A certificate that is valid for one host is not automatically valid for another host.
+TLS protects information while it travels between a client and the computer that receives the connection. For HTTPS, the browser checks that the certificate is trusted and that the name in the address matches a name listed on the certificate.
 
-For a service you own and have explicitly enabled with TLS:
+The Juice Shop training website in this lesson uses HTTP on port 3000, not HTTPS. Do not try to force an HTTPS connection to that port. Instead, make a separate, temporary HTTPS service on your own Kali computer so you can see how certificate checking works.
+
+First create a private practice folder:
 
 ~~~bash
-openssl s_client -connect LAB_IP:443 -servername LAB_HOST </dev/null
+mkdir -p ~/cyberquest-practice/web/tls
+cd ~/cyberquest-practice/web/tls
+umask 077
 ~~~
 
-Replace the placeholders with the exact private lab IP and hostname. -connect sets the network target; -servername sets TLS SNI. The handshake output includes negotiated protocol, cipher and certificate information. Do not use this example against a public service.
+Now create a short-lived, self-signed certificate for localhost:
 
-If a reverse proxy terminates TLS and forwards HTTP to a backend, the proxy is part of the trust boundary. The browser's encrypted connection may end at the proxy rather than at the application process.
+~~~bash
+openssl req -x509 -newkey rsa:2048 -keyout lab-key.pem -out lab-cert.pem -sha256 -days 1 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+chmod 600 lab-key.pem
+openssl x509 -in lab-cert.pem -noout -subject -issuer -dates -ext subjectAltName
+~~~
+
+What the command options mean:
+- req creates a certificate request or certificate.
+- -x509 tells OpenSSL to create a self-signed certificate.
+- -newkey rsa:2048 creates a new RSA key that is 2048 bits long.
+- -keyout lab-key.pem saves the private key in that file.
+- -out lab-cert.pem saves the certificate in that file.
+- -sha256 selects the SHA-256 signing hash.
+- -days 1 makes this temporary certificate valid for one day.
+- -nodes means the practice private key is not protected by a password. This is only for a disposable local test.
+- -subj supplies the certificate's subject name without asking questions.
+- -addext adds the Subject Alternative Name entries for localhost and 127.0.0.1.
+- chmod 600 restricts the private key so only your account can read or write it.
+
+The last command should show a subject containing CN = localhost, an issuer matching that subject, a validity period and the two alternative names. A self-signed certificate is not automatically trusted by a normal browser. You will explicitly tell the test client to trust this one local certificate.
+
+Start a temporary HTTPS server in this terminal:
+
+~~~bash
+openssl s_server -accept 127.0.0.1:8443 -cert lab-cert.pem -key lab-key.pem -www
+~~~
+
+Leave that terminal open. You should see a message that the server is listening on port 8443. The server is bound to 127.0.0.1, so it accepts connections from Kali itself.
+
+Open a second Kali terminal and inspect the certificate:
+
+~~~bash
+cd ~/cyberquest-practice/web/tls
+openssl s_client -connect 127.0.0.1:8443 -servername localhost -verify_hostname localhost -CAfile lab-cert.pem -verify_return_error </dev/null
+~~~
+
+- s_client is OpenSSL's client for testing a TLS connection.
+- -connect gives the address and port to connect to.
+- -servername sends the name localhost during the TLS handshake. This is called Server Name Indication (SNI).
+- -verify_hostname checks that the certificate is valid for localhost.
+- -CAfile tells this test command to trust the local certificate file.
+- -verify_return_error tells the command to treat a certificate-verification problem as an error.
+- </dev/null closes the client's input after connecting, so it does not wait for you to type.
+
+Look near the bottom of the output for:
+
+~~~text
+Verify return code: 0 (ok)
+~~~
+
+This means the test client trusted the certificate because you explicitly supplied the local certificate as a trust source and its name matched localhost. It does not mean a public browser or computer would trust this self-signed certificate automatically.
+
+You can also request the local page with curl:
+
+~~~bash
+curl --cacert lab-cert.pem https://localhost:8443/
+~~~
+
+You should receive a small HTML page generated by OpenSSL's test server. If the connection fails, check that the first terminal is still running the server and that you used port 8443.
+
+When finished, return to the first terminal and press Ctrl+C to stop the HTTPS server. Keep lab-key.pem private. Remove the temporary certificate and key only after you have finished the exercise and recorded your observations.
 
 ### Guided practical — inspect cookie and TLS behaviour
 
@@ -306,6 +496,24 @@ Use browser DevTools on the local target:
 
 ## Lesson 3 — Browser origins, CORS, CSRF and JSON APIs
 
+### Understand the browser rules before testing the API
+
+A browser origin is made from three parts: the connection type (http or https), the host name/address and the port. These are different origins:
+- http://127.0.0.1:3000
+- http://127.0.0.1:8080
+- https://127.0.0.1:3000
+
+Only one part has to differ to make a different origin.
+
+Cross-Origin Resource Sharing (CORS) is a browser rule that lets a server say which other website origins may read its responses. A Cross-Site Request Forgery (CSRF) is a trick that makes a browser send an unwanted request while it is already signed in.
+
+You will send a preflight request and observe the browser's behaviour in Lesson 3.2. That practical uses two different local ports so you can see what makes two web pages different origins. It also explains why curl can display CORS headers but does not enforce the browser's CORS rules.
+
+The JSON file exercise creates a harmless example object. cat > request.json writes the text between the labelled markers into that file. python3 -m json.tool request.json checks whether it is valid JSON and prints it in a readable layout. You should see the same name, quantity and active values with indentation. If Python reports a JSON error, check quotation marks, commas and braces.
+
+When the lesson ends, the rm -f commands remove only the two named practice files. -f means do not display an error if a file is already missing. Read the path carefully before pressing Enter. The final Compose stop command stops the local training containers but does not delete their images.
+
+
 ### 3.1 Same-origin policy
 
 A browser origin is the combination of scheme, host and port. For example:
@@ -317,18 +525,96 @@ These are three different origins because at least one component differs. The br
 
 CORS is a browser-enforced response-reading policy. It is not authentication and is not an authorisation system. A non-browser client such as curl does not enforce CORS.
 
-### 3.2 Inspect a CORS preflight request
+### 3.2 Inspect a CORS preflight request in the terminal and browser
 
-A browser may send an OPTIONS preflight before a cross-origin request that uses certain methods or headers. You can inspect the local application response without contacting another origin:
+A browser considers two web addresses to be different origins if the scheme, host or port differs. These two local addresses have different origins because their port numbers differ:
+
+~~~text
+http://127.0.0.1:3000
+http://127.0.0.1:8080
+~~~
+
+Both addresses refer to your Kali computer, but port 3000 is the Juice Shop website and port 8080 will be a separate test page.
+
+First, send a sample browser preflight request to the local Juice Shop:
 
 ~~~bash
 curl -i -X OPTIONS http://127.0.0.1:3000/ \
-  -H 'Origin: http://127.0.0.1:3000' \
+  -H 'Origin: http://127.0.0.1:8080' \
   -H 'Access-Control-Request-Method: GET' \
-  -H 'Access-Control-Request-Headers: content-type, authorization'
+  -H 'Access-Control-Request-Headers: x-cyberquest-demo'
 ~~~
 
-Record status, Access-Control-Allow-Origin, Access-Control-Allow-Methods, Access-Control-Allow-Headers and Access-Control-Allow-Credentials. The output depends on the app/router. A permissive CORS header is not automatically exploitable; evaluate which origins, credentials and browser-readable data are involved.
+What each part means:
+- -X OPTIONS sends a request using the OPTIONS method.
+- -H adds a header to the request.
+- Origin says the request is being made by the page at port 8080.
+- Access-Control-Request-Method says the browser wants to use GET.
+- Access-Control-Request-Headers says the browser wants to send the extra header x-cyberquest-demo.
+- The backslash at the end of a line lets the same command continue on the next line.
+
+Look for response headers such as Access-Control-Allow-Origin, Access-Control-Allow-Methods and Access-Control-Allow-Headers. The application may allow or reject the request. Record what it actually returns. Curl shows you the server's response, but curl itself does not enforce browser CORS rules.
+
+Now create a simple page that runs in the browser from port 8080 and asks the Juice Shop for its local home page. This request includes a harmless custom header so that the browser has a reason to send a preflight OPTIONS request first.
+
+~~~bash
+mkdir -p ~/cyberquest-practice/web/cors-demo
+cd ~/cyberquest-practice/web/cors-demo
+cat > index.html <<'HTML'
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CyberQuest local CORS test</title></head>
+<body>
+  <h1>CyberQuest local CORS test</h1>
+  <button id="run">Send local test request</button>
+  <pre id="result">Press the button to start the test.</pre>
+  <script>
+    document.getElementById("run").addEventListener("click", async () => {
+      const result = document.getElementById("result");
+      result.textContent = "Sending request...";
+      try {
+        const response = await fetch("http://127.0.0.1:3000/", {
+          headers: { "X-CyberQuest-Demo": "1" }
+        });
+        result.textContent = "Browser could read the response. HTTP status: " + response.status;
+      } catch (error) {
+        result.textContent = "Browser blocked the cross-origin read. Check the Console and Network tabs.";
+        console.error(error);
+      }
+    });
+  </script>
+</body>
+</html>
+HTML
+~~~
+
+The text between HTML markers is the page that the browser will display. The button asks the browser to send a GET request to port 3000. X-CyberQuest-Demo is a made-up header used only for this demonstration. Do not add a password, session cookie or real token.
+
+Start the test page:
+
+~~~bash
+python3 -m http.server 8080 --bind 127.0.0.1
+~~~
+
+You should see a message saying that the server is listening on 127.0.0.1 port 8080. Leave this terminal running.
+
+Open Chrome or Chromium and visit:
+
+~~~text
+http://127.0.0.1:8080/
+~~~
+
+Press the Send local test request button. The page will either show that the browser could read the response, or that the browser blocked the cross-origin read. Both are useful results. They depend on the CORS headers sent by the local Juice Shop version.
+
+To see exactly what the browser did:
+1. Press F12 to open Developer Tools.
+2. Select Network.
+3. Press the Send local test request button again.
+4. Look for an OPTIONS request to 127.0.0.1:3000. That is the preflight.
+5. Click it and inspect Request Headers and Response Headers.
+6. If the preflight was accepted, look for the following GET request. If the preflight was rejected, the browser will not send the GET.
+
+The browser's Console tab may also show a CORS error. That error is generated by the browser; it is not necessarily an error from the web server itself. When finished, stop the Python test page by returning to its terminal and pressing Ctrl+C.
 
 ### 3.3 CSRF and ambient credentials
 
@@ -356,6 +642,7 @@ An API request may contain route/path parameters, query parameters, headers, bod
 Create a harmless JSON file:
 
 ~~~bash
+mkdir -p evidence/http-foundation
 cat > evidence/http-foundation/request.json <<'JSON'
 {
   "name": "CyberQuest training object",
@@ -366,7 +653,7 @@ JSON
 python3 -m json.tool evidence/http-foundation/request.json
 ~~~
 
-cat writes the training data. python3 -m json.tool parses and pretty-prints valid JSON. If the JSON is malformed, the parser reports an error and location. Do not put real credentials in the file.
+mkdir -p creates the evidence/http-foundation folder if it does not already exist. cat writes the training data into request.json. python3 -m json.tool reads the file, checks whether it is valid JSON and prints it with indentation. You should see the same name, quantity and active values. If the JSON is malformed, Python reports where it found the problem. Do not put real credentials in the file.
 
 ### Guided practical — API request anatomy
 
@@ -388,6 +675,14 @@ Save a redacted request/response pair without passwords, bearer tokens or sessio
 rm -f evidence/http-foundation/cookies.txt
 rm -f evidence/http-foundation/request.json
 ~~~
+
+Stop the local Python test page with Ctrl+C in its terminal. Stop the temporary HTTPS server with Ctrl+C in its terminal. Then remove only the two temporary private TLS files from their dedicated practice folder when you no longer need them:
+
+~~~bash
+rm -f "$HOME/cyberquest-practice/web/tls/lab-key.pem" "$HOME/cyberquest-practice/web/tls/lab-cert.pem"
+~~~
+
+The rm command deletes only the two named files. Do not replace these file names with a folder path.
 
 Stop the local application when finished:
 

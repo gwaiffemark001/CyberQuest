@@ -2,6 +2,19 @@
 
 **Execution boundary:** work from disposable CyberQuest lab endpoints and copies of evidence. Do not acquire or analyse personal, customer or third-party data without authority. Preserve original evidence and document every action.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **DFIR** | **Digital Forensics and Incident Response** — Preserving and examining digital evidence while managing a security incident. |
+| **EVTX** | **Windows Event Log file format** — The format Windows uses for saved event logs. |
+| **SHA-256** | **Secure Hash Algorithm 256-bit** — A hash function that produces a 256-bit result to help check whether data has changed. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **UTC** | **Coordinated Universal Time** — A common time reference used to compare events across locations. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+
 ## Learning outcomes
 
 By the end of this module you will be able to:
@@ -23,6 +36,33 @@ A hash such as SHA-256 helps verify that a file has not changed since the hash w
 Live triage and offline disk analysis differ. Live collection may capture volatile state such as processes, connections and logged-on users, but it changes the target. Offline analysis reduces changes to the source but may miss volatile data. Choose the method based on the incident, authority, evidence requirements and business impact.
 
 ## Lesson 1 — Acquire evidence and establish chain of custody
+
+### Start the case and protect the original evidence
+
+Digital forensics means examining digital information to understand what happened on a computer. Evidence may include files, disk images, memory captures and logs. The first rule is to preserve the original and work from a separate copy.
+
+On the analyst computer, create a private case folder:
+
+~~~bash
+umask 077
+mkdir -p evidence/CQ-DFIR-001/original evidence/CQ-DFIR-001/working evidence/CQ-DFIR-001/notes
+date -u --iso-8601=seconds
+timedatectl status
+hostnamectl
+~~~
+
+- umask 077 makes new files private by default.
+- mkdir -p creates the three case folders and missing parent directories.
+- date records the time in UTC.
+- timedatectl records the timezone and clock state.
+- hostnamectl identifies the analyst computer.
+
+The original folder is for untouched evidence. The working folder is for copies used in analysis. The notes folder stores where the evidence came from, who collected it and what was done.
+
+When you copy a supplied practice file into the case, record its original location, size, owner, acquisition time and SHA-256 hash. A hash is a digital fingerprint calculated from the file bytes. Matching hashes later help show that the file did not change. They do not prove who created the evidence or whether it was collected correctly.
+
+Never run an unknown program from an evidence folder. Treat disk and memory images as data, not as files to open by double-clicking.
+
 
 ### Command walkthrough
 
@@ -48,6 +88,21 @@ Acquire one Windows EVTX file and one Linux journal export from the disposable t
 
 ## Lesson 2 — Examine disk evidence and construct timelines
 
+### Understand the disk image commands before using them
+
+A disk image is a file that represents the contents of a storage device. The Sleuth Kit is a collection of forensic tools for inspecting disk images without changing the original.
+
+The commands in this lesson use placeholders for values that must be taken from the previous command's output. Do not type the angle-bracket placeholder text literally.
+
+- **mmls image.raw** lists the partitions and their start sectors. A sector is a small numbered unit of storage. Find the partition that contains the filesystem you need.
+- **fls -r -o START_SECTOR image.raw** lists files in the selected filesystem. -r means recurse through folders; -o sets the partition's starting sector offset.
+- **istat -o START_SECTOR image.raw METADATA_ADDRESS** displays metadata about one selected file record. The metadata address comes from the fls result.
+
+The expected output is a table of partitions, file paths or file metadata. The exact sector numbers and metadata addresses depend on the supplied image. If mmls shows no partition table, check that the correct image file was supplied. Do not guess the start sector.
+
+Save your analysis notes and extracted records under the working folder. Never write recovered files into the original evidence folder. If you need to extract a file for a later practical, use a separate output directory and record the command that created it.
+
+
 The Sleuth Kit inspects partition tables, filesystem metadata and file content from disk images. Plaso parses supported artifacts into a timeline. Neither tool produces ground truth automatically: validate important entries against their source artifacts and document parser warnings.
 
 ### Command walkthrough
@@ -65,6 +120,23 @@ Use mmls output to identify the actual partition offset. Do not guess it. Use th
 Build a UTC timeline from one filesystem artifact, one Windows/Linux event source and one network source. Preserve original timestamps and add normalized UTC values. Explain any clock offset, time-zone conversion or copy operation that may affect interpretation.
 
 ## Lesson 3 — Analyse memory and report defensible findings
+
+### Read memory information and build a cautious timeline
+
+A memory image is a saved copy of a computer's RAM at a particular time. It may contain information about running programs, command lines, network connections and other activity. The Volatility 3 tool examines a memory image using plugins.
+
+The lesson's commands all use **vol -f** to identify the input memory image. The path should point to the working copy, not the original evidence file.
+
+- **windows.info** shows information about the Windows memory image and helps identify its operating-system version.
+- **windows.pslist** lists processes found in memory.
+- **windows.pstree** arranges processes by parent/child relationship.
+- **windows.cmdline** shows command-line details recovered for processes.
+- **windows.netscan** looks for network connection structures in memory.
+
+A process appearing in memory does not automatically mean it was malicious. Compare the process name, parent, account, start time, command line and network details. A missing result can reflect memory-image limitations or plugin support, not proof that the activity did not occur.
+
+Your finding should distinguish confirmed artefacts from interpretation. Record the image hash, Volatility version, plugin name, relevant output and limitations. Do not invent missing command lines or treat an incomplete memory structure as conclusive evidence.
+
 
 Volatility 3 analyses a previously acquired memory image; it does not acquire RAM. Acquire memory only from the disposable Windows CyberQuest VM using an approved collector and before shutdown/reversion. Record collection side effects and hash the image.
 

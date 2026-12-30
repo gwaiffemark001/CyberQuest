@@ -23,7 +23,7 @@ from typing import Any, Iterable
 
 SOURCES = {
     "wazuh", "suricata", "zeek-conn", "zeek-dns", "zeek-http",
-    "sysmon", "windows-security", "linux-auth", "auditd",
+    "sysmon", "windows-security", "windows-system", "linux-auth", "auditd",
 }
 MAX_FILE_BYTES = 256 * 1024 * 1024
 MAX_EVENTS = 1_000_000
@@ -178,12 +178,37 @@ def normalize_event(source: str, raw: dict[str, Any], index: int) -> dict[str, A
         "process.name", "Image", "NewProcessName", "win.eventdata.image",
         "process", "exe",
     )), 160)
+    parent_process = _text(_first(raw, (
+        "process.parent.name", "ParentImage", "ParentProcessName",
+        "win.eventdata.parentimage", "parent_process",
+    )), 160)
     command = _text(_first(raw, (
         "process.command_line", "CommandLine", "ProcessCommandLine",
         "win.eventdata.commandline", "command_line", "cmdline",
     )), 4096) or ""
+    group_name = _text(_first(raw, (
+        "GroupName", "TargetGroupName", "group.name",
+    )), 160)
+    member_name = _text(_first(raw, (
+        "MemberName", "member.name", "win.eventdata.membername",
+    )), 160)
+    if event_code in {"4728", "4729", "4732", "4733", "4756", "4757"} and not group_name:
+        group_name = _text(_first(raw, ("TargetUserName", "TargetGroupName", "win.eventdata.targetusername")), 160)
+    service_name = _text(_first(raw, (
+        "ServiceName", "service.name", "win.eventdata.servicename",
+    )), 160)
+    service_image = _text(_first(raw, (
+        "ImagePath", "ServiceFileName", "service.executable",
+        "win.eventdata.imagepath",
+    )), 256)
     event_id = _stable_event_id(source, index, raw)
     category = _text(_first(raw, ("event.category", "category", "eventType")), 80)
+    if source == "windows-security" and event_code in {"4728", "4729", "4732", "4733", "4756", "4757"}:
+        actor = _text(_first(raw, (
+            "SubjectUserName", "win.eventdata.subjectusername", "subject.user.name",
+        )), 128)
+        if actor:
+            user = actor
     return {
         "event_id": event_id,
         "source": source,
@@ -199,7 +224,12 @@ def normalize_event(source: str, raw: dict[str, Any], index: int) -> dict[str, A
         "severity": severity,
         "message": message,
         "process": process,
+        "parent_process": parent_process,
         "command_line": command,
+        "group_name": group_name,
+        "member_name": member_name,
+        "service_name": service_name,
+        "service_image": service_image,
     }
 
 
@@ -260,6 +290,11 @@ def _make_case(rule_id: str, title: str, rank: int, confidence: str,
         "event_code": event["event_code"],
         "event_type": event["event_type"],
         "process": event["process"],
+        "parent_process": event.get("parent_process"),
+        "group_name": event.get("group_name"),
+        "member_name": event.get("member_name"),
+        "service_name": event.get("service_name"),
+        "service_image": event.get("service_image"),
         "source_ip": event["source_ip"],
     } for event in ordered]
     return {
@@ -273,6 +308,9 @@ def _make_case(rule_id: str, title: str, rank: int, confidence: str,
         "last_seen_utc": ordered[-1].get("timestamp_utc") if ordered else None,
         "hosts": hosts,
         "users": users,
+        "groups": sorted({event["group_name"] for event in ordered if event.get("group_name")}),
+        "members": sorted({event["member_name"] for event in ordered if event.get("member_name")}),
+        "services": sorted({event["service_name"] for event in ordered if event.get("service_name")}),
         "source_ips": source_ips,
         "related_event_count": len(ordered),
         "related_event_ids": [event["event_id"] for event in ordered],
@@ -379,14 +417,36 @@ def build_cases(events: list[dict[str, Any]], minimum_wazuh_level: int = 10,
                 ))
                 queue.clear()
 
-    # Privileged group membership changes in Windows Security logs.
+    # Group membership changes are not automatically privileged. Determine
+    # severity from the parsed target group and preserve actor/member context.
     group_codes = {"4728", "4729", "4732", "4733", "4756", "4757"}
+    privileged_group_names = {
+        "domain admins", "enterprise admins", "schema admins",
+        "administrators", "account operators", "backup operators",
+        "server operators",
+    }
     for event in ordered:
         if event["source"] in {"windows-security", "sysmon", "wazuh"} and event.get("event_code") in group_codes:
+            group_name = (event.get("group_name") or "").strip().lower()
+            privileged = group_name in privileged_group_names
+            title = "Privileged group membership change" if privileged else "Security group membership change"
+            rank = 2 if privileged else 3
             cases.append(_make_case(
-                f"SOC-PRIV-GROUP-{event['event_id']}", "Privileged group membership change", 2, "medium", [event],
-                f"Windows security event {event['event_code']} is associated with a security-enabled group membership change. Confirm the group, member, actor and approval record.",
+                f"SOC-GROUP-{event['event_id']}", title, rank, "medium", [event],
+                f"Windows security event {event['event_code']} records a security-enabled group membership change. Group context: {event.get('group_name') or 'not parsed'}. Validate the group scope, member, actor and approval record.",
                 ["Inspect the original event fields for group, member and subject SID.", "Confirm whether the change was approved and ticketed.", "Review adjacent logon and directory-service events."],
+            ))
+
+    # Service installation is a persistence/configuration event requiring review,
+    # not proof that the installed service is malicious.
+    for event in ordered:
+        if event["source"] in {"windows-system", "windows-security", "sysmon", "wazuh"} and event.get("event_code") in {"7045", "4697"}:
+            cases.append(_make_case(
+                f"SOC-SERVICE-INSTALL-{event['event_id']}",
+                "New Windows service installation requires validation",
+                2, "medium", [event],
+                "A Windows service-installation event was recorded. Validate the service name, executable path, service account, start mode, signer, change ticket and subsequent process activity.",
+                ["Inspect the original System/Security event and service registry configuration.", "Verify the executable path, file hash, publisher and ACLs.", "Correlate service creation with logon, process and network telemetry.", "Confirm the change owner and approved maintenance window."],
             ))
 
     # Suspicious process execution patterns, without retaining full command lines.
@@ -530,7 +590,7 @@ def run_triage(inputs: list[tuple[str, Path]], output: Path, *,
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Correlate local SOC JSONL exports into evidence-backed triage cases.")
     parser.add_argument("--input", action="append", required=True, metavar="SOURCE=PATH",
-                        help="Repeat for each source: wazuh, suricata, zeek-conn, zeek-dns, zeek-http, sysmon, windows-security, linux-auth, auditd")
+                        help="Repeat for each source: wazuh, suricata, zeek-conn, zeek-dns, zeek-http, sysmon, windows-security, windows-system, linux-auth, auditd")
     parser.add_argument("--output", required=True, type=Path, help="New JSON report path; Markdown is written beside it")
     parser.add_argument("--minimum-wazuh-level", type=int, default=10)
     parser.add_argument("--suricata-max-severity", type=int, default=2)

@@ -4,58 +4,256 @@
   "title": "CyberQuest Professional Lesson",
   "type": "object",
   "required": [
-    "id", "career", "module", "title", "prerequisites", "outcomes",
-    "concept", "deepDive", "workedExample", "workflow", "practice",
-    "independentChallenge", "troubleshooting", "cleanup", "assessment",
-    "evidence", "references"
+    "id",
+    "career",
+    "module",
+    "title",
+    "prerequisites",
+    "outcomes",
+    "plainLanguageSummary",
+    "acronyms",
+    "concept",
+    "deepDive",
+    "workedExample",
+    "workflow",
+    "practice",
+    "independentChallenge",
+    "troubleshooting",
+    "cleanup",
+    "assessment",
+    "evidence",
+    "references"
   ],
   "properties": {
-    "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
-    "career": {"enum": ["penetration-testing", "soc-analyst"]},
-    "module": {"type": "string"},
-    "title": {"type": "string", "minLength": 8},
-    "prerequisites": {"type": "array", "items": {"type": "string"}},
-    "outcomes": {"type": "array", "minItems": 3, "items": {"type": "string"}},
-    "concept": {"type": "string", "minLength": 250},
-    "deepDive": {"type": "string", "minLength": 400},
-    "workedExample": {"type": "string", "minLength": 200},
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "career": {
+      "enum": [
+        "penetration-testing",
+        "soc-analyst"
+      ]
+    },
+    "module": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 8
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "State the learner's starting knowledge and explain any software, VM, account, folder or network requirement in plain language."
+    },
+    "outcomes": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "string",
+        "description": "Describe something the learner will actually be able to do, using clear and observable wording."
+      }
+    },
+    "concept": {
+      "type": "string",
+      "minLength": 250,
+      "description": "Explain the idea in ordinary beginner-friendly language before introducing specialist terminology. Expand abbreviations on first use and use a familiar example."
+    },
+    "deepDive": {
+      "type": "string",
+      "minLength": 400,
+      "description": "Provide the complete technical explanation after the simple introduction. Do not omit important technical depth."
+    },
+    "workedExample": {
+      "type": "string",
+      "minLength": 200
+    },
     "workflow": {
-      "type": "array", "minItems": 2,
+      "type": "array",
+      "minItems": 2,
       "items": {
         "type": "object",
-        "required": ["step", "environment", "privilege", "command", "purpose", "arguments", "expected", "interpretation", "safety"],
+        "required": [
+          "step",
+          "environment",
+          "privilege",
+          "command",
+          "purpose",
+          "arguments",
+          "expected",
+          "interpretation",
+          "safety",
+          "whereToType",
+          "whatToDo",
+          "whatToExpect",
+          "whatItMeans",
+          "ifDifferent"
+        ],
         "properties": {
-          "step": {"type": "integer", "minimum": 1},
-          "environment": {"enum": ["kali-host", "target-vm", "analyst-vm", "container", "windows-target", "read-only-example"]},
-          "privilege": {"type": "string"},
-          "command": {"type": "string"},
-          "purpose": {"type": "string"},
-          "arguments": {"type": "array", "items": {"type": "string"}},
-          "expected": {"type": "string"},
-          "interpretation": {"type": "string"},
-          "safety": {"type": "string"}
+          "step": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "environment": {
+            "enum": [
+              "kali-host",
+              "target-vm",
+              "analyst-vm",
+              "container",
+              "windows-target",
+              "read-only-example"
+            ]
+          },
+          "privilege": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "arguments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected": {
+            "type": "string"
+          },
+          "interpretation": {
+            "type": "string"
+          },
+          "safety": {
+            "type": "string"
+          },
+          "whereToType": {
+            "type": "string",
+            "minLength": 10,
+            "description": "The exact device/application and account where the learner enters this command."
+          },
+          "whatToDo": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Plain-language instruction telling the learner exactly what to do."
+          },
+          "whatToExpect": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Example output or visible result; explain that real values may vary."
+          },
+          "whatItMeans": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Plain-language interpretation of the result."
+          },
+          "ifDifferent": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Safe next step if the output differs or an error occurs."
+          }
         }
       }
     },
-    "practice": {"type": "string", "minLength": 200},
-    "independentChallenge": {"type": "string", "minLength": 100},
-    "troubleshooting": {"type": "array", "minItems": 2, "items": {"type": "string"}},
-    "cleanup": {"type": "string"},
+    "practice": {
+      "type": "string",
+      "minLength": 200
+    },
+    "independentChallenge": {
+      "type": "string",
+      "minLength": 100
+    },
+    "troubleshooting": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "string"
+      }
+    },
+    "cleanup": {
+      "type": "string"
+    },
     "assessment": {
-      "type": "array", "minItems": 3,
+      "type": "array",
+      "minItems": 3,
       "items": {
         "type": "object",
-        "required": ["question", "choices", "answer", "explanation"],
+        "required": [
+          "question",
+          "choices",
+          "answer",
+          "explanation"
+        ],
         "properties": {
-          "question": {"type": "string"},
-          "choices": {"type": "array", "minItems": 3, "items": {"type": "string"}},
-          "answer": {"type": "integer", "minimum": 0},
-          "explanation": {"type": "string"}
+          "question": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "string"
+            }
+          },
+          "answer": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "explanation": {
+            "type": "string"
+          }
         }
       }
     },
-    "evidence": {"type": "string"},
-    "references": {"type": "array", "minItems": 1, "items": {"type": "string", "format": "uri"}}
+    "evidence": {
+      "type": "string"
+    },
+    "references": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "format": "uri"
+      },
+      "description": "Relevant references. Link to docs/BEGINNER_GLOSSARY.md for unfamiliar terms, but do not use the glossary instead of defining them in the lesson."
+    },
+    "plainLanguageSummary": {
+      "type": "string",
+      "minLength": 100,
+      "description": "A beginner-friendly explanation of what the learner is about to do, why, and what a successful result will look like. Use everyday language."
+    },
+    "acronyms": {
+      "type": "array",
+      "minItems": 0,
+      "description": "Short forms used in this lesson. Expand each on first use and explain it in ordinary words.",
+      "items": {
+        "type": "object",
+        "required": [
+          "shortForm",
+          "fullName",
+          "plainMeaning"
+        ],
+        "properties": {
+          "shortForm": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 2
+          },
+          "plainMeaning": {
+            "type": "string",
+            "minLength": 10
+          }
+        },
+        "additionalProperties": false
+      }
+    }
   },
   "additionalProperties": false
 }

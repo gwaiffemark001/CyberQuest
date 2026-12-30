@@ -2,6 +2,28 @@
 
 **Execution boundary:** query CyberQuest lab logs, your own endpoint telemetry or specifically authorised datasets. The practical uses reserved example domains and documentation-only IP addresses. It makes no external network connections and sends no indicators to a reputation service. Do not upload customer or employer indicators to a public service without approval.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **ATT&CK** | **Adversarial Tactics, Techniques, and Common Knowledge** — MITRE's knowledge base of behaviours used by real-world attackers. |
+| **CIDR** | **Classless Inter-Domain Routing** — A way to write an IP network range, such as 192.168.77.0/24. |
+| **CSV** | **Comma-Separated Values** — A text format for storing data in rows and columns. |
+| **DNS** | **Domain Name System** — The service that looks up computer names and finds their network addresses. |
+| **IOC** | **Indicator of Compromise** — A clue that may show a system was involved in malicious activity. |
+| **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
+| **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
+| **MITRE** | **MITRE Corporation** — An organisation that maintains the ATT&CK knowledge base and other cybersecurity resources. |
+| **NAT** | **Network Address Translation** — A method routers use to translate network addresses. |
+| **PCAP** | **Packet Capture** — A saved record of network packets that can be examined later. |
+| **SHA-256** | **Secure Hash Algorithm 256-bit** — A hash function that produces a 256-bit result to help check whether data has changed. |
+| **SIEM** | **Security Information and Event Management** — A system that collects security records from many computers so analysts can search them. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **URL** | **Uniform Resource Locator** — The address used to identify a webpage or other online resource. |
+| **VPN** | **Virtual Private Network** — An encrypted connection linking a device to another network. |
+
 ## Learning outcomes
 
 By the end of this module you will be able to:
@@ -81,6 +103,43 @@ A hunt begins with a testable statement:
 A hunt with no hits may mean the behaviour did not happen, but it may also mean the source was not collected, the parser failed, a query field is wrong, the time range is wrong, a NAT boundary hid the source or retention expired. Verify telemetry before interpreting a negative result.
 
 ## Lesson 1 — Evaluate and match indicators
+
+### Learn what an indicator can and cannot tell you
+
+An indicator is a clue that may help identify suspicious activity. It could be a file fingerprint, domain name, IP address or another value. An indicator is not proof by itself: an address can belong to a shared service, a file may be harmless, and information can become old.
+
+The lesson supplies a synthetic indicator file and synthetic event records. Synthetic means made-up training data. Start by reading them:
+
+~~~bash
+python3 --version
+python3 -m json.tool labs/soc/threat_intel/synthetic-indicators.json
+sed -n '1,20p' labs/soc/threat_intel/synthetic-events.jsonl
+~~~
+
+- python3 --version shows the Python version.
+- python3 -m json.tool checks and formats the JSON indicator file.
+- sed -n '1,20p' prints only the first twenty lines of the event file.
+- JSON Lines means each line is a separate JSON record.
+
+The IOC matcher script compares the indicators with the event records:
+
+~~~bash
+python3 labs/soc/threat_intel/ioc_hunt.py \
+  --indicators labs/soc/threat_intel/synthetic-indicators.json \
+  --events labs/soc/threat_intel/synthetic-events.jsonl \
+  --as-of 2026-12-30T10:00:00Z
+~~~
+
+- --indicators selects the list of clues to search for.
+- --events selects the practice records to inspect.
+- --as-of tells the tool which date and time to use when checking whether an indicator is still current.
+
+The report should identify any event whose value matches an indicator and explain the match. The count depends on the supplied sample. A match means the same value appeared; it does not prove malicious activity.
+
+The --min-confidence 85 version applies a confidence floor. Confidence is how trustworthy the intelligence source is considered. It filters out weaker indicators. Compare the two runs and explain which records disappear and why.
+
+The output CSV file is a table. The SHA-256 hash records its fingerprint. Keep the report in the private evidence folder and do not turn synthetic matches into claims about a real incident.
+
 
 ### Command walkthrough — inspect the synthetic feed
 
@@ -170,6 +229,33 @@ Never automatically block an address solely because the local IOC tool matched i
 
 ## Lesson 2 — Map behaviour and choose data sources
 
+### Map one observed action to a behaviour and the evidence that could show it
+
+MITRE ATT&CK is a knowledge base of attacker behaviours. It groups actions by the goal they serve and the method used. It is a vocabulary for describing observed behaviour, not a scanner and not proof that an attacker used a technique.
+
+First inspect real telemetry from the disposable endpoint:
+
+~~~bash
+sudo journalctl --utc --since "1 hour ago" --no-pager | tail -n 40
+sudo ss -tupna
+hostnamectl
+date -Is
+~~~
+
+The journal command reads recent system messages and limits the display to the last forty lines. ss shows network sockets: -t means TCP, -u means UDP, -p asks for process information, -n uses numeric addresses and -a includes listening and established sockets. Record only the records relevant to the practice question.
+
+On Windows, Get-WinEvent lists event channels and their enabled state. Security, Sysmon and PowerShell logs can provide different parts of the story. A missing channel is a monitoring gap, not evidence that an action did not happen.
+
+Choose one behaviour from the actual event you observed. Write:
+1. what the record says happened;
+2. which account and computer were involved;
+3. which time and process are confirmed;
+4. which ATT&CK behaviour may describe it;
+5. what other evidence would be needed before you could make that mapping confidently.
+
+Do not map every unusual command to an attacker technique. The same command can be used by an administrator or by an attacker; context and intent matter.
+
+
 ### Command walkthrough — inspect actual endpoint telemetry
 
 On the Linux lab endpoint:
@@ -219,6 +305,26 @@ For one hypothesis, list the evidence required from:
 For every source, select one state: collected and validated; partially collected; unavailable; not configured; or not yet tested. The states have different meanings. For example, "not configured" is a known visibility gap, while "not yet tested" means collection has not been proven.
 
 ## Lesson 3 — Execute and report a hypothesis-driven hunt
+
+### Turn a question into a repeatable hunt
+
+A hunt starts with a question about activity you want to find. For example: “Did a failed login get followed by a successful login for the same account and then an unusual new process?” This is a hypothesis, not a conclusion.
+
+Write down the computer names, account, time range and data sources that could answer the question. Then search the practice records. Start narrow: use the account and time window, inspect the matching events and only then widen the search if there is a reason.
+
+A pivot is a follow-up search using a value from the first result. For example, after finding a suspicious account, search for other events involving the same account or computer. Each pivot should answer a specific question rather than expand the search without limit.
+
+Your hunt result should say:
+- the question you asked;
+- the records and query used;
+- the matching observations;
+- why those observations matter;
+- normal explanations you considered;
+- missing logs or time gaps;
+- whether the hypothesis was supported, refuted or remains unknown.
+
+A hunt that finds nothing is still useful when the data was available and the search was valid. It is not proof that the activity never happened. Keep the original records and save a redacted result set for your report.
+
 
 ### Example hypothesis: failed logons followed by a success and new process
 

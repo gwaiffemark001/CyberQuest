@@ -2,6 +2,20 @@
 
 **Execution boundary:** read-only inspection commands run on Kali as your normal user. Package installation and service changes must be performed only on your own disposable CyberQuest Linux/Windows VMs or devices you control. SSH connections in this practical use the private CyberQuest VM network. Do not expose a lab SSH server to the public internet.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **APT** | **Advanced Package Tool** — The software installation and update tools used by Kali and other Debian-based systems. |
+| **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
+| **KDF** | **Key Derivation Function** — A function that turns a password or key into derived cryptographic data. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **SSH** | **Secure Shell** — A secure way to sign in to and manage another computer over a network. |
+| **TCP** | **Transmission Control Protocol** — A network method that establishes a connection and checks that data arrives in order. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+
 ## Learning outcomes
 
 You will:
@@ -54,6 +68,53 @@ The client proves that it possesses the private key without sending the private 
 A tunnel does not automatically change all network traffic. The application must use the local port or SOCKS proxy.
 
 ## Lesson 1 — Set up an SSH server on a Linux device
+
+### First understand what you are setting up
+
+You are going to make one disposable Linux virtual machine accept a secure remote connection from your Kali computer. A **client** is the computer that starts the connection. A **server** is the computer that waits for connections. In this exercise, Kali is the client and your named CyberQuest Linux VM is the server.
+
+Do not install an SSH server on your everyday Kali host for this task. Open the console of the disposable target VM and confirm its name first. The commands `hostnamectl`, `whoami`, `id`, `ip -br addr` and `ip route` answer these questions:
+
+- `hostnamectl`: what is this computer called and what operating system is it using?
+- `whoami`: which account am I using?
+- `id`: which user and groups does this account belong to?
+- `ip -br addr`: which network connections and addresses does this VM have? `-br` means brief; `addr` asks for addresses.
+- `ip route`: which network paths does the VM know about?
+- `systemd-detect-virt`: is the operating system running inside a virtual machine or another supported virtual environment?
+
+Record the actual name and address. Then go to Kali and replace `TARGET_IP` in `ip route get TARGET_IP` with the address you just recorded. This asks Linux which route it would use. The output should name a source address and network interface. It does not attempt a login.
+
+### What the installation commands do
+
+Run the installation commands only inside your disposable Debian/Ubuntu-based target VM:
+
+```bash
+sudo apt update
+sudo apt install -y openssh-server
+sudo systemctl enable --now ssh
+sudo sshd -t
+sudo systemctl status ssh --no-pager
+```
+
+- `sudo` asks to run the following command with administrator privileges. It may ask for your account password. Do not use it on a computer you do not control.
+- `apt update` refreshes the list of available software. It does not upgrade all installed software.
+- `apt install -y openssh-server` installs the SSH server program. `-y` automatically answers “yes” to the install prompt.
+- `systemctl enable --now ssh` makes the service start automatically when the VM boots and starts it now.
+- `sshd -t` checks the server configuration for syntax errors. No output usually means the check succeeded.
+- `systemctl status ssh --no-pager` shows whether the service is active. Look for `Active: active (running)`.
+
+If your system says the service named `ssh` does not exist, do not repeatedly reinstall it. The unit may be named `sshd`; use the lesson's `systemctl list-unit-files` command to check.
+
+To see whether it is listening, run `sudo ss -lntp | grep ':22'`. The letters mean listening sockets, numeric output, TCP and process information. Look for `sshd` and port `22`. If nothing appears, check the service status first. If it listens only on `127.0.0.1:22`, it is only accepting connections from that same VM.
+
+From Kali, `nc -vz -w 3 TARGET_IP 22` checks whether a TCP connection can reach port 22. `-v` asks for detail, `-z` checks without sending application data and `-w 3` sets a three-second wait limit.
+
+- A message containing `succeeded` or `open` means a program accepted the connection. It does not prove that you can sign in.
+- `Connection refused` usually means the target answered but no program accepted the connection on that port.
+- `timed out` means no answer arrived before the limit. Check the address, route and firewall; do not scan other devices to troubleshoot.
+
+The UFW firewall rule later in the lesson changes the target VM. Read its current rules first and create only the CyberQuest private-network rule if needed. Keep a note so you can remove that exact rule during cleanup.
+
 
 ### Command walkthrough — install and inspect the SSH server
 
@@ -155,11 +216,108 @@ nc -vz -w 3 TARGET_IP 22
 
 A successful result means the TCP connection reached a listener. It does not prove user authentication works. A refusal usually means no service is listening or the target actively rejected the connection. A timeout may mean a firewall or route issue.
 
+### 1.5 Create the ordinary account that you will use to sign in
+
+The computer now has an SSH server, but you still need a normal user account to sign in with. Do not use the administrator account for routine remote practice.
+
+On the disposable Linux VM, check whether the practice account already exists:
+
+~~~bash
+getent passwd cqstudent
+~~~
+
+- `getent` asks Linux to look up an account.
+- `passwd` here means the account database; it is not asking you to type a password.
+- `cqstudent` is the practice username.
+
+**What you should see:** if the account already exists, Linux prints one line containing `cqstudent`, a user number, a group number and a home-folder path. If nothing is printed and the prompt returns, the account was not found.
+
+Only when no line is printed, create it:
+
+~~~bash
+sudo adduser cqstudent
+~~~
+
+Linux asks you to choose a password. Use a new password only for this disposable lab account. It then asks for optional details such as the person's full name. You may press Enter to leave those optional details blank.
+
+Check that the account now exists:
+
+~~~bash
+id cqstudent
+~~~
+
+Example output (the numbers will differ on your VM):
+
+~~~text
+uid=1001(cqstudent) gid=1001(cqstudent) groups=1001(cqstudent)
+~~~
+
+This confirms that the username exists and belongs to its own group. Do not add this account to the `sudo` group for this SSH exercise. Later, use `cqstudent` wherever the commands show the practice username.
+
+If `adduser` says the name already exists, do not delete it or change its password blindly. Use the existing account only if you know it belongs to this CyberQuest lab.
+
 ### Guided practical
 
 Start the SSH service, confirm the listener, and test TCP 22 from Kali. Record the actual target address, route, service state and connection result. Do not continue until the target is correct.
 
 ## Lesson 2 — Verify host identity and connect with an SSH key
+
+### How to confirm you are trusting the right computer
+
+Before entering a password or using a key, you must check the identity of the computer answering the connection. SSH does this with a **host key** — a cryptographic identity belonging to the server. It is different from your personal login key.
+
+On the target VM console, run:
+
+```bash
+sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+- `ssh-keygen` is the SSH key utility.
+- `-l` means display a fingerprint in readable form.
+- `-f` says which key file to read.
+- The final path points to the server's public host key.
+
+Write down the fingerprint shown on the target's console. Then, on Kali, run:
+
+```bash
+ssh-keyscan -t ed25519 -p 22 TARGET_IP | ssh-keygen -lf -
+```
+
+This asks the remote computer to show the public key it presents over the network. It does **not** prove that the computer is genuine. Compare its fingerprint with the fingerprint you just read directly from the target console. Only accept it if they match.
+
+Next, create a separate login key for this CyberQuest lab:
+
+```bash
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+ssh-keygen -t ed25519 -a 64 -C "CyberQuest private lab" -f ~/.ssh/cq_lab_ed25519
+```
+
+- `~/.ssh` is a hidden folder under your Kali user's home folder.
+- `chmod 700` makes the folder accessible only to you.
+- `-t ed25519` selects the key type.
+- `-a 64` sets the number of key-derivation rounds used to protect the private key with your passphrase.
+- `-C` adds a label to help you recognise this key.
+- `-f` selects the filename where the two key files will be created.
+
+When asked, choose a passphrase. The private key is the file without `.pub`; keep it on Kali. The public key ends in `.pub` and is the one you may copy to the target.
+
+Check its fingerprint with `ssh-keygen -lf ~/.ssh/cq_lab_ed25519.pub`. Then the permissions commands set the private key to `600` (only you can read/write it) and the public key to `644` (others may read it). If ssh-keygen says that the file already exists, do not overwrite it; use a new filename.
+
+Install the public key with:
+
+```bash
+ssh-copy-id -i ~/.ssh/cq_lab_ed25519.pub cqstudent@TARGET_IP
+```
+
+Replace `cqstudent` and `TARGET_IP` with the actual training account and target address. The `-i` option selects the public key file. You may be asked for the lab user's password once so SSH can add the public key to that account's `authorized_keys` file. The private key is not sent.
+
+Now connect with the chosen key. The command's `-i` selects the private key, `IdentitiesOnly=yes` limits which key is offered, and `StrictHostKeyChecking=ask` asks before trusting a host key that has not been saved before. Verify the fingerprint before accepting.
+
+After login, run `hostname`, `whoami`, `id`, `pwd` and `uptime`. These report the remote computer name, remote username, groups, current folder and how long the computer has been running. The hostname should be the lab target, not your Kali machine. Type `exit` to end the remote shell.
+
+A message saying `Permission denied (publickey)` means the server did not accept the offered key for that user. Check the username, public key installation and file permissions. A host-key warning is a different problem: stop and verify the computer's fingerprint; do not delete the warning just to make the connection work.
+
 
 ### 2.1 Read the server host-key fingerprint
 
@@ -174,10 +332,22 @@ This prints the fingerprint of the server's Ed25519 host public key. Record it f
 On Kali, collect the key that the network connection presents:
 
 ~~~bash
-ssh-keyscan -t ed25519 -p 22 TARGET_IP
+ssh-keyscan -t ed25519 -p 22 TARGET_IP | ssh-keygen -lf -
 ~~~
 
-ssh-keyscan asks the host for public host keys. It does not validate that the host is legitimate. Compare its fingerprint with the one obtained from the target console before accepting it.
+The pipe symbol `|` passes the key returned by `ssh-keyscan` into `ssh-keygen`. The final `-lf -` tells `ssh-keygen` to print a readable fingerprint from the key it receives.
+
+**Compare the part beginning with `SHA256:`.** It must match the fingerprint you wrote down directly from the target VM console. The example below is only a shape, not a fingerprint to copy:
+
+~~~text
+256 SHA256:example-fingerprint-value TARGET_IP (ED25519)
+~~~
+
+The real fingerprint is a long value and will be different on your VM. If the two SHA256 values do not match, stop. Do not accept the key and do not enter a password. Recheck that you are looking at the intended VM and that you used its actual address.
+
+If the command prints no fingerprint, check that the target SSH service is running, that TCP port 22 is listening, and that `TARGET_IP` was replaced with the address you recorded. Do not try other machines to find the right one.
+
+Remember: `ssh-keyscan` only collects the key presented over the network. The trusted comparison with the fingerprint read directly from the VM console is what helps you confirm the server identity.
 
 ### 2.2 Create a dedicated client key
 
@@ -212,17 +382,17 @@ The private key is owner-readable/writable only. The public key can be readable 
 Use the target's normal synthetic lab user. On Kali:
 
 ~~~bash
-ssh-copy-id -i ~/.ssh/cq_lab_ed25519.pub labuser@TARGET_IP
+ssh-copy-id -i ~/.ssh/cq_lab_ed25519.pub cqstudent@TARGET_IP
 ~~~
 
-Replace labuser and TARGET_IP with the actual target account and address. ssh-copy-id makes an initial SSH login, then appends the public key to that account's authorized_keys file. Enter the lab account password when prompted. The private key is not uploaded.
+Replace cqstudent and TARGET_IP with the actual target account and address. ssh-copy-id makes an initial SSH login, then appends the public key to that account's authorized_keys file. Enter the lab account password when prompted. The private key is not uploaded.
 
 If ssh-copy-id is unavailable, use the VM console to create ~/.ssh with mode 700, append the public key to ~/.ssh/authorized_keys and set authorized_keys mode 600.
 
 ### 2.4 Connect and verify the session identity
 
 ~~~bash
-ssh -i ~/.ssh/cq_lab_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=ask labuser@TARGET_IP
+ssh -i ~/.ssh/cq_lab_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=ask cqstudent@TARGET_IP
 ~~~
 
 - -i selects the private key file.
@@ -247,7 +417,7 @@ These commands report the remote host, remote account, UID/groups, current direc
 From Kali:
 
 ~~~bash
-ssh -i ~/.ssh/cq_lab_ed25519 -o IdentitiesOnly=yes labuser@TARGET_IP 'hostname; whoami; id; uptime'
+ssh -i ~/.ssh/cq_lab_ed25519 -o IdentitiesOnly=yes cqstudent@TARGET_IP 'hostname; whoami; id; uptime'
 ~~~
 
 The commands inside single quotes are interpreted by the remote shell. The SSH client exits after the command completes. Quotes protect the command sequence from being interpreted prematurely by the local shell.
@@ -272,6 +442,25 @@ Do not remove a changed key merely to bypass a warning. An unexpected key change
 
 ## Lesson 3 — Access Windows and Android devices, transfer files and forward one service
 
+### Connecting to Windows and Android — which commands go where?
+
+**Windows section:** open PowerShell *inside the disposable CQ-WIN01 virtual machine*. The first command, `Get-WindowsCapability -Online`, checks whether the Windows SSH server feature is installed. `Where-Object` keeps only the matching row. You may see a state such as `NotPresent` or `Installed`.
+
+Run `Add-WindowsCapability` only if the feature is not installed. `Start-Service sshd` starts the server now. `Set-Service -StartupType Automatic` asks it to start on later boots. `Get-Service sshd` should show its status, and `Get-NetTCPConnection -State Listen -LocalPort 22` should show whether it is listening on port 22.
+
+The Windows firewall section checks for an existing OpenSSH rule first. Only create the CyberQuest rule if no suitable rule exists. Its remote-address setting limits incoming connections to the private CyberQuest network. Do not set the profile to Public or allow every remote address. Remove only the rule named `CQ-SSH-Private` during cleanup if you created it.
+
+**Android section:** Termux is a terminal app that gives your own Android phone a Linux-like command environment. The commands in this section must be typed inside Termux, not Kali. `pkg update` refreshes Termux's package list; `pkg install openssh iproute2` installs the SSH tools and network commands. `whoami` displays the Termux username, `ip -br addr` displays network addresses, `passwd` sets the Termux password, and `sshd` starts the SSH server.
+
+Termux commonly listens on port **8022**, not 22. On Kali, use `nc -vz -w 3 PHONE_LAB_IP 8022` to check the exact phone address and port, then connect with `ssh -p 8022 TERMUX_USER@PHONE_LAB_IP`. Here `-p` chooses the port, and the two uppercase names are placeholders you must replace with the real values. The Termux account can access its app storage; it does not automatically give full access to Android's private system files. Android may pause the app in the background, which can stop the service.
+
+**File transfer:** `scp` copies a file over SSH. In its command, `-i` selects the private key and uppercase `-P` selects the port. The two paths show which file to copy and where it should go. Use a harmless practice file first. After copying, run `ls -l` on both computers and check that the filename and size are sensible. `sftp` opens an interactive file-transfer prompt: `put` sends a file to the remote side, `get` retrieves one, and `bye` closes the session. `pwd` and `ls` refer to the remote side; `lpwd` and `lls` refer to the local Kali side.
+
+**Port forwarding:** a local SSH tunnel makes a port on Kali connect to a port reachable from the SSH server. In the example, `127.0.0.1:18080` is the local listening address on Kali; `127.0.0.1:8080` is the destination as seen from the remote Linux VM. The `-N` option means “do not open a remote shell”; `-L` creates the local forward. Keep the tunnel command running in one terminal and use `curl -i http://127.0.0.1:18080/` in a second. You should see an HTTP response from the practice service. Press Ctrl+C in the first terminal to close the tunnel, then check that port 18080 is no longer listening.
+
+If a service is reachable directly but not through the tunnel, check the destination from the remote VM, not from Kali. A tunnel does not make every remote network accessible; it only forwards the exact connection you configured.
+
+
 ### 3.1 Windows OpenSSH Server on your own Windows VM
 
 Inside CQ-WIN01, open elevated PowerShell and check whether the optional server capability is installed:
@@ -293,11 +482,19 @@ Get-NetTCPConnection -State Listen -LocalPort 22
 Add a Windows Firewall rule only if the installation did not create the expected rule. For the private CyberQuest lab subnet:
 
 ~~~powershell
-Get-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -ErrorAction SilentlyContinue
-New-NetFirewallRule -Name "CQ-SSH-Private" -DisplayName "CyberQuest private SSH lab" -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress 192.168.77.0/24 -Profile Private -Action Allow
+Get-NetFirewallRule -Name "OpenSSH-Server-In-TCP" -ErrorAction SilentlyContinue |
+  Format-List Name,Enabled,Profile,Direction,Action
+$existingRule = Get-NetFirewallRule -Name "CQ-SSH-Private" -ErrorAction SilentlyContinue
+if ($null -eq $existingRule) {
+  New-NetFirewallRule -Name "CQ-SSH-Private" -DisplayName "CyberQuest private SSH lab" -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress 192.168.77.0/24 -Profile Private -Action Allow
+} else {
+  Write-Output "CQ-SSH-Private already exists; no duplicate rule was created."
+}
 ~~~
 
-This creates a private-profile inbound rule limited to the CyberQuest subnet. Do not open the SSH server to Public profiles or a broad remote-address range.
+The first command displays the standard OpenSSH firewall rule if Windows created one. Check its Enabled and Profile values before continuing. The second part creates the named CyberQuest rule only if it does not already exist, preventing a duplicate-rule error.
+
+The CyberQuest rule allows incoming SSH only from `192.168.77.0/24` and only on the Private network profile. Do not open the SSH server to Public profiles or a broad remote-address range. If the standard Windows rule is enabled for a wider profile or address range than this lab allows, stop and correct the disposable VM's firewall configuration before connecting; the narrower CyberQuest rule does not cancel a separate broader rule.
 
 From Kali, verify and connect:
 
@@ -366,12 +563,39 @@ Paste the public key as one line, press Enter, then Ctrl+D. Reconnect from Kali 
 
 On iPhone/iPad, normal iOS does not provide a general-purpose built-in SSH server for remote shell access. You can use an SSH client app to connect outward to your own Linux/Windows/Termux host. Do not assume the phone can accept inbound SSH without an explicitly installed, supported server environment.
 
-### 3.3 Copy files with SCP
+### Prepare a harmless file before transferring it
 
-From Kali, copy a harmless report to your disposable Linux VM:
+On Kali, create a small file that contains no password or personal information:
 
 ~~~bash
-scp -i ~/.ssh/cq_lab_ed25519 -P 22 ./report.txt labuser@TARGET_IP:/home/labuser/
+mkdir -p ~/cyberquest-practice/ssh-transfer
+cd ~/cyberquest-practice/ssh-transfer
+printf 'This is a CyberQuest file-transfer practice file.\n' > report.txt
+cat report.txt
+ls -l report.txt
+~~~
+
+- `mkdir -p` creates the practice folder if it does not already exist.
+- `cd` moves your terminal into that folder.
+- `printf` writes one line into `report.txt`.
+- `> report.txt` creates the file or replaces the contents of a file with that name in this practice folder.
+- `cat` displays the file so you can confirm its contents.
+- `ls -l` shows the file name, size, owner and permissions.
+
+Expected `cat` output:
+
+~~~text
+This is a CyberQuest file-transfer practice file.
+~~~
+
+The file size shown by `ls -l` depends on the exact text. Continue only when you can see `report.txt` in the practice folder.
+
+### 3.3 Copy files with SCP
+
+From Kali, copy the harmless report to your disposable Linux VM:
+
+~~~bash
+scp -i ~/.ssh/cq_lab_ed25519 -P 22 ./report.txt cqstudent@TARGET_IP:/home/cqstudent/
 ~~~
 
 - -i selects the key.
@@ -379,10 +603,19 @@ scp -i ~/.ssh/cq_lab_ed25519 -P 22 ./report.txt labuser@TARGET_IP:/home/labuser/
 - The final argument is the remote destination path.
 - SCP uses SSH encryption and the same host-key trust model.
 
+**What success looks like:** SCP prints a progress line for `report.txt`, often ending with `100%`. The exact speed and transfer time vary. On the target VM, run:
+
+~~~bash
+ls -l /home/cqstudent/report.txt
+cat /home/cqstudent/report.txt
+~~~
+
+The file should exist, and `cat` should print the same practice sentence. If it says “No such file or directory”, check the destination path and whether the SCP command completed. If it says “Permission denied”, check that you connected as `cqstudent` and that the destination is that user's home folder.
+
 Copy a file back:
 
 ~~~bash
-scp -i ~/.ssh/cq_lab_ed25519 -P 22 labuser@TARGET_IP:/home/labuser/report.txt ./report-from-target.txt
+scp -i ~/.ssh/cq_lab_ed25519 -P 22 cqstudent@TARGET_IP:/home/cqstudent/report.txt ./report-from-target.txt
 ~~~
 
 For a directory, use -r to copy recursively. Check filenames and destination before using it.
@@ -390,10 +623,10 @@ For a directory, use -r to copy recursively. Check filenames and destination bef
 ### 3.4 Transfer files interactively with SFTP
 
 ~~~bash
-sftp -i ~/.ssh/cq_lab_ed25519 -P 22 labuser@TARGET_IP
+sftp -i ~/.ssh/cq_lab_ed25519 -P 22 cqstudent@TARGET_IP
 ~~~
 
-Inside the SFTP prompt:
+Inside the SFTP prompt, type one line at a time:
 
 ~~~text
 sftp> pwd
@@ -401,18 +634,65 @@ sftp> lpwd
 sftp> ls
 sftp> lls
 sftp> put report.txt
-sftp> get report.txt
+sftp> get report.txt received-report.txt
 sftp> bye
 ~~~
+
+Example observations:
+- `pwd` prints the remote folder, often `/home/cqstudent`.
+- `lpwd` prints the local Kali folder, which should end in `/cyberquest-practice/ssh-transfer`.
+- `ls` lists files on the remote VM; `lls` lists files on Kali.
+- `put report.txt` uploads the local file.
+- `get report.txt received-report.txt` downloads the remote file and saves the local copy under a different name.
+- `bye` closes SFTP.
+
+After you return to the Kali prompt, check the downloaded copy:
+
+~~~bash
+ls -l received-report.txt
+cat received-report.txt
+~~~
+
+It should contain the same practice sentence. SFTP's exact progress messages vary by version.
 
 pwd and ls inspect the remote side. lpwd and lls inspect the local Kali side. put uploads a file. get downloads a file. bye closes SFTP. SFTP is file transfer, not an interactive remote shell.
 
 ### 3.5 Local SSH port forwarding to one lab service
 
-Suppose the disposable Linux VM can reach a training web service at its own loopback port 8080. From Kali:
+A tunnel is a protected passage for one network connection. First, you must start a small practice website on the remote Linux VM. You will make it listen only to that VM itself, not to the wider network.
+
+On the disposable Linux VM, open a terminal and create the website:
 
 ~~~bash
-ssh -i ~/.ssh/cq_lab_ed25519 -N -L 127.0.0.1:18080:127.0.0.1:8080 labuser@TARGET_IP
+mkdir -p ~/cyberquest-practice/ssh-web
+cd ~/cyberquest-practice/ssh-web
+printf '<h1>CyberQuest SSH tunnel works</h1>\n' > index.html
+cat index.html
+~~~
+
+The last command should display:
+
+~~~html
+<h1>CyberQuest SSH tunnel works</h1>
+~~~
+
+Now start the practice web server on the remote VM:
+
+~~~bash
+python3 -m http.server 8080 --bind 127.0.0.1
+~~~
+
+- `python3` starts Python 3.
+- `-m http.server` asks Python to run its built-in, simple web-server program.
+- `8080` is the port number used by this practice website.
+- `--bind 127.0.0.1` means “listen only for connections coming from this same VM”. This keeps the practice website from listening on the VM's other network interfaces.
+
+You should see a message similar to `Serving HTTP on 127.0.0.1 port 8080`. Leave this terminal open. The server runs until you press Ctrl+C in this terminal.
+
+**Now switch to Kali.** Open a second terminal there. Create the SSH tunnel with:
+
+~~~bash
+ssh -i ~/.ssh/cq_lab_ed25519 -N -L 127.0.0.1:18080:127.0.0.1:8080 cqstudent@TARGET_IP
 ~~~
 
 - -N requests no remote shell or command.
@@ -428,7 +708,13 @@ curl -i http://127.0.0.1:18080/
 ss -lntp | grep ':18080'
 ~~~
 
-The request travels through the SSH connection. Stop the tunnel with Ctrl+C and verify the listener is gone. Do not bind the listener to 0.0.0.0 unless the exercise explicitly needs another device to access it.
+The first command should show an HTTP response with a status line such as `HTTP/1.0 200 OK`, followed by the HTML heading `CyberQuest SSH tunnel works`. The second command should show that Kali is listening on local port 18080 while the tunnel is active.
+
+The request travels through the encrypted SSH connection, then reaches port 8080 on the remote VM's loopback interface. This explains why the remote web server can remain hidden from other computers.
+
+**Finish the exercise:** press Ctrl+C in the Kali terminal running the SSH tunnel. Run `ss -lntp | grep ':18080'` again; it should print no matching line. Then press Ctrl+C in the remote VM terminal running Python's web server. Only the two practice services you started should stop.
+
+Do not bind the local tunnel to `0.0.0.0`; that would make the forwarded port available to other computers on Kali's networks unless separately blocked.
 
 ### Troubleshooting decision table
 

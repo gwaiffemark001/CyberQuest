@@ -12,6 +12,7 @@ usage() {
   echo "  $0 network"
   echo "  $0 create-dc <Windows-Server-ISO> [RAM-MiB] [disk-GiB]"
   echo "  $0 create-client <Windows-11-Pro-ISO> [RAM-MiB] [disk-GiB]"
+  echo "  $0 create-svc <Windows-Server-ISO> [RAM-MiB] [disk-GiB]"
   echo "  $0 status"
 }
 
@@ -71,9 +72,21 @@ case "$ACTION" in
     if [ "$#" -ge 2 ]; then DISK="$2"; fi
     create_vm "cq-ad-client" "$ISO" "$RAM" "$DISK" yes
     ;;
+  create-svc)
+    shift
+    ISO="$1"; RAM=6144; DISK=80
+    shift
+    if [ "$#" -ge 1 ]; then RAM="$1"; fi
+    if [ "$#" -ge 2 ]; then DISK="$2"; fi
+    create_vm "cq-ad-svc" "$ISO" "$RAM" "$DISK" no
+    ;;
   status)
     virsh --connect qemu:///system net-info "$NETWORK" || true
-    virsh --connect qemu:///system list --all --name | grep -E '^cq-ad-(dc|client)$' || true
+    virsh --connect qemu:///system list --all --name | grep -E '^cq-ad-(dc|client|svc) || true
+    ;;
+  *) usage ;;
+esac
+ || true
     ;;
   *) usage ;;
 esac

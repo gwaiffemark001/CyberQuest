@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guarded lifecycle manager for CyberQuest's two isolated Windows/AD VMs."""
+"""Guarded lifecycle manager for CyberQuest's isolated Windows/AD VMs."""
 from __future__ import annotations
 
 import argparse
@@ -18,9 +18,9 @@ NETWORK = "cyberquest-isolated"
 NETWORK_ADDRESS = "192.168.77.1"
 URI = "qemu:///system"
 IMAGE_DIR = Path("/var/lib/libvirt/images")
-DOMAINS = ("cq-ad-dc", "cq-ad-client")
-START_ORDER = ("cq-ad-dc", "cq-ad-client")
-SHUTDOWN_ORDER = ("cq-ad-client", "cq-ad-dc")
+DOMAINS = ("cq-ad-dc", "cq-ad-client", "cq-ad-svc")
+START_ORDER = ("cq-ad-dc", "cq-ad-svc", "cq-ad-client")
+SHUTDOWN_ORDER = ("cq-ad-client", "cq-ad-svc", "cq-ad-dc")
 TOOLS = ("virsh", "qemu-img")
 SNAPSHOT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
@@ -373,7 +373,7 @@ def destroy(args):
 
 
 def parser():
-    root = argparse.ArgumentParser(description="Manage only cq-ad-dc and cq-ad-client on the isolated CyberQuest network.")
+    root = argparse.ArgumentParser(description="Manage only the named CyberQuest Windows/AD guests on the isolated network.")
     sub = root.add_subparsers(dest="action", required=True)
     for name, fn, help_text in (
         ("preflight", preflight, "check KVM, libvirt, private network and existing guest topology"),
