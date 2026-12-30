@@ -40,6 +40,8 @@
         "password-auditing",
         "linux-privilege",
         "active-directory-testing",
+        "windows-privilege",
+        "enterprise-networks",
         "wireless-assessment",
         "wifi-wps-attacks",
         "wifi-wep-attacks",
@@ -50,9 +52,10 @@
         "wifi-password-cracking",
         "wifi-tools-techniques",
         "pentest-reporting",
-        "wifi-corporate-networks"
+        "wifi-corporate-networks",
+        "common-applications"
       ],
-      "assessments": 41,
+      "assessments": 44,
       "reward": "Penetration Testing portfolio",
       "prerequisites": []
     },
@@ -5913,6 +5916,360 @@
         "explanation": "A finding needs a reproducible, scoped observation and a validated impact."
       },
       "deliverable": "Web attack report covering method enforcement, IDOR/BOLA and XXE parser risks."
+    },
+    {
+      "id": "windows-privilege",
+      "path": "pentest",
+      "title": "Windows Privilege Escalation Assessment",
+      "level": "Advanced",
+      "duration": "6–10 h",
+      "summary": "Enumerate Windows identity, privileges, services, scheduled tasks, registry, ACLs and patch posture; validate safe misconfigurations and remediation on a disposable Windows VM.",
+      "prerequisites": [
+        "windows-ad-foundations",
+        "assessment-setup"
+      ],
+      "tools": [
+        "PowerShell",
+        "whoami",
+        "sc.exe",
+        "icacls",
+        "AccessChk",
+        "WinPEAS",
+        "Seatbelt"
+      ],
+      "sections": [
+        {
+          "id": "windows-enumeration",
+          "title": "Local identity and privilege enumeration",
+          "theory": "After an authorised low-privilege login, determine the Windows version, current identity, groups, token privileges, services, scheduled tasks, writable directories and installed security controls. Enumeration comes before escalation: never assume a scanner's finding is exploitable.",
+          "deepDive": "Important local privilege escalation classes include weak service binary/registry ACLs, unquoted service paths, writable scheduled-task targets, excessive token privileges, DLL search-order issues, insecure installer policies and vulnerable drivers. Verify the service account, start type, executable path, ACL inheritance and trigger conditions before claiming impact.",
+          "workflow": "Sign in to the CyberQuest disposable Windows client as the seeded non-admin user. Run read-only discovery and save the outputs under the lab evidence folder.",
+          "commands": [
+            {
+              "command": "whoami /all",
+              "environment": "Windows disposable VM · synthetic low-privilege user · PowerShell or CMD",
+              "purpose": "Display the current security token, groups and privileges.",
+              "options": [
+                "whoami displays the current identity",
+                "/all includes group SIDs, privileges and logon information"
+              ],
+              "expected": "A user identity, group membership list and privilege list; content depends on the seeded account.",
+              "boundary": "Run only inside the disposable Windows guest. Redact domain/user details before sharing."
+            },
+            {
+              "command": "Get-CimInstance Win32_Service | Select-Object Name,StartName,State,PathName",
+              "environment": "Windows disposable VM · PowerShell",
+              "purpose": "List service names, run-as accounts, state and executable paths.",
+              "options": [
+                "Get-CimInstance queries CIM/WMI",
+                "Win32_Service selects service objects",
+                "Select-Object chooses the four fields shown"
+              ],
+              "expected": "PowerShell rows showing services and their accounts/paths; output can be large.",
+              "boundary": "Read-only enumeration. Do not change service configuration on your everyday Windows host."
+            }
+          ],
+          "practice": "Identify a service or scheduled task configured unsafely in the lab. Record its run-as identity, binary path, ACL, trigger and low-privilege write capability before making any changes.",
+          "defender": "Monitor service installations, binary replacement, scheduled-task changes, privileged process launches and token elevation. Apply least privilege and protected service paths.",
+          "quiz": {
+            "question": "Why does a writable service executable path matter?",
+            "choices": [
+              "It changes the lock screen",
+              "A low-privilege user may influence code executed by a more privileged service",
+              "It disables Defender automatically",
+              "It reveals the Wi-Fi password"
+            ],
+            "correct": 1,
+            "explanation": "The risk depends on write permissions, service identity and execution/trigger conditions."
+          },
+          "workedExample": "An executable running as LocalSystem is not vulnerable by itself. The relevant evidence is that a lower-privileged principal can modify the executable or its parent path.",
+          "troubleshooting": "Access denied is expected for some service metadata. Use the documented read-only analyst account or approved local group; do not grant yourself admin rights.",
+          "cleanup": "Do not replace service binaries in the host OS. Revert the Windows VM snapshot after any controlled validation."
+        },
+        {
+          "id": "windows-acl-remediation",
+          "title": "Service, task and registry permissions: validate and fix",
+          "theory": "Windows ACLs apply to files, registry keys and service objects. A service's ImagePath, service DACL, binary ACL and parent-directory ACL may all affect whether a low-privilege account can influence privileged execution.",
+          "deepDive": "Commands such as `icacls`, `Get-Acl`, `sc.exe qc` and `Get-ScheduledTask` expose different parts of the configuration. AccessChk and WinPEAS can accelerate enumeration but should be reviewed for false positives. Remediation requires removing unintended write rights and then verifying the service still functions.",
+          "workflow": "Choose one finding in the disposable VM. Capture the service configuration and ACL evidence, apply the least change needed, then repeat the read-only checks.",
+          "commands": [
+            {
+              "command": "sc.exe qc <LAB_SERVICE_NAME>",
+              "environment": "Windows disposable VM · normal user",
+              "purpose": "Read the configuration of the named lab service.",
+              "options": [
+                "sc.exe is the Service Controller utility",
+                "qc queries service configuration",
+                "LAB_SERVICE_NAME is the exact service name returned by enumeration"
+              ],
+              "expected": "SERVICE_NAME, TYPE, START_TYPE, BINARY_PATH_NAME, service account and dependencies when available.",
+              "boundary": "Only query the specifically named lab service."
+            },
+            {
+              "command": "icacls \"C:\\\\CyberQuestLab\\\\bin\\\\training-service.exe\"",
+              "environment": "Windows disposable VM · normal user",
+              "purpose": "Display file and inherited ACL permissions on the training service binary.",
+              "options": [
+                "icacls displays/changes Windows ACLs",
+                "the quoted path identifies the lab executable",
+                "no permission-changing option is supplied"
+              ],
+              "expected": "An ACL listing of principals and rights; inspect whether the training user has write/modify.",
+              "boundary": "Read-only. Do not run `icacls /grant` or alter system service permissions outside the exercise."
+            }
+          ],
+          "practice": "Submit before/after ACL output, service configuration, principal/right mapping, remediation and retest. Explain why the fix preserves intended service availability.",
+          "defender": "Use service hardening, protected directories, restricted service DACLs, signed binaries, application control and change monitoring.",
+          "quiz": {
+            "question": "What is the strongest validation of a permission fix?",
+            "choices": [
+              "The scanner no longer prints a warning",
+              "The intended low-privilege write is denied and the service remains healthy",
+              "The service is deleted",
+              "The account is made local administrator"
+            ],
+            "correct": 1,
+            "explanation": "A fix must remove the attack condition and preserve normal operations."
+          },
+          "workedExample": "An ACL that grants only read/execute to the training user reduces the ability to replace the service binary; verify via the same account after the change.",
+          "troubleshooting": "If the service no longer starts after a change, revert the snapshot and inspect the full inherited ACL chain before retrying.",
+          "cleanup": "Restore the VM baseline if the exercise modifies services or registry state."
+        }
+      ],
+      "assessment": {
+        "question": "Which Windows evidence should be collected before a local escalation test?",
+        "choices": [
+          "Only the OS wallpaper",
+          "Current token, service/task configuration, ACLs and trigger conditions",
+          "A list of public IP addresses",
+          "Only the antivirus version"
+        ],
+        "correct": 1,
+        "explanation": "Privilege escalation should be based on a reproducible configuration weakness."
+      },
+      "deliverable": "Windows local privilege-escalation assessment and verified remediation report."
+    },
+    {
+      "id": "enterprise-networks",
+      "path": "pentest",
+      "title": "Attacking Enterprise Networks",
+      "level": "Advanced",
+      "duration": "6–10 h",
+      "summary": "Assess a multi-segment enterprise range from scoped discovery through services, identity, internal routes, segmentation, attack paths and retesting.",
+      "prerequisites": [
+        "networking-foundations",
+        "service-enumeration",
+        "pivoting-tunneling",
+        "active-directory-testing"
+      ],
+      "tools": [
+        "Nmap",
+        "NetExec",
+        "Impacket",
+        "BloodHound",
+        "Wireshark",
+        "tcpdump",
+        "SSH"
+      ],
+      "sections": [
+        {
+          "id": "enterprise-scope-map",
+          "title": "Scope, network discovery and service inventory",
+          "theory": "Enterprise assessments involve subnets, VLANs, directory services, shared file stores, management endpoints and user devices. Build a scope map before scanning. Discovery and service enumeration should be rate controlled and tied to named assets and business roles.",
+          "deepDive": "Host discovery may miss systems that suppress probes. Service banners can be stale or misleading. Use Nmap for narrow discovery, then validate services with protocol-specific tools such as SMB/RPC/LDAP/Kerberos clients. Associate each result with an owner, time and evidence reference.",
+          "workflow": "Use the CyberQuest Windows AD network. Confirm the host-only route to 10.77.0.0/24 and discover only that isolated range.",
+          "commands": [
+            {
+              "command": "ip route get 10.77.0.10 && nmap -sn 10.77.0.0/24",
+              "environment": "Kali native terminal · Windows AD lab active",
+              "purpose": "Confirm the private route and discover responsive hosts on the AD lab subnet.",
+              "options": [
+                "ip route get shows how the host routes to the domain controller",
+                "&& runs discovery only if the route command succeeds",
+                "nmap -sn performs host discovery without a port scan",
+                "10.77.0.0/24 is the named CyberQuest host-only range"
+              ],
+              "expected": "A route using the CyberQuest libvirt host-only interface and any responsive lab hosts; DC should use 10.77.0.10 when running.",
+              "boundary": "Only use the private AD range when the lab README confirms the isolated network is active. Never replace it with a home/work/school CIDR."
+            },
+            {
+              "command": "nmap -sV -p 53,88,135,139,389,445,464,636,3268 10.77.0.10",
+              "environment": "Kali native terminal · normal user · isolated AD lab",
+              "purpose": "Identify common directory-controller services on the single lab DC.",
+              "options": [
+                "-sV probes service/version information",
+                "-p lists only DNS, Kerberos, RPC, NetBIOS, LDAP, SMB and Global Catalog ports",
+                "10.77.0.10 is the named lab domain controller"
+              ],
+              "expected": "Nmap reports open/closed/filtered service ports and possible version details; the exact set depends on VM state.",
+              "boundary": "Single in-scope lab DC only. Do not broaden to an external network."
+            }
+          ],
+          "practice": "Create a network diagram showing subnets, roles, reachable services, trust boundaries and exclusions. Separate confirmed hosts from silent/unknown assets.",
+          "defender": "Use segmentation, asset inventory, monitored admin paths, service allow-lists and detections for east-west scanning and lateral movement.",
+          "quiz": {
+            "question": "Why does host discovery on a subnet not prove all assets are visible?",
+            "choices": [
+              "Nmap always sees every host",
+              "Firewalls and host settings may suppress discovery probes",
+              "The subnet is encrypted",
+              "Every host must have port 80 open"
+            ],
+            "correct": 1,
+            "explanation": "Discovery visibility depends on probe response and network policy."
+          },
+          "workedExample": "A host not responding to ping/ARP discovery may still be present; corroborate with inventory, DHCP, DNS and controller logs.",
+          "troubleshooting": "No route: confirm `cyberquest-ad-isolated` is active and host route exists. No DC response: start the VM and check its static address before scanning.",
+          "cleanup": "Stop scans and restore the VM snapshots after any active validation."
+        },
+        {
+          "id": "enterprise-identity-paths",
+          "title": "SMB, LDAP, Kerberos and attack-path validation",
+          "theory": "Enterprise identity tests combine SMB shares, LDAP objects, Kerberos configuration, NTLM policy, WinRM/remote management and directory ACLs. BloodHound models relationships and permissions; it does not prove every path is exploitable without validating the underlying rights and conditions.",
+          "deepDive": "Use synthetic domain users seeded by the CyberQuest AD setup. Enumerate shares and directory permissions with low-privilege credentials; identify weak service accounts, excessive group memberships, delegation issues and misconfigured ACLs. Do not dump live user data or reuse personal accounts.",
+          "workflow": "Run authenticated SMB enumeration against the lab DC using the seeded user. Then collect directory relationships using the lab's documented BloodHound/SharpHound workflow and verify one path with a read-only test.",
+          "commands": [
+            {
+              "command": "nxc smb 10.77.0.10 -u <SYNTHETIC_LAB_USER> -p '<LAB_ONLY_PASSWORD>' --shares",
+              "environment": "Kali native terminal · normal user · isolated AD VM",
+              "purpose": "List SMB shares using the seeded low-privilege domain account.",
+              "options": [
+                "nxc smb selects NetExec's SMB module",
+                "10.77.0.10 is the domain controller",
+                "-u supplies the synthetic lab username",
+                "-p supplies its temporary password",
+                "--shares requests share enumeration"
+              ],
+              "expected": "Authenticated/failed status and permitted share names/permissions; output varies by lab seed.",
+              "boundary": "Only use the synthetic `cyberquest.test` account and private DC. Command-line password may enter shell history; use a temporary lab value."
+            },
+            {
+              "command": "nxc ldap 10.77.0.10 -u <SYNTHETIC_LAB_USER> -p '<LAB_ONLY_PASSWORD>' -M bloodhound",
+              "environment": "Kali native terminal · normal user · isolated AD VM",
+              "purpose": "Run the available NetExec BloodHound collection module where installed.",
+              "options": [
+                "nxc ldap selects the LDAP module",
+                "the IP is the lab domain controller",
+                "-u/-p are synthetic lab credentials",
+                "-M selects the module name"
+              ],
+              "expected": "Collection status and output file references if the module is installed and LDAP authentication succeeds; exact syntax may vary by NetExec release.",
+              "boundary": "Only use synthetic domain credentials on the isolated range. Inspect module help first; do not collect personal or production AD data."
+            }
+          ],
+          "practice": "Map one relationship or misconfiguration, cite the data source, test the permission boundary with a synthetic account and report whether the potential path was confirmed.",
+          "defender": "Correlate SMB share access, LDAP queries, Kerberos activity, remote admin and suspicious directory group/ACL changes. Reduce excessive rights and rotate weak service secrets.",
+          "quiz": {
+            "question": "What does a BloodHound path represent?",
+            "choices": [
+              "A guaranteed exploit",
+              "A sequence of directory relationships/permissions that needs validation",
+              "A network cable map",
+              "A firewall rule"
+            ],
+            "correct": 1,
+            "explanation": "Attack-path analytics reveal possible relationships; validate the rights and preconditions."
+          },
+          "workedExample": "An account being a member of a group is evidence of a relationship; actual impact depends on the group's permissions and target ACL.",
+          "troubleshooting": "If NetExec module syntax differs, inspect `nxc ldap -h` and installed modules. Do not use broad collection outside the isolated AD range.",
+          "cleanup": "Exit remote sessions, remove collection files and revert the disposable AD snapshots as described in the range guide."
+        }
+      ],
+      "assessment": {
+        "question": "What makes an enterprise attack-path finding valid?",
+        "choices": [
+          "A tool displays a red path",
+          "A scoped relationship is validated against actual permissions and target impact",
+          "A user is visible in LDAP",
+          "A port is open"
+        ],
+        "correct": 1,
+        "explanation": "A path is a hypothesis until the permissions and impact are confirmed."
+      },
+      "deliverable": "Enterprise network assessment report with discovery map, SMB/LDAP evidence, attack-path validation and remediation."
+    },
+    {
+      "id": "common-applications",
+      "path": "pentest",
+      "title": "Attacking Common Applications and Middleware",
+      "level": "Advanced",
+      "duration": "6–10 h",
+      "summary": "Inventory common web/enterprise applications and validate exposed admin routes, outdated components, default configuration and plugin risks in a controlled local range.",
+      "prerequisites": [
+        "service-enumeration",
+        "web-recon-ffuf",
+        "assessment-setup"
+      ],
+      "tools": [
+        "WhatWeb",
+        "Nikto",
+        "Nmap",
+        "ffuf",
+        "curl",
+        "WPScan"
+      ],
+      "sections": [
+        {
+          "id": "app-fingerprinting",
+          "title": "Application fingerprinting and exposed management surfaces",
+          "theory": "Common enterprise applications include CMS platforms, CI servers, repositories, admin consoles, Java application servers, reverse proxies and database management tools. Identifying a technology is an initial observation; it is not proof of a vulnerability.",
+          "deepDive": "Use response headers, HTML assets, paths, service banners, package metadata and documented admin endpoints. Record confidence and version uncertainty. A scanner can misidentify proxies, custom banners or backported packages. Review authentication boundaries, plugin/update policy, default services and management-plane exposure.",
+          "workflow": "Fingerprint the CyberQuest local Web Security Lab and compare headers, HTML and scanner observations; do not assume it runs WordPress/Jenkins if it does not.",
+          "commands": [
+            {
+              "command": "whatweb http://127.0.0.1:8088/",
+              "environment": "Kali native terminal · normal user → loopback web lab",
+              "purpose": "Identify web technologies exposed by the local training app.",
+              "options": [
+                "whatweb fingerprints HTTP technologies",
+                "the URL points to the loopback training service"
+              ],
+              "expected": "A short report with server/framework/content indicators if exposed; results depend on the installed signature database.",
+              "boundary": "Only point the scanner at 127.0.0.1 or the explicitly assigned private lab service."
+            },
+            {
+              "command": "nikto -host http://127.0.0.1:8088 -maxtime 30s",
+              "environment": "Kali native terminal · normal user → loopback web lab",
+              "purpose": "Run a time-bounded web configuration check against the local service.",
+              "options": [
+                "-host selects the target URL",
+                "-maxtime limits scan duration to 30 seconds",
+                "Nikto checks common web server paths and configuration indicators"
+              ],
+              "expected": "Findings vary by version and target; scanner warnings require manual validation.",
+              "boundary": "Loopback only. Do not run against unrelated websites or increase scope automatically."
+            }
+          ],
+          "practice": "Create an inventory with application, observed indicator, likely version, confidence, exposed admin surface, authentication boundary and remediation owner.",
+          "defender": "Restrict management interfaces, patch supported versions, remove unused components, enforce MFA and monitor administrative route access.",
+          "quiz": {
+            "question": "What is the correct use of an application fingerprint?",
+            "choices": [
+              "Claim a CVE immediately",
+              "Form a hypothesis, then validate version/configuration and exploit prerequisites",
+              "Assume every plugin is vulnerable",
+              "Run every exploit module"
+            ],
+            "correct": 1,
+            "explanation": "Fingerprinting is an initial lead and needs corroborating evidence."
+          },
+          "workedExample": "A `Server` header can be changed or hidden; compare multiple independent indicators and the installed package source if possible.",
+          "troubleshooting": "If WhatWeb/Nikto is missing, inspect package availability with apt-cache. If the target is offline, start the local web app using its README.",
+          "cleanup": "Stop scanners and preserve only the output necessary for the local report."
+        }
+      ],
+      "assessment": {
+        "question": "Which evidence supports a defensible common-application finding?",
+        "choices": [
+          "A guessed product name",
+          "A verified configuration or vulnerable component with reproducible impact",
+          "A scanner's title alone",
+          "A screenshot of the login screen"
+        ],
+        "correct": 1,
+        "explanation": "Evidence should identify the actual affected component and show security impact."
+      },
+      "deliverable": "Application inventory and configuration assessment report with remediation and retest."
     }
   ],
   "pairings": [
