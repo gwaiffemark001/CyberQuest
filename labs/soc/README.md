@@ -96,3 +96,8 @@ Use [IR_TABLETOP.md](IR_TABLETOP.md) for an incident-response decision record, s
 ## Threat-intelligence IOC matching
 
 Use [threat_intel/README.md](threat_intel/README.md) to execute the local-only IOC matcher against a synthetic feed and event set. It handles domain, IP and SHA-256 values, confidence and validity windows without external lookups.
+
+
+## Digital forensics and evidence acquisition
+
+Use [DFIR_WORKBOOK.md](DFIR_WORKBOOK.md) for Windows EVTX export, Linux journal collection, lab-scoped PCAP capture, powered-off VM disk preservation, The Sleuth Kit, Plaso timelines, Volatility 3 memory analysis, correlation and reporting. The standard-library [case_manifest.py](forensics/case_manifest.py) utility hashes an evidence folder and detects later changes, missing files and unlisted additions.
