@@ -365,7 +365,7 @@ if ($install.ExitCode -notin @(0,3010)) {
 
 Exit code 0 means installation completed. Exit code 3010 means installation completed and Windows needs a restart. Reboot the disposable VM before continuing if 3010 is returned.
 
-Create a temporary token file readable only by Administrators and SYSTEM. Open elevated PowerShell and create a temporary token file readable only by Administrators and SYSTEM:
+Create a temporary token file readable only by Administrators and SYSTEM in elevated PowerShell:
 
 ~~~powershell
 $tokenDirectory = Join-Path $env:ProgramData "CyberQuest"

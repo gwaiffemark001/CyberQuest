@@ -61,6 +61,28 @@ class IOCMatcherTests(unittest.TestCase):
         event = {"event_id": "1", "dns_query": "beacon.example.invalid"}
         self.assertEqual(MODULE.match_events([item], [event], AS_OF, minimum_confidence=80), [])
 
+    def test_domain_rejects_invalid_label_characters(self):
+        with self.assertRaises(MODULE.IOCError):
+            indicator("domain", "bad_name.example.invalid")
+
+    def test_match_subdomains_requires_a_boolean(self):
+        record = {
+            "id": "CQ-TEST-BOOL",
+            "type": "domain",
+            "value": "beacon.example.invalid",
+            "confidence": 90,
+            "valid_from": "2026-12-01T00:00:00Z",
+            "valid_until": "2027-01-31T00:00:00Z",
+            "match_subdomains": "false",
+        }
+        with self.assertRaises(MODULE.IOCError):
+            MODULE.normalize_indicator(record)
+
+    def test_minimum_confidence_requires_an_integer(self):
+        item = indicator("domain", "beacon.example.invalid")
+        with self.assertRaises(MODULE.IOCError):
+            MODULE.match_events([item], [], AS_OF, minimum_confidence=80.5)
+
     def test_timezone_is_required(self):
         with self.assertRaises(MODULE.IOCError):
             MODULE.parse_timestamp("2026-12-30T10:00:00", "test timestamp")

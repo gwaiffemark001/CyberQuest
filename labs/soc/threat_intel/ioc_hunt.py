@@ -61,13 +61,8 @@ def normalize_domain(value: str) -> str:
     if "." not in ascii_domain or len(ascii_domain) > 253:
         raise IOCError(f"Domain must be fully qualified: {value!r}")
     labels = ascii_domain.split(".")
-    if any(
-        not label
-        or len(label) > 63
-        or label.startswith("-")
-        or label.endswith("-")
-        for label in labels
-    ):
+    label_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+    if any(not label_pattern.fullmatch(label) for label in labels):
         raise IOCError(f"Invalid DNS label in domain: {value!r}")
     return ascii_domain
 
@@ -102,24 +97,32 @@ def normalize_indicator(indicator: dict[str, Any]) -> dict[str, Any]:
     else:
         raise IOCError(f"Unsupported indicator type: {kind}")
 
+    indicator_id = str(indicator["id"]).strip()
+    if not indicator_id:
+        raise IOCError("Indicator ID must not be empty.")
+
     confidence = indicator["confidence"]
     if isinstance(confidence, bool) or not isinstance(confidence, int) or not 0 <= confidence <= 100:
-        raise IOCError(f"Indicator {indicator['id']} confidence must be an integer from 0 to 100.")
+        raise IOCError(f"Indicator {indicator_id} confidence must be an integer from 0 to 100.")
 
-    valid_from = parse_timestamp(indicator["valid_from"], f"{indicator['id']} valid_from")
+    match_subdomains = indicator.get("match_subdomains", True)
+    if not isinstance(match_subdomains, bool):
+        raise IOCError(f"Indicator {indicator_id} match_subdomains must be true or false.")
+
+    valid_from = parse_timestamp(indicator["valid_from"], f"{indicator_id} valid_from")
     valid_until = parse_timestamp(indicator["valid_until"], f"{indicator['id']} valid_until")
     if valid_from >= valid_until:
         raise IOCError(f"Indicator {indicator['id']} valid_from must be earlier than valid_until.")
 
     return {
-        "id": str(indicator["id"]),
+        "id": indicator_id,
         "type": kind,
         "value": value,
         "confidence": confidence,
         "valid_from": valid_from,
         "valid_until": valid_until,
         "source": str(indicator.get("source", "unspecified")),
-        "match_subdomains": bool(indicator.get("match_subdomains", True)),
+        "match_subdomains": match_subdomains,
         "context": str(indicator.get("context", "")),
     }
 
@@ -207,7 +210,11 @@ def match_events(
 ) -> list[dict[str, str | int]]:
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise IOCError("Analysis time must include a timezone.")
-    if isinstance(minimum_confidence, bool) or not 0 <= minimum_confidence <= 100:
+    if (
+        isinstance(minimum_confidence, bool)
+        or not isinstance(minimum_confidence, int)
+        or not 0 <= minimum_confidence <= 100
+    ):
         raise IOCError("Minimum confidence must be an integer from 0 to 100.")
     instant = as_of.astimezone(timezone.utc)
     matches: list[dict[str, str | int]] = []
@@ -257,8 +264,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.as_of
             else datetime.now(timezone.utc)
         )
-        indicators = load_feed(args.indicators)
-        events = load_events(args.events)
+        indicators_path = args.indicators.resolve(strict=True)
+        events_path = args.events.resolve(strict=True)
+        if args.output:
+            output_path = args.output.resolve(strict=False)
+            if output_path in (indicators_path, events_path):
+                raise IOCError("CSV output must not overwrite the indicator feed or event source.")
+        indicators = load_feed(indicators_path)
+        events = load_events(events_path)
         matches = match_events(indicators, events, as_of, args.min_confidence)
 
         output_stream = None
