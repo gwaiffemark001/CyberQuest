@@ -324,7 +324,7 @@ Inside Termux:
 
 ~~~bash
 pkg update
-pkg install openssh
+pkg install openssh iproute2
 whoami
 ip -br addr
 passwd
