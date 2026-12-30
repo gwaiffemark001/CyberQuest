@@ -1,114 +1,115 @@
-from __future__ import annotations
-
-import importlib.util
+import os
+import socket
+import subprocess
 import sys
-import threading
+import time
 import unittest
-from http.cookiejar import CookieJar
+import urllib.error
+import urllib.request
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.parse import urlencode
-from urllib.request import HTTPCookieProcessor, Request, build_opener
-from http.server import ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_PATH = ROOT / "labs" / "web-security-lab" / "app.py"
-SPEC = importlib.util.spec_from_file_location("cyberquest_web_security_lab_test", APP_PATH)
-assert SPEC and SPEC.loader
-APP = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = APP
-SPEC.loader.exec_module(APP)
+APP = ROOT / "labs" / "web-security-lab" / "app.py"
 
 
-class WebSecurityLabSessionTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), APP.Handler)
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
-        cls.thread.start()
-        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+class WebSecurityLabHTTPTests(unittest.TestCase):
+    def start_app(self, container_mode=True):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        env = os.environ.copy()
+        env["CQ_LAB_HOST"] = "127.0.0.1"
+        env["CQ_LAB_PORT"] = str(self.port)
+        if container_mode:
+            env["CQ_LAB_CONTAINER"] = "1"
+        else:
+            env.pop("CQ_LAB_CONTAINER", None)
+        self.process = subprocess.Popen(
+            [sys.executable, str(APP)],
+            cwd=str(ROOT),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.base = "http://127.0.0.1:{}/".format(self.port)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if self.process.poll() is not None:
+                self.fail("Training web app exited before becoming ready")
+            try:
+                urllib.request.urlopen(self.base, timeout=0.2).close()
+                return
+            except Exception:
+                time.sleep(0.05)
+        self.fail("Training web app did not become ready")
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
-        cls.thread.join(timeout=2)
+    def stop_app(self):
+        process = getattr(self, "process", None)
+        if process and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
 
     def setUp(self):
-        APP.SESSIONS.clear()
+        self.start_app(container_mode=True)
 
-    def opener(self):
-        jar = CookieJar()
-        client = build_opener(HTTPCookieProcessor(jar))
-        client.cookiejar = jar
-        return client
+    def tearDown(self):
+        self.stop_app()
 
-    def request(self, opener, path, data=None):
-        request = Request(
-            self.base + path,
-            data=urlencode(data).encode("utf-8") if data is not None else None,
+    def request(self, path, data=None, headers=None):
+        req = urllib.request.Request(
+            self.base + path.lstrip("/"),
+            data=data,
+            headers=headers or {},
             method="POST" if data is not None else "GET",
-            headers={"Content-Type": "application/x-www-form-urlencoded"} if data is not None else {},
         )
         try:
-            with opener.open(request, timeout=3) as response:
-                return response.status, response.read().decode("utf-8", "replace")
-        except HTTPError as error:
-            return error.code, error.read().decode("utf-8", "replace")
+            return urllib.request.urlopen(req, timeout=3)
+        except urllib.error.HTTPError as exc:
+            return exc
 
-    def test_office_network_web_source_stays_synchronized(self):
-        duplicate = ROOT / "labs" / "ranges" / "office-network" / "web" / "app.py"
-        self.assertEqual(duplicate.read_bytes(), APP_PATH.read_bytes())
+    def test_file_traversal_is_confined_to_synthetic_fixture_root(self):
+        response = self.request("/lab/file?name=../internal/marker.txt")
+        self.assertEqual(response.status, 200)
+        self.assertIn(b"CQ-INTERNAL-MARKER-2026", response.read())
+        fixed = self.request("/fixed/file?name=../internal/marker.txt")
+        self.assertEqual(fixed.status, 403)
 
-    def test_protected_route_requires_a_server_issued_session(self):
-        client = self.opener()
-        status, body = self.request(client, "/fixed/profile?id=2")
-        self.assertEqual(status, 401)
-        self.assertIn("Sign in required", body)
+    def test_fixed_file_route_allows_only_named_public_fixture(self):
+        response = self.request("/fixed/file?name=notice.txt")
+        self.assertEqual(response.status, 200)
+        self.assertIn(b"public training fixture", response.read())
 
-        # The deliberately vulnerable route still exposes the synthetic row without
-        # checking an authenticated owner; this is the lesson's vulnerable control.
-        status, body = self.request(client, "/lab/profile?id=2")
-        self.assertEqual(status, 200)
-        self.assertIn("riley", body)
+    def test_weak_upload_trusts_declared_type_but_fixed_route_rejects_mismatch(self):
+        data = b"not actually a PNG file"
+        weak = self.request(
+            "/lab/upload?name=note.png",
+            data=data,
+            headers={"Content-Type": "image/png"},
+        )
+        self.assertEqual(weak.status, 200)
+        fixed = self.request(
+            "/fixed/upload?name=note.png",
+            data=data,
+            headers={"Content-Type": "image/png"},
+        )
+        self.assertEqual(fixed.status, 415)
 
-    def test_query_string_cannot_escalate_student_to_admin(self):
-        client = self.opener()
-        status, _ = self.request(client, "/training/login", {
-            "username": "student",
-            "password": "student-training-only",
-        })
-        self.assertEqual(status, 200)  # POST redirects to the local home page.
-        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.cookiejar))
-        status, body = self.request(client, "/fixed/profile?id=2")
-        self.assertEqual(status, 403)
-        status, body = self.request(client, "/fixed/profile?id=2&actor=admin")
-        self.assertEqual(status, 403)
-        self.assertIn("authenticated session", body.lower())
+    def test_command_injection_is_confined_to_container_mode_and_fixed_route_rejects(self):
+        vulnerable = self.request("/lab/command?host=127.0.0.1%3B%20printf%20CQ_COMMAND_MARKER")
+        self.assertEqual(vulnerable.status, 200)
+        self.assertIn(b"CQ_COMMAND_MARKER", vulnerable.read())
+        fixed = self.request("/fixed/command?host=127.0.0.1%3B%20printf%20CQ_COMMAND_MARKER")
+        self.assertEqual(fixed.status, 400)
 
-    def test_admin_session_can_access_owned_role_protected_training_record(self):
-        client = self.opener()
-        status, _ = self.request(client, "/training/login", {
-            "username": "admin",
-            "password": "admin-training-only",
-        })
-        self.assertEqual(status, 200)
-        status, body = self.request(client, "/fixed/profile?id=2")
-        self.assertEqual(status, 200)
-        self.assertIn("Authenticated server-side actor", body)
-        self.assertIn("riley", body)
-
-    def test_logout_revokes_the_server_session(self):
-        client = self.opener()
-        self.request(client, "/training/login", {
-            "username": "student",
-            "password": "student-training-only",
-        })
-        self.assertTrue(any(cookie.name == "cq_session" for cookie in client.cookiejar))
-        status, _ = self.request(client, "/training/logout", data={})
-        self.assertEqual(status, 200)
-        status, _ = self.request(client, "/fixed/profile?id=1")
-        self.assertEqual(status, 401)
+    def test_command_injection_route_is_disabled_in_host_mode(self):
+        self.stop_app()
+        self.start_app(container_mode=False)
+        response = self.request("/lab/command?host=127.0.0.1%3B%20printf%20CQ_COMMAND_MARKER")
+        self.assertEqual(response.status, 404)
 
 
 if __name__ == "__main__":
