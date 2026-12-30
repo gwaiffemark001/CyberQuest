@@ -62,7 +62,7 @@ class NmapLabScanTests(unittest.TestCase):
             with self.subTest(count=count), self.assertRaises(scanner.LabScanError):
                 scanner.build_command(["192.168.77.20"], Path("scan"), top_ports=count)
         with self.assertRaises(scanner.LabScanError):
-            scanner.build_command(["192.168.77.20"], Path("../unsafe"))
+            scanner.build_command(["192.168.77.20"], Path("bad name"))
 
     def test_parses_nmap_xml_and_extracts_open_ports(self):
         xml = """<nmaprun>
