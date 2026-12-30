@@ -17,3 +17,8 @@ Do not use sample data as if it came from your activity. Capture the traffic, ex
 ## Segmented pivoting range
 
 The [pivoting lab](pivoting/README.md) adds a second isolated libvirt network, a two-NIC pivot VM and a backend-only VM. It includes a narrow temporary host OUTPUT guard, SSH local forwarding and SOCKS tests, and explicit NIC/firewall cleanup.
+
+
+## Python security-library practical
+
+Use [labs/python/README.md](python/README.md) to run the local event normaliser. It uses synthetic JSONL events, redacts sensitive fields, normalises timezone-aware timestamps and writes SHA-256 evidence. Automated tests cover malformed input and redaction behaviour.
