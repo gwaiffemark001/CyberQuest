@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-academy-2026-12-v4";
+const CACHE_NAME = "cyberquest-academy-2026-12-v5";
 const APP_FILES = [
   "./app.js",
   "./curriculum/pentest/credential-security.md",
@@ -52,6 +52,8 @@ const APP_FILES = [
   "./labs/linux-target/README.md",
   "./labs/linux-target/vmctl.py",
   "./labs/pentest/REPORT_TEMPLATE.md",
+  "./labs/pentest/README.md",
+  "./labs/pentest/web_assessment.py",
   "./labs/pivoting/attach-pivot-interface.sh",
   "./labs/pivoting/cyberquest-pivot-backend.xml",
   "./labs/pivoting/host-guard.sh",
@@ -62,6 +64,7 @@ const APP_FILES = [
   "./labs/python/synthetic-events.jsonl",
   "./labs/README.md",
   "./labs/soc/DFIR_WORKBOOK.md",
+  "./labs/soc/telemetry_acceptance.py",
   "./labs/soc/forensics/case_manifest.py",
   "./labs/soc/incident-scenario/synthetic-events.jsonl",
   "./labs/soc/IR_TABLETOP.md",

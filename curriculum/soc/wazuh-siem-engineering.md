@@ -180,3 +180,21 @@ Use telemetry created by the Penetration Testing path: local Nmap discovery, web
 ## Evidence and cleanup
 
 Record Wazuh version, topology, endpoint IDs, source channel, test event identifier, raw/parsed comparison, query/rule version, positive and negative test results, false positives, blind spots and cleanup. Keep credentials, certificates, agent keys, identity inventories, EVTX and customer logs outside Git. Stop the stack before snapshotting the VM.
+
+## Lesson 4 — Validate exported telemetry as evidence
+
+Use the local telemetry acceptance gate documented in labs/soc/README.md after the source event is visible. Export a representative Wazuh alert, Suricata EVE JSON or Zeek JSON dataset and run labs/soc/telemetry_acceptance.py using the matching adapter. It checks required fields, explicit/valid timestamps, optional event freshness and positive/negative training markers. It writes a private JSON summary with source hash and does not store raw events in the report.
+
+A pass confirms only that the supplied export meets the selected schema and checks. It does not prove that every endpoint channel is enabled, every event arrived, a detection is effective or the sensor can see all traffic. Document missing event sources, disabled channels, clock drift, parsing differences, false positives and blind spots in the SOC handover.
+
+Example for the Wazuh alert export:
+
+~~~bash
+python3 labs/soc/telemetry_acceptance.py \
+  --source wazuh \
+  --input evidence/soc/wazuh-alerts.jsonl \
+  --output evidence/soc/wazuh-acceptance.json \
+  --max-age-hours 24
+~~~
+
+Do not add the positive-marker option unless the lab rule is configured to generate an alert for that marker. Store raw exports and reports locally with restricted permissions; never commit endpoint telemetry or credentials to Git.

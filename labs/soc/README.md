@@ -115,3 +115,39 @@ Complete the [Suricata and Snort module](../../curriculum/soc/suricata-snort.md)
 ## Suricata/Snort IDS practical
 
 The signature [rules/cyberquest-http-marker.rules](rules/cyberquest-http-marker.rules) matches one harmless local HTTP User-Agent marker. Follow the three-lesson IDS module to generate positive/negative PCAPs from the loopback Juice Shop service, validate the rule offline in Suricata, inspect EVE JSON and compare Snort 3 parser behaviour. The test must use only the local 127.0.0.1:3000 application.
+
+
+## Exported telemetry acceptance gate
+
+A running agent is not enough. After you have verified an event in Wazuh, export the relevant JSON Lines data to a private evidence folder and run the standard-library acceptance tool. This checks record shape, timestamp parsing, optional freshness, and optional positive/negative marker evidence. It does not send data anywhere and never rewrites the source file.
+
+For Wazuh, use a bounded export from the SOC VM. Keep the source private because it may contain usernames, hostnames, addresses and security events:
+
+~~~bash
+mkdir -p evidence/soc
+chmod 700 evidence evidence/soc
+sudo cp /var/ossec/logs/alerts/alerts.json evidence/soc/wazuh-alerts.jsonl
+sudo chown "$USER":"$(id -gn)" evidence/soc/wazuh-alerts.jsonl
+chmod 600 evidence/soc/wazuh-alerts.jsonl
+python3 labs/soc/telemetry_acceptance.py \
+  --source wazuh \
+  --input evidence/soc/wazuh-alerts.jsonl \
+  --output evidence/soc/wazuh-acceptance.json \
+  --max-age-hours 24
+~~~
+
+The Wazuh adapter requires an event timestamp, agent name/ID and rule ID/level. Add the positive-marker option only when your custom rule is expected to turn that harmless marker into an alert. A raw event that is not configured to trigger an alert may correctly be absent from alerts.json; do not interpret that as proof that the agent failed to collect it.
+
+For a Suricata EVE JSON export:
+
+~~~bash
+python3 labs/soc/telemetry_acceptance.py \
+  --source suricata \
+  --input evidence/soc/eve.json \
+  --output evidence/soc/suricata-acceptance.json \
+  --max-age-hours 24
+~~~
+
+The Suricata adapter validates timestamps and event types, and requires alert signature/severity fields on alert records. For Zeek JSON exports, select zeek-conn or zeek-dns; native TSV logs are not accepted as JSONL and must not be renamed to pretend they are JSON.
+
+A successful result means the exported records passed the selected schema and requested checks. It does **not** prove complete log-source coverage, correct sensor placement, perfect detection or absence of threats. Compare the source event, parsed event, alert/rule, endpoint identity and sensor time window manually. Keep raw exports outside Git and preserve the JSON report/hash separately.
