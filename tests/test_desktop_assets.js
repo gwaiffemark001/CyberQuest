@@ -26,7 +26,8 @@ const expectedResources = {
   "../labs/professional-scripts/": "labs/professional-scripts/",
   "../labs/real-world/evidence/auth-incident/": "labs/real-world/evidence/auth-incident/",
   "../labs/real-world/scripts/": "labs/real-world/scripts/",
-  "../labs/windows-ad/": "labs/windows-ad/"
+  "../labs/windows-ad/": "labs/windows-ad/",
+  "../labs/wireless/": "labs/wireless/"
 };
 assert.deepEqual(tauriConfig.bundle.resources, expectedResources);
 for (const resourcePath of Object.values(tauriConfig.bundle.resources)) {
@@ -59,7 +60,9 @@ for (const asset of assets) {
 }
 
 assert.ok(assets.includes("./index.html"));
-assert.ok(assets.includes("./app.js"));
+assert.ok(assets.includes("./professional-academy.js"));
+assert.ok(assets.includes("./professional-academy-data.js"));
+assert.ok(assets.includes("./labs/wireless/README.md"));
 assert.ok(!fs.existsSync(path.join(outputRoot, "node_modules")));
 assert.ok(!fs.existsSync(path.join(outputRoot, ".git")));
 console.log(`Desktop asset test passed (${assets.length} allow-listed files).`);
