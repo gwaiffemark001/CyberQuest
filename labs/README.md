@@ -13,3 +13,7 @@ The courses use tools and systems that run on your Kali workstation or on a targ
 ## Evidence rule
 
 Do not use sample data as if it came from your activity. Capture the traffic, export the event logs and record hashes from your own lab run. When a lesson uses a prepared example, it is labelled as a prepared example.
+
+## Segmented pivoting range
+
+The [pivoting lab](pivoting/README.md) adds a second isolated libvirt network, a two-NIC pivot VM and a backend-only VM. It includes a narrow temporary host OUTPUT guard, SSH local forwarding and SOCKS tests, and explicit NIC/firewall cleanup.
