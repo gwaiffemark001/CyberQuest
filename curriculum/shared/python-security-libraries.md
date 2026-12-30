@@ -20,6 +20,12 @@ A Python virtual environment separates dependencies from Kali's system Python. I
 
 ## Lesson 1 — Requests, HTTP clients and safe automation
 
+### Command walkthrough — prepare an isolated Requests environment
+
+Use the commands below to create the environment, install the required package and confirm the local interpreter and package version.
+
+
+
 ### 1.1 Prepare a virtual environment
 
 ~~~bash

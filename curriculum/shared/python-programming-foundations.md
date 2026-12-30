@@ -33,6 +33,12 @@ A security script should be predictable and observable:
 
 ## Lesson 1 — Interpreter, virtual environments, data types and control flow
 
+### Command walkthrough — create and activate the Python environment
+
+Run these commands in order and verify that the interpreter path points inside the project virtual environment.
+
+
+
 ### 1.1 Check Python on Kali
 
 ~~~bash

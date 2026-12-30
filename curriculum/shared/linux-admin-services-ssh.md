@@ -55,6 +55,12 @@ A tunnel does not automatically change all network traffic. The application must
 
 ## Lesson 1 — Set up an SSH server on a Linux device
 
+### Command walkthrough — install and inspect the SSH server
+
+The commands below establish the target identity, install the server, verify the listener and check the private route before a remote login.
+
+
+
 ### 1.1 Identify the target before installing anything
 
 On the disposable Linux VM, open its console and run:
