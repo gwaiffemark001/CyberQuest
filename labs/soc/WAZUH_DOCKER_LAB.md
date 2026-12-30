@@ -127,7 +127,7 @@ Open docker-compose.yml in a text editor. Under wazuh.manager, replace the publi
 
 Replace SOC_LAB_IP with the actual private IP. Keep the manager's internal Docker port mapping and the rest of the service configuration unchanged.
 
-This exposes TCP 1517 only on the SOC VM's private lab interface, for Wazuh 5.x agents, and TCP 55000 only on loopback for local API administration when needed.
+This exposes TCP 1517 only on the SOC VM's private lab interface, for Wazuh 5.x agents, and TCP 55000 only on loopback for local API administration when needed. Also use the host firewall to permit 1517 only from the disposable endpoint subnet. For a host using UFW, the pattern is: `sudo ufw allow from LAB_SUBNET to SOC_LAB_IP port 1517 proto tcp`. Replace both placeholders with the actual private subnet and manager IP; do not add an allow-from-anywhere rule.
 
 Remove the stock host bindings for 1514 and 1515 because this lab does not enroll Wazuh 4.x agents. The dashboard itself uses the manager API through the Docker network, so do not publish the API to the lab LAN just for the dashboard.
 
@@ -285,10 +285,10 @@ The final command lists available package versions. Select the 5.0.0 package tha
 Install the agent without the token in the package command:
 
 ~~~bash
-sudo apt-get install -y wazuh-agent=<EXACT_5.0.0_PACKAGE_VERSION>
+sudo apt-get install -y wazuh-agent=5.0.0-1
 ~~~
 
-Replace the placeholder with the exact 5.0.0 package version shown by apt-cache madison. Do not omit the version and accidentally install a newer 5.x agent than the pinned manager. After successful installation, prevent an automatic package upgrade until you intentionally upgrade the manager and agent together:
+Version 5.0.0-1 is the package version published for the v5.0.0 agent release. Confirm that apt-cache madison shows it before running the install. Do not omit the version and accidentally install a newer 5.x agent than the pinned manager. After successful installation, prevent an automatic package upgrade until you intentionally upgrade the manager and agent together:
 
 ~~~bash
 sudo apt-mark hold wazuh-agent
@@ -321,7 +321,11 @@ sudo systemctl status wazuh-agent --no-pager
 
 ### 2.3 Windows endpoint — install and enroll the agent
 
-Use the disposable CQ-WIN01 Windows client VM. Confirm the Windows host can reach SOC_LAB_IP on TCP 1517. Download the Wazuh Agent 5.0.0 MSI from the official Wazuh package list on the Windows VM.
+Use the disposable CQ-WIN01 Windows client VM. Confirm the Windows host can reach SOC_LAB_IP on TCP 1517. Download the Wazuh Agent 5.0.0 MSI from the official Wazuh package list on the Windows VM. Verify its SHA-512 digest against the value published in the official package list before installation. In elevated PowerShell, calculate the local digest with:
+
+~~~powershell
+Get-FileHash .\\wazuh-agent-5.0.0.msi -Algorithm SHA512
+~~~
 
 Install the MSI without embedding the token in a shell command. Open Wazuh Agent Manager from the Start menu. In the agent GUI:
 1. open Manage → Enroll;
