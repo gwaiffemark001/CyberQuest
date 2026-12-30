@@ -40,6 +40,18 @@ class WindowsActiveDirectoryLabTests(unittest.TestCase):
         self.assertIn("Add-Computer", join)
         self.assertIn("Read-only audit", audit)
 
+    def test_managed_lifecycle_is_restricted_to_the_two_lab_guests(self):
+        manager = (LAB / "vmctl.py").read_text(encoding="utf-8")
+        self.assertIn('DOMAINS = ("cq-ad-dc", "cq-ad-client")', manager)
+        self.assertIn('NETWORK = "cyberquest-isolated"', manager)
+        self.assertIn('forward.get("mode") != "none"', manager)
+        self.assertIn('domain == "cq-ad-client" and not has_tpm', manager)
+        self.assertIn('--delete-disk', manager)
+        self.assertIn('other_domains_using_disk', manager)
+        self.assertIn('snapshot-create-as', manager)
+        self.assertIn('snapshot-revert', manager)
+        self.assertNotIn('"--remove-all-storage"', manager)
+
     def test_guide_documents_the_real_provisioning_sequence(self):
         guide = (LAB / "README.md").read_text(encoding="utf-8")
         for marker in (

@@ -33,6 +33,7 @@ Use primary standards and vendor documentation. Check the current version before
 - Bash reference manual: https://www.gnu.org/software/bash/manual/
 - Debian package management: https://www.debian.org/doc/manuals/debian-reference/ch02.en.html
 - libvirt documentation: https://libvirt.org/docs.html
+- virsh command reference (domain snapshots, undefine, UEFI NVRAM and TPM state): https://www.libvirt.org/manpages/virsh.html
 - QEMU documentation: https://www.qemu.org/docs/master/
 
 ## How references are used

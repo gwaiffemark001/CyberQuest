@@ -44,6 +44,8 @@ The two paths are deliberately connected. Where it makes sense, the SOC lessons 
 - **Wireless lab:** your own spare AP/router, dedicated monitor/AP-capable adapter and dedicated test client. Never practise against a neighbour, school, employer or public network.
 - **SOC stack:** endpoint agents, Wazuh SIEM, Zeek and Suricata collecting actual telemetry from your owned lab systems.
 
+The Windows/Active Directory range uses `labs/windows-ad/create-vms.sh` with evaluation/licensed media you supply, then `labs/windows-ad/vmctl.py` for guarded start, graceful shutdown, snapshot, restore and explicitly confirmed per-VM deletion. It validates the shared non-forwarding network, guest NICs, UEFI/NVRAM, TPM for the Windows 11 client, loopback console and dedicated disks.
+
 Do not deliberately break the Kali host. Break and repair disposable targets that can be restored from a verified snapshot. This lets you experience real failures without losing your daily workstation.
 
 ## Install relevant tools only when a lesson requires them
