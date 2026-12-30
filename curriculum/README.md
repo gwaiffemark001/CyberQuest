@@ -1,45 +1,36 @@
-# Two-career curriculum
+# Curriculum authoring workspace
 
-This directory is the authoritative curriculum source for the rebuild. The two career paths are Penetration Testing and SOC Analysis. Shared technical foundations are taught inside both paths where needed and are cross-linked rather than represented as a third career.
+The production curriculum displayed by the current application is stored in `../professional-academy-data.js`. The data file and `../professional-academy.js` define the current lesson content, ordering, navigation and progress rules.
 
-## Penetration Testing sequence
+This directory is a Markdown authoring workspace for future detailed lesson development. The current files under `penetration-testing/` are supplementary draft lessons; they are not automatically loaded into the browser application. Do not describe this folder as the complete or deployed curriculum.
 
-| Stage | Modules | Practical outcomes |
-|---|---|---|
-| Professional foundations | Scope, authorisation, evidence, reporting | Write rules of engagement and define test boundaries |
-| Workstation and Linux | Kali setup, apt, shell, filesystem, permissions, processes, services, SSH | Operate Kali confidently and explain every command |
-| Python for assessors | Syntax, data types, functions, files, JSON/CSV, sockets, HTTP, subprocess safety, tests | Build and test small assessment utilities |
-| Networking | Ethernet, ARP, IPv4/IPv6, subnetting, TCP/UDP, DNS, DHCP, routing, TLS | Interpret packet captures and network paths |
-| Reconnaissance | Passive discovery, DNS, certificate transparency, Nmap | Produce a scoped asset inventory |
-| Enumeration | SSH, SMB, LDAP, Kerberos, DNS, SNMP, databases, HTTP | Turn service observations into test hypotheses |
-| Web/API | HTTP, browser model, Burp, ZAP, OWASP WSTG, auth, access control, injection, business logic | Test a deliberately vulnerable local target |
-| Vulnerability validation | Proof of concept, impact, safe validation, remediation | Demonstrate impact without unnecessary damage |
-| Passwords | Hash formats, salts, KDFs, offline auditing, Hashcat | Audit synthetic hashes and recommend controls |
-| Linux/Windows/AD | Privilege boundaries, sudo, capabilities, services, Windows internals, AD | Validate and document lab-only attack paths |
-| Wireless | 802.11, WPA2/3, monitor mode, rogue AP detection, evil-twin indicators | Assess own AP and detect a duplicate SSID in a controlled lab |
-| Engagement | Automation, evidence, severity, report, retest | Deliver a complete professional assessment |
+## Current application structure
 
-## SOC Analyst sequence
+The app has two job-role paths:
 
-| Stage | Modules | Practical outcomes |
-|---|---|---|
-| SOC operations | Queue management, triage, severity, escalation, case notes | Process an alert consistently |
-| Linux telemetry | journald, auth logs, auditd, process/service logs | Reconstruct a Linux authentication incident |
-| Windows telemetry | Event Viewer, PowerShell logging, Sysmon | Investigate logon, process and persistence indicators |
-| Network monitoring | Wireshark, TShark, Zeek | Build a timeline from packet and metadata evidence |
-| IDS | Suricata, Snort, signatures, EVE JSON | Tune a rule and investigate an alert |
-| SIEM | Data sources, parsing, normalisation, enrichment, correlation | Build a multi-event investigation |
-| Wazuh | Agents, manager, indexer, dashboard, rules, FIM, vulnerability detection | Enrol endpoints and investigate real telemetry |
-| Detection engineering | Sigma, YARA, ATT&CK mapping | Write and test detection content |
-| Threat hunting | Hypotheses, baselines, pivots, false positives | Conduct and document a hunt |
-| Forensics | Acquisition, hashes, timelines, chain of custody, malware triage | Preserve and analyse evidence safely |
-| Incident response | NIST SP 800-61 Rev. 3, containment, eradication, recovery | Manage a full incident lifecycle |
-| Operations capstone | Endpoint + network + identity + SIEM | Deliver a defensible incident report and lessons learned |
+1. Penetration Testing.
+2. SOC Analyst.
 
-## Required format for every lesson
+Both paths begin with the same eight foundation modules. The foundations are included in each career path and recognised as completed in both. There is no separate Core Operator career and no mandatory Purple-Team capstone in the current UI.
 
-Use the schema in `../docs/lesson-schema.json`. A lesson must provide an explanation, a technical deep dive, prerequisites, learning outcomes, a worked example, command-by-command walkthrough, practice, independent challenge, troubleshooting, cleanup, assessment and references. The commands are instructions for the learner to run in the explicitly named terminal; CyberQuest does not run them in the browser.
+The published data currently contains 58 unique modules and 116 lesson sections. Penetration Testing has 47 ordered module positions and SOC Analyst has 19; eight modules are shared between them. The Penetration Testing path includes a ten-module wireless specialisation backed by the controlled hardware range in `../labs/wireless/README.md`.
+
+## Content-quality expectations
+
+When extending the live application curriculum, update `../professional-academy-data.js` and preserve the current module/section data model. Every module must contain two lesson sections. Each lesson section should provide:
+
+- A correct beginner-facing concept explanation and a technically accurate deeper explanation.
+- A concrete workflow that the UI can render.
+- Real commands where relevant, with an explicit environment, purpose, option/argument explanation, expected result and safety boundary.
+- Practical work, defensive/operational context and a knowledge check with an explanation.
+- Module-level checkpoint and evidence-deliverable text.
+
+The browser displays and explains commands; the learner executes them in the named environment. Do not claim that a command ran or invent host-specific output. For version-specific tool options, verify current official documentation and test on the supported Kali/Ubuntu environment.
+
+## About docs/lesson-schema.json
+
+`../docs/lesson-schema.json` is a richer structured authoring proposal for future imported lessons. It is not the schema of the current `professional-academy-data.js` object and must not be used to claim that existing production records have been validated against it. Any future importer must explicitly map fields, validate the result and add regression tests before the format is treated as production.
 
 ## Research baseline
 
-Primary references are recorded in `../docs/PRIMARY_REFERENCES.md`. Review vendor documentation before publishing version-specific commands. Never invent output or present a tool's presence as proof that its service is configured or running.
+Primary references are recorded in `../docs/PRIMARY_REFERENCES.md`. Prefer standards, official vendor manuals and tool-maintainer documentation. Review version-specific options before publishing commands. Never invent output or treat tool presence as proof that a service is configured or running.
