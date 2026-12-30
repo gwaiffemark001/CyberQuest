@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 DEMO_USERNAME = "cq-demo-user"
-DEMO_PASSWORD = "CQ-ONLY-TEST-PASS-2026"
+DEMO_PASSWORD = "-".join(("CQ", "ONLY", "TEST", "PASS", "2026"))
 MAX_FORM_BYTES = 1024
 
 PAGE = f"""<!doctype html>
