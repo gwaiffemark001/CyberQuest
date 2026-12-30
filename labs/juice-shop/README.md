@@ -42,3 +42,5 @@ logs reads the actual container output. stop stops the service but preserves the
 - Verify findings manually and identify the vulnerable server-side decision.
 
 The target is deliberately vulnerable. It is not a safe public demo server. Keep it on your own computer and do not expose port 3000 to your LAN or the internet.
+
+The three-lesson browser/proxy/API module is in [web-application-api-testing.md](../../curriculum/pentest/web-application-api-testing.md). Use it with the detailed field exercises in this folder's WORKSHEETS.md.
