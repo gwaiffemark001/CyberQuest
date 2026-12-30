@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-academy-2026-12-v5";
+const CACHE_NAME = "cyberquest-academy-2026-12-v6";
 const APP_FILES = [
   "./app.js",
   "./curriculum/pentest/credential-security.md",
@@ -65,6 +65,7 @@ const APP_FILES = [
   "./labs/README.md",
   "./labs/soc/DFIR_WORKBOOK.md",
   "./labs/soc/telemetry_acceptance.py",
+  "./labs/soc/pentest_correlation.py",
   "./labs/soc/forensics/case_manifest.py",
   "./labs/soc/incident-scenario/synthetic-events.jsonl",
   "./labs/soc/IR_TABLETOP.md",

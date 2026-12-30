@@ -71,6 +71,23 @@ class TelemetryAcceptanceTests(unittest.TestCase):
         self.assertEqual(report["status"], "pass")
         self.assertEqual(report["timestamped_records"], 1)
 
+    def test_zeek_flat_dotted_fields_are_read_correctly(self):
+        event = {
+            "ts": 1798624500.0,
+            "uid": "CqHttp01",
+            "id.orig_h": "127.0.0.1",
+            "id.resp_h": "127.0.0.1",
+            "id.resp_p": 3000,
+            "method": "GET",
+            "host": "127.0.0.1:3000",
+            "uri": "/",
+            "user_agent": "CyberQuest-Local-Web-Assessment/1.0",
+        }
+        report = telemetry.assess_records([event], "zeek-http", now=self.now)
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["records_schema_complete"], 1)
+        self.assertEqual(telemetry.value_at(event, "id.orig_h"), "127.0.0.1")
+
     def test_freshness_and_negative_control_are_enforced(self):
         event = {
             "timestamp": "2026-12-29T00:00:00Z",

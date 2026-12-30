@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-SOURCES = ("wazuh", "suricata", "zeek-conn", "zeek-dns")
+SOURCES = ("wazuh", "suricata", "zeek-conn", "zeek-dns", "zeek-http")
 
 
 class TelemetryError(ValueError):
@@ -25,6 +25,9 @@ class TelemetryError(ValueError):
 
 
 def value_at(event: dict[str, Any], dotted_path: str) -> Any:
+    # Zeek JSON uses flat keys such as "id.orig_h"; Wazuh uses nested objects.
+    if dotted_path in event:
+        return event[dotted_path]
     value: Any = event
     for part in dotted_path.split("."):
         if not isinstance(value, dict) or part not in value:
@@ -66,6 +69,8 @@ def required_fields(source: str) -> tuple[str, ...]:
         return ("ts", "uid", "id.orig_h", "id.resp_h", "proto")
     if source == "zeek-dns":
         return ("ts", "uid", "id.orig_h", "id.resp_h", "query")
+    if source == "zeek-http":
+        return ("ts", "uid", "id.orig_h", "id.resp_h", "id.resp_p", "method", "host", "uri", "user_agent")
     raise TelemetryError(f"Unsupported source adapter: {source}")
 
 
