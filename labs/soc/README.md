@@ -18,19 +18,13 @@ A SIEM consumes more resources than the browser course. For a small lab, use a d
 
 ## Wazuh deployment
 
-Use the current official Wazuh quickstart and installation guide for a pinned version:
-https://documentation.wazuh.com/current/quickstart.html
+Use the current official Wazuh Docker guide and version-matched instructions. The complete [Wazuh 5.0.0 single-node practical](WAZUH_DOCKER_LAB.md) provides the actual deployment workflow: host preflight, Docker Compose, port restrictions, certificates, credentials, manager/indexer/dashboard health checks, Linux and Windows agent enrollment, real telemetry validation, offline preparation and teardown.
 
-Before installation:
-1. choose the supported Wazuh version and record it;
-2. check system requirements;
-3. decide single-node evaluation versus distributed components;
-4. place dashboard/indexer/manager on the private lab management network;
-5. use the current certificate-generation procedure;
-6. keep credentials and generated keys outside Git;
-7. configure agents only on the CyberQuest lab endpoints.
+The official Docker documentation currently specifies at least 4 CPU cores, 8 GB RAM and 50 GB disk for a single-node stack. On Linux, vm.max_map_count must be at least 262144. The lab uses Wazuh Docker tag v5.0.0 and 5.x agents; it does not mix 4.x agents or ports into the exercise. A small laptop may need a separate SOC VM or sequential lab schedule.
 
-Do not copy an old install script from a random blog. Wazuh component versions should match the official compatibility guidance.
+Never commit generated credentials, enrollment tokens, CA private keys or agent keys. Bind management ports only to the private lab interface and keep the dashboard/API on loopback unless you have a specific, protected management requirement.
+
+Official versioned Docker guide: https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html
 
 ## Verify the components
 

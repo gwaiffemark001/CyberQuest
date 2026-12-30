@@ -1,0 +1,479 @@
+# Wazuh 5.0.0 single-node SOC lab — Docker manager, indexer, dashboard and real agents
+
+This guide builds a real Wazuh stack, not a simulated dashboard. It uses the official Wazuh Docker repository pinned to release tag v5.0.0 and enrolls the CyberQuest Linux and Windows disposable endpoints. The official deployment guide currently lists a minimum of 4 CPU cores, 8 GB RAM and 50 GB storage for a single-node stack. A laptop below those requirements should not run all SOC containers and both target VMs simultaneously.
+
+**Network boundary:** run the stack on a dedicated SOC VM or host attached to the private CyberQuest lab network. Do not expose the dashboard, manager API or agent enrollment port to the public internet. Only allow agent port 1517/TCP from the private lab subnet. The dashboard is bound to loopback in this guide. The indexer API remains inside the Docker network.
+
+**Version rule:** this lab pins manager/indexer/dashboard to Wazuh Docker release v5.0.0 and uses 5.x agents. Do not enroll 4.x agents into this exercise. The 5.x agent connection/enrollment port is 1517/TCP; 1514/1515 are the 4.x agent ports.
+
+Official references:
+- Wazuh Docker deployment: https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html
+- Linux agent installation: https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-linux.html
+- Windows agent installation: https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-windows.html
+- Wazuh offline agent installation: https://documentation.wazuh.com/current/deployment-options/offline-installation/install-agents.html
+
+## Learning outcomes
+
+By the end of the lab you will:
+1. check whether a host has enough CPU, memory, disk and kernel settings for the SIEM;
+2. clone the official versioned deployment repository and inspect the Docker Compose services;
+3. create the internal node certificate configuration and unique deployment credentials;
+4. restrict published ports to the private manager interface and loopback dashboard/API access;
+5. verify all three central components become healthy;
+6. create one-use, short-lived enrollment tokens without putting their literal values into shell history;
+7. enroll one Linux endpoint and one Windows endpoint;
+8. prove endpoint telemetry reaches the manager/indexer/dashboard;
+9. run harmless positive and benign negative tests;
+10. preserve evidence, stop the stack and protect or remove lab data appropriately.
+
+## Architecture and data flow
+
+The single-node stack has three containers:
+- **Wazuh manager:** receives agent events, processes them, applies decoders/rules and manages agent identities.
+- **Wazuh indexer:** stores and indexes alerts/events. Its API is not published to the host in the official stack.
+- **Wazuh dashboard:** web interface for agents, events, searches and investigations.
+
+A Wazuh agent runs on each endpoint. The agent sends authenticated, encrypted event data to the manager on TCP 1517. The agent must validate the manager certificate against the address used to connect. A certificate Subject Alternative Name (SAN) mismatch can therefore break enrollment even when the port is open.
+
+A green dashboard, a running container or an active agent alone does not prove full telemetry ingestion. This lab requires an event generated on the endpoint to be visible in the dashboard with the correct source host and timestamp.
+
+## Lesson 1 — Preflight and deploy the central stack
+
+### 1.1 Confirm this is the intended SOC host
+
+Run the following on the Linux SOC VM, not on an arbitrary server:
+
+~~~bash
+hostnamectl
+nproc
+free -h
+df -h /var/lib/docker
+ip -br addr
+ip route
+docker version
+docker compose version
+git --version
+openssl version
+sysctl vm.max_map_count
+~~~
+
+What each command checks:
+- hostnamectl identifies the operating system and host.
+- nproc reports available processing units.
+- free -h reports memory in human-readable units.
+- df -h /var/lib/docker reports free space where Docker stores images/data. If your Docker data root is different, check that path.
+- ip -br addr lists local interfaces and addresses.
+- ip route shows which networks the host can reach.
+- docker version and docker compose version verify the runtime and Compose plugin.
+- git --version and openssl version check support tools.
+- sysctl vm.max_map_count reads the Linux kernel mapping limit.
+
+The Wazuh Docker single-node minimum is 4 CPU cores, 8 GB RAM and 50 GB storage for images/data. The Linux host must have vm.max_map_count at least 262144. If the displayed value is lower, set it for the current boot:
+
+~~~bash
+sudo sysctl -w vm.max_map_count=262144
+sysctl vm.max_map_count
+~~~
+
+The first command changes the live kernel setting. The second verifies the result. To persist it across reboots:
+
+~~~bash
+echo 'vm.max_map_count=262144' | sudo tee /etc/sysctl.d/99-cyberquest-wazuh.conf
+sudo sysctl --system
+sysctl vm.max_map_count
+~~~
+
+Do not proceed if the host lacks enough RAM/disk or Docker/Compose is unavailable. Do not add your daily user to the Docker group merely to avoid sudo; membership in that group effectively grants high host privileges.
+
+### 1.2 Choose and verify the manager address
+
+The manager must have a stable IP address that the disposable endpoints can route to. This guide uses the placeholder SOC_LAB_IP. Replace it with the actual private address assigned to the SOC VM's lab interface.
+
+Inspect the address and route from each endpoint. The Linux and Windows clients must be able to reach SOC_LAB_IP on TCP 1517. Do not use a changing DHCP address unless you reserve it. Do not use a public address.
+
+The manager certificate must include the exact IP or DNS name used by the agents. This guide uses the private IP and creates the manager certificate SAN for that address.
+
+### 1.3 Clone the official release
+
+Choose a working folder outside your CyberQuest repository so vendor files, generated certificates and deployment passwords are not committed with the course:
+
+~~~bash
+mkdir -p ~/LabServices
+cd ~/LabServices
+git clone https://github.com/wazuh/wazuh-docker.git -b v5.0.0
+cd wazuh-docker/single-node
+git describe --tags --exact-match
+~~~
+
+git clone downloads the official source. The -b option selects the versioned release. git describe --tags --exact-match confirms the checked-out commit is exactly tagged v5.0.0; if it prints a different tag or fails, stop and resolve that before continuing.
+
+Read the Compose file before editing:
+
+~~~bash
+sed -n '1,260p' docker-compose.yml
+~~~
+
+Identify the manager, indexer and dashboard services. Notice that the stock file publishes several ports on all host interfaces. The next step narrows these publications.
+
+### 1.4 Restrict host port exposure
+
+Open docker-compose.yml in a text editor. Under wazuh.manager, replace the published port list with:
+
+~~~yaml
+    ports:
+      - "SOC_LAB_IP:1517:1517"
+      - "127.0.0.1:55000:55000"
+~~~
+
+Replace SOC_LAB_IP with the actual private IP. Keep the manager's internal Docker port mapping and the rest of the service configuration unchanged.
+
+This exposes TCP 1517 only on the SOC VM's private lab interface, for Wazuh 5.x agents, and TCP 55000 only on loopback for local API administration when needed.
+
+Remove the stock host bindings for 1514 and 1515 because this lab does not enroll Wazuh 4.x agents. The dashboard itself uses the manager API through the Docker network, so do not publish the API to the lab LAN just for the dashboard.
+
+Under wazuh.dashboard, replace the published port mapping with:
+
+~~~yaml
+    ports:
+      - "127.0.0.1:8443:443"
+~~~
+
+This makes the dashboard reachable only from a browser running on the SOC VM. It is not available to other devices on the LAN. Do not change the indexer service to publish port 9200 on the host.
+
+Validate the YAML and rendered service configuration:
+
+~~~bash
+docker compose config --quiet
+docker compose config
+~~~
+
+The first command should exit without a validation error. In the second output, confirm the manager port is bound to the private SOC IP, the API and dashboard are bound to 127.0.0.1, and indexer port 9200 is not published to the host. If any management service is still exposed on 0.0.0.0, correct the Compose file before starting it.
+
+### 1.5 Prepare the certificate configuration
+
+Create config.yml in the single-node directory with exactly these node names:
+
+~~~yaml
+nodes:
+  indexer:
+    - name: wazuh.indexer
+      dns: "wazuh.indexer"
+
+  manager:
+    - name: wazuh.manager
+      dns: "wazuh.manager"
+
+  dashboard:
+    - name: wazuh.dashboard
+      dns: "wazuh.dashboard"
+~~~
+
+Download the version-matched certificate creation tool:
+
+~~~bash
+curl -fsS -o wazuh-certs-tool.sh https://packages.wazuh.com/production/5.x/installation-assistant/wazuh-certs-tool-5.0.0.sh
+chmod 700 wazuh-certs-tool.sh
+~~~
+
+curl -f makes an HTTP error fail the command, -sS suppresses progress but displays errors, and -o writes the download to the named file. Generate and copy the certificates:
+
+~~~bash
+bash ../tools/utils/deployment/certificates-conf.sh \
+  --cert --copy --priv --agent-san SOC_LAB_IP
+~~~
+
+Replace SOC_LAB_IP with the same private address the agents will use. The --cert option generates certificates, --copy places them under config where Compose mounts them, --priv applies required container file ownership/modes, and --agent-san adds the address to the manager certificate.
+
+If agents use a DNS name instead of an IP, add that exact DNS name as another --agent-san value and ensure all endpoints resolve it to the same private manager address. Do not generate a certificate for one address and enroll agents against a different address.
+
+The helper creates a root certificate authority directory. Protect wazuh-ca/ and its private key. It is the trust root for this lab. Never commit the CA private key or manager private keys to Git.
+
+### 1.6 Generate the deployment passwords
+
+Wazuh's Docker images do not include the passwords for the deployment. Generate them once:
+
+~~~bash
+bash ../tools/utils/deployment/credentials-conf.sh
+~~~
+
+The script creates config/credentials/indexer.env, manager.env and dashboard.env. These files contain real deployment secrets. Protect them with owner-only access and keep the entire wazuh-docker folder outside the CyberQuest repository. Do not paste the contents into chat, commit them, or include them in screenshots. Editing these files after the stack starts does not automatically change the passwords stored inside the running components.
+
+### 1.7 Pull and start the stack
+
+When internet access is available, download the version-pinned images:
+
+~~~bash
+docker compose pull
+docker compose config --quiet
+docker compose up -d
+docker compose ps
+~~~
+
+The first command pulls images. The second checks the Compose definition. The third starts the services in the background. The fourth shows their status.
+
+**Expected observation:** the single-node stack is ready when wazuh.manager, wazuh.indexer and wazuh.dashboard all report healthy. First startup can take several minutes while the indexer initialises. Do not assume it has failed solely because the dashboard does not load immediately.
+
+If a component remains unhealthy, inspect its logs:
+
+~~~bash
+docker compose logs --tail=100 wazuh.indexer
+docker compose logs --tail=100 wazuh.manager
+docker compose logs --tail=100 wazuh.dashboard
+~~~
+
+Use the output to identify certificate mount problems, insufficient memory, disk exhaustion, port conflicts or indexer bootstrap errors. Do not delete Docker volumes as a first troubleshooting step; they may contain the manager configuration, agent registry and index data.
+
+### 1.8 Open the dashboard locally
+
+The dashboard is published on 127.0.0.1:8443. The certificate is issued for the service name wazuh.dashboard, so use that name from the SOC host. Add this local hosts-file entry:
+
+~~~bash
+echo '127.0.0.1 wazuh.dashboard' | sudo tee -a /etc/hosts
+~~~
+
+Import the lab CA certificate config/root-ca/certs/root-ca.pem into a dedicated browser trust store or follow your browser's managed certificate-import procedure. Only trust the CA you generated for this isolated lab. Then browse to:
+
+~~~text
+https://wazuh.dashboard:8443
+~~~
+
+Sign in with the admin username and the password created in config/credentials/indexer.env. Retrieve it locally using a file viewer or password manager; avoid printing it into a recorded terminal transcript. Never reuse this password elsewhere.
+
+Confirm the dashboard loads, then open Agents management. No enrolled agent should be shown as active yet.
+
+## Lesson 2 — Enroll the Linux and Windows lab endpoints
+
+### 2.1 Generate a one-use enrollment token
+
+The token must be valid for the private IP included in the manager certificate SAN. Create a token for one agent and a one-hour lifetime:
+
+~~~bash
+docker compose exec wazuh.manager \
+  /var/wazuh-manager/bin/wazuh-manager-authd \
+  --create-enrollment-token \
+  --address SOC_LAB_IP --max-uses 1 --ttl 1h
+~~~
+
+Replace SOC_LAB_IP with the actual address. The first output line is the enrollment token. Treat it like a password. The options mean:
+- --address is the address the agent will use to reach the manager and must match the certificate SAN;
+- --max-uses 1 prevents the token from enrolling multiple devices;
+- --ttl 1h makes it expire after one hour.
+
+Generate a separate one-use token for each endpoint. Do not paste a token into a Git-tracked file or shell command history. The safest practice is to create the token in the dashboard, copy it once, transfer it to the target through the private VM console, and delete the temporary token file immediately after enrollment.
+
+### 2.2 Linux endpoint — install the official 5.x agent
+
+Use the disposable Linux target VM or a dedicated Linux test VM, not an unrelated production host. Confirm it can route to SOC_LAB_IP.
+
+For Debian/Kali/Ubuntu, add the official Wazuh 5.x package repository:
+
+~~~bash
+sudo apt-get update
+sudo apt-get install -y gnupg apt-transport-https curl
+curl -fsS https://packages.wazuh.com/key/GPG-KEY-WAZUH | \
+  sudo gpg --no-default-keyring \
+  --keyring gnupg-ring:/usr/share/keyrings/wazuh.gpg --import
+sudo chmod 644 /usr/share/keyrings/wazuh.gpg
+echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/production/5.x/apt/ stable main" | \
+  sudo tee /etc/apt/sources.list.d/wazuh.list
+sudo apt-get update
+apt-cache madison wazuh-agent
+~~~
+
+The final command lists available package versions. Select the 5.0.0 package that matches this manager. Do not install a 4.x agent. If the exact 5.0.0 package is no longer available in the repository, use the versioned package from the official Wazuh package archive and verify its published checksum.
+
+Install the agent without the token in the package command:
+
+~~~bash
+sudo apt-get install -y wazuh-agent
+~~~
+
+The package is installed but is not yet enrolled. Create a root-only temporary token file on the Linux endpoint:
+
+~~~bash
+sudo sh -c 'umask 077; cat > /root/cq-wazuh-token'
+~~~
+
+Paste the one-use token into the prompt, press Enter, then press Ctrl+D. The token file is readable only by root. Enroll, remove the file immediately and start the service:
+
+~~~bash
+sudo /var/ossec/bin/wazuh-agent-auth --token-file /root/cq-wazuh-token
+sudo rm -f /root/cq-wazuh-token
+sudo systemctl daemon-reload
+sudo systemctl enable --now wazuh-agent
+~~~
+
+Verify local connection state:
+
+~~~bash
+sudo grep '^status' /var/ossec/var/run/wazuh-agentd.state
+sudo grep 'Token bootstrap: enrollment succeeded' /var/ossec/logs/ossec.log
+sudo systemctl status wazuh-agent --no-pager
+~~~
+
+**Expected observation:** the state file reports status='connected', the agent log includes Token bootstrap: enrollment succeeded, and the service is active. If the state is pending or disconnected, wait briefly and check again; if it persists, inspect the agent log, manager reachability, token expiry/usage and certificate address.
+
+### 2.3 Windows endpoint — install and enroll the agent
+
+Use the disposable CQ-WIN01 Windows client VM. Confirm the Windows host can reach SOC_LAB_IP on TCP 1517. Download the Wazuh Agent 5.0.0 MSI from the official Wazuh package list on the Windows VM.
+
+Install the MSI without embedding the token in a shell command. Open Wazuh Agent Manager from the Start menu. In the agent GUI:
+1. open Manage → Enroll;
+2. paste the one-use token created for this Windows endpoint;
+3. confirm that the GUI reports Agent enrolled;
+4. start the Wazuh agent service when prompted.
+
+The GUI enrolment method avoids storing the token in PowerShell command history. The agent service name is WazuhSvc.
+
+In elevated PowerShell:
+
+~~~powershell
+Get-Service WazuhSvc
+Select-String -Path "C:\Program Files (x86)\ossec-agent\ossec.log" -Pattern "enrollment succeeded"
+~~~
+
+**Expected observation:** the Wazuh service is running, its log contains the enrollment success message, and the dashboard lists the Windows endpoint as Active. The agent name is the Windows computer name unless you explicitly set a supported alternate name during deployment.
+
+### 2.4 Prove network reachability separately from enrollment
+
+On Linux:
+
+~~~bash
+ip route get SOC_LAB_IP
+nc -vz SOC_LAB_IP 1517
+~~~
+
+On Windows PowerShell:
+
+~~~powershell
+Test-NetConnection -ComputerName SOC_LAB_IP -Port 1517
+~~~
+
+These commands test routing and TCP connectivity. They do not prove the certificate or token is accepted. A successful TCP connection followed by enrollment failure usually points to token, certificate SAN, identity or agent-version issues rather than simple routing.
+
+## Lesson 3 — Prove telemetry, create an investigation and clean up
+
+### 3.1 Verify endpoint inventory
+
+In Wazuh dashboard → Agents management → Summary:
+- confirm the Linux agent name, ID and Active status;
+- confirm the Windows agent name, ID and Active status;
+- compare each displayed address with your lab notes;
+- confirm each agent version is 5.x;
+- confirm the last keepalive/event time is recent.
+
+Do not treat an Active status as proof that every required log source is configured.
+
+### 3.2 Generate a harmless Linux event
+
+On the Linux lab endpoint:
+
+~~~bash
+logger -t cyberquest-lab "CQ-WAZUH-TRAINING-MARKER linux endpoint check"
+sudo journalctl -t cyberquest-lab -n 5 --no-pager
+~~~
+
+logger writes a message to the local system logging facility. -t sets the tag. journalctl -t retrieves journal entries with that tag. The output is the ground-truth source event. Confirm the Wazuh agent is configured to collect the relevant system log source, then search for the message in the dashboard.
+
+### 3.3 Generate a harmless Windows event
+
+On CQ-WIN01, open PowerShell as the normal lab user:
+
+~~~powershell
+Write-EventLog -LogName Application -Source "Windows PowerShell" -EventId 1001 -EntryType Information -Message "CQ-WAZUH-TRAINING-MARKER windows endpoint check"
+Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1001} -MaxEvents 3 |
+  Select-Object TimeCreated,ProviderName,Id,Message
+~~~
+
+If the built-in source rejects a custom event ID on your Windows version, use a harmless PowerShell command and find its process-creation event instead. Do not change audit policy on a host outside the lab. Record the local source event first, then search for the corresponding event in Wazuh. Exact fields depend on Windows audit/Sysmon configuration and Wazuh collection settings.
+
+### 3.4 Compare raw event and indexed result
+
+For each endpoint, record:
+- source host and local event channel/file;
+- source timestamp and timezone;
+- event ID or unique marker;
+- Wazuh agent name/ID;
+- dashboard/indexed timestamp;
+- parsed fields;
+- event/rule identifier;
+- whether the marker appears exactly once or is duplicated.
+
+If the source event exists locally but not in Wazuh, check agent configuration, service log, manager connection, decoder/parser and indexer health. Do not claim successful monitoring until the event is visible.
+
+### 3.5 Query and investigation practice
+
+Use labs/soc/QUERY_WORKBOOK.md for failed Windows authentication, success-after-failure, safe group-membership audit events, process context, DNS/network metadata from Zeek/Suricata and Wazuh custom marker rules. Keep the raw event and the alert separate. A rule match is an analytic decision; the raw event is source evidence. Document false positives and missing telemetry.
+
+### 3.6 Offline preparation
+
+The central stack requires Docker images, source files, certificates and packages to be downloaded before the SOC VM is disconnected from the internet. While online:
+1. clone the Wazuh Docker repository at v5.0.0;
+2. run docker compose pull;
+3. download the Wazuh 5.0.0 Linux and Windows agent installers/packages needed;
+4. record image/package versions and published checksums;
+5. generate and back up the CA and node certificates;
+6. generate deployment credentials and protect them;
+7. confirm the stack can start with the network uplink disconnected.
+
+Docker containers still communicate over their local Docker network after internet disconnection. Agent packages and Windows MSI must already be available locally for offline installation. Do not remove the Docker image cache or certificate files after going offline.
+
+### 3.7 Stop the stack safely
+
+From the single-node directory:
+
+~~~bash
+docker compose stop
+docker compose ps
+~~~
+
+This stops the services but retains their named volumes and data. It is appropriate when you plan to resume the same lab later.
+
+To remove containers and the network but retain named volumes:
+
+~~~bash
+docker compose down
+~~~
+
+To permanently destroy the lab data after exporting only the evidence you need:
+
+~~~bash
+docker compose down --volumes --remove-orphans
+~~~
+
+The --volumes option deletes the manager registry, indexer data and dashboard volumes. This is destructive. Do not use it if you want to keep enrolled agents, rules, dashboards or indexed alerts. Host-side certificate, credentials and CA directories are not automatically erased by Compose; preserve or securely remove them separately.
+
+## Troubleshooting decision table
+
+| Observation | Check first | Do not do this first |
+|---|---|---|
+| Indexer never becomes healthy | docker compose logs wazuh.indexer, vm.max_map_count, RAM, disk and certificates | Delete all volumes |
+| Manager is unhealthy | docker compose logs wazuh.manager, certificate paths, manager config, disk | Publish extra ports |
+| Dashboard is unhealthy | dashboard logs, manager/indexer health, certificate mounts | Expose the dashboard on every host interface |
+| Port 1517 cannot be reached | ip route, firewall between lab subnets, Compose binding, manager health | Open the port to the internet |
+| Token says address not in certificate SAN | compare token address with --agent-san and actual destination | Disable certificate verification |
+| Token rejected or expired | create a new one-use token and check it was not consumed | Reuse the same expired token |
+| Agent active but no expected event | local event source, agent log collection settings, manager decoder and dashboard time range | Claim endpoint monitoring is complete |
+| Agent version mismatch | verify 5.x agent and manager compatibility | Enroll a legacy 4.x agent in this lab |
+
+## Evidence and independent task
+
+Create a deployment record containing:
+- SOC VM hostname, OS, CPU, RAM, disk and vm.max_map_count;
+- Docker Engine and Compose versions;
+- Wazuh Docker Git tag and image versions;
+- private SOC IP and exact host port bindings;
+- certificate SAN address (not the private key);
+- agent names, IDs, versions and Active/connected state;
+- Linux and Windows source marker timestamps;
+- raw event and indexed result comparison;
+- dashboard health and component status;
+- query/rule used, positive and negative results;
+- troubleshooting performed and remaining blind spots;
+- cleanup choice: stopped, down with data retained, or destroyed.
+
+**Independent task:** repeat the event-ingestion proof after restarting only the Linux agent. Explain the difference between a service restart, a fresh enrollment and a new agent identity. Then produce a short SOC handover note stating which endpoints have verified telemetry, which are merely enrolled and which data sources remain unconfigured.
+
+## Security and data handling
+
+Never commit config/credentials, wazuh-ca private keys, node private keys, enrollment tokens, agent keys, EVTX files, PCAPs or private endpoint logs to CyberQuest. Use one-use tokens and delete temporary token files immediately after enrollment. Keep the SOC stack and endpoints on the private lab network.

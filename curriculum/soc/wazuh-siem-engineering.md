@@ -34,6 +34,11 @@ The supported components and installation workflow change by release. Choose a v
 
 ## Lesson 1 — Size and isolate the SOC deployment
 
+### Real deployment practical
+
+Follow [labs/soc/WAZUH_DOCKER_LAB.md](../../labs/soc/WAZUH_DOCKER_LAB.md) to deploy the version-pinned Wazuh 5.0.0 manager, indexer and dashboard. It includes real Linux and Windows agent enrollment, certificates, port restrictions, event verification and cleanup. Complete the host preflight before starting Docker; the minimum single-node requirement is a real resource constraint, not a suggestion for a low-memory workstation.
+
+
 ### Command walkthrough — measure the SOC VM before deployment
 
 Run these checks inside the dedicated SOC VM before installing components. They report local capacity, interfaces and time; they do not install or modify the SIEM. Save the actual output as your preflight evidence and compare it with the selected Wazuh release's official requirements.
