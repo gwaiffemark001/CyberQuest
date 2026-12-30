@@ -132,6 +132,10 @@ Use Kismet or Wireshark to compare BSSID, channel and advertised security capabi
 
 A SOC investigation should correlate wireless controller/AP radio identity, BSSID and channel, client association/roaming event, DHCP lease and gateway, DNS query and response, RADIUS/EAP authentication and endpoint network state. The portal's success/no-match response contains no identity beyond the fixed training fixture.
 
+## Advanced WPA/WPS/EAP worksheet
+
+Complete [WPA_SECURITY_WORKSHEET.md](WPA_SECURITY_WORKSHEET.md) for the structured practical covering WPS state, WPA2/WPA3 negotiation, PMF and enterprise EAP certificate validation. It includes commands for passive WPS survey, configuration comparisons, evidence capture and retest.
+
 ## Step 6 — WPS and WPA security assessment
 
 Treat WPS as an enrolment feature, not as a synonym for WPA. In the owner console, record whether WPS is enabled, which enrolment method is available and whether the router permits it to be disabled. Check the vendor's current firmware notes and configuration guidance. Do not run PIN-guessing or lockout tests against a production device. For the lab, compare the router's configuration before and after disabling WPS and verify that ordinary WPA2/WPA3 authentication still works.
