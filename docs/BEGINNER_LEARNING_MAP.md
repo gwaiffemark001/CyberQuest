@@ -212,8 +212,8 @@ The shared foundation modules are used by both career paths. Complete them as th
 - **What to look for:** The sample hash is saved, its format is identified and the input is clearly synthetic. No real account password or customer hash is used.
 
 **Lesson 2 — Offline candidate auditing with John and Hashcat**
-- **What you do:** Create made-up practice password hashes and test them without sending guesses to a login page.
-- **What to look for:** You can identify which practice passwords were weak and explain the limits of the result.
+- **What you do:** Use John the Ripper or Hashcat to compare a small, synthetic candidate list with the saved practice hash. Keep the exercise offline; it does not contact a login service.
+- **What to look for:** You can tell whether a candidate matched, explain what a match means, and explain why a no-match result does not prove a password is strong.
 
 **Lesson 3 — Online authentication, monitoring and account protection**
 - **What you do:** Study login responses and account protection using the bounded training exercise.
@@ -230,8 +230,8 @@ The shared foundation modules are used by both career paths. Complete them as th
 - **What to look for:** You can show the exact weak permission, demonstrate the limited marker result and explain what the evidence proves—and what it does not prove. Do not generalise this into unrestricted access.
 
 **Lesson 3 — Remediate and retest the root cause**
-- **What you do:** Demonstrate only the harmless proof included in the disposable lab, then restore and retest the target.
-- **What to look for:** You can show the agreed proof, remove temporary files and confirm that the original service still works.
+- **What you do:** Correct the ownership and permissions on the named practice-service script, repeat the same low-privilege write check and verify that the service still runs.
+- **What to look for:** The account can no longer write the protected script, the service's normal marker still works, and the before/after permissions and logs are preserved.
 
 ### Linux privilege escalation assessment and remediation
 
@@ -326,8 +326,8 @@ The shared foundation modules are used by both career paths. Complete them as th
 - **What to look for:** You can name the log source, host, account and time for a sample successful or failed sign-in, and explain when a missing file means that source is not configured.
 
 **Lesson 2 — Auditd and privilege/file-change telemetry**
-- **What you do:** Inspect practice sign-ins, remote-login attempts and commands run with administrator privileges.
-- **What to look for:** You can identify a successful or failed sign-in and explain which account was involved.
+- **What you do:** Use Auditd to watch one harmless practice file, make a controlled change to that file, and search the audit records for the event. Learn how to remove only the temporary audit rule when finished.
+- **What to look for:** You can identify the account, command, changed path and time recorded by the audit system, then show that the temporary rule was removed.
 
 **Lesson 3 — Correlate authentication, privilege and endpoint collection**
 - **What you do:** Compare login, program and service records to reconstruct what happened.
