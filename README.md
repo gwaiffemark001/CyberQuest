@@ -22,14 +22,12 @@ Install Git and Python 3 if they are not already present, then:
 ```bash
 git clone https://github.com/gwaiffemark001/CyberQuest.git
 cd CyberQuest
-git switch update
-git pull --ff-only origin update
 python3 launcher.py
 ```
 
 Open the local address printed by the launcher (normally `http://127.0.0.1:8000`). The academy is offline-first and uses Python's standard library only for the learning interface. No npm install is required.
 
-For a local copy that already exists, run `git pull --ff-only origin update` from the repository folder before launching.
+For an existing checkout, update the main branch with `git switch main` followed by `git pull --ff-only origin main`.
 
 ## Learning approach
 
