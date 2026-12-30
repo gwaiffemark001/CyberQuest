@@ -1,0 +1,3 @@
+{"event_id":"CQ-EVENT-001","timestamp":"2026-12-30T09:12:10Z","host":"CQ-WIN01","dns_query":"api.beacon.example.invalid","destination_ip":"192.0.2.77","file_sha256":"6aff788fccebf8c3c96c9fd6efd0ec8122ab90ef333a7f0c55ad23665af475a2"}
+{"event_id":"CQ-EVENT-002","timestamp":"2026-12-30T09:13:00Z","host":"CQ-LINUX01","dns_query":"updates.example.invalid","destination_ip":"198.51.100.24","file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"event_id":"CQ-EVENT-003","timestamp":"2026-12-30T09:14:00Z","host":"CQ-WIN01","dns_query":"expired.example.invalid","destination_ip":"203.0.113.18","file_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
