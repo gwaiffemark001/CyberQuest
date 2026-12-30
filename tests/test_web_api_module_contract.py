@@ -1,19 +1,19 @@
-"""Contract tests for the CyberQuest reporting and retest module."""
+"""Contract tests for the detailed CyberQuest web/API testing lessons."""
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = ROOT / "curriculum" / "pentest" / "reporting-and-retest.md"
-TEMPLATE = ROOT / "labs" / "pentest" / "REPORT_TEMPLATE.md"
+MODULE = ROOT / "curriculum" / "pentest" / "web-application-api-testing.md"
+WORKSHEET = ROOT / "labs" / "juice-shop" / "WORKSHEETS.md"
 
 
-class ReportingContractTests(unittest.TestCase):
+class WebApiModuleContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.module = MODULE.read_text(encoding="utf-8")
-        cls.template = TEMPLATE.read_text(encoding="utf-8")
+        cls.worksheet = WORKSHEET.read_text(encoding="utf-8")
 
-    def test_module_has_full_reporting_lifecycle(self):
+    def test_module_contains_three_detailed_lessons(self):
         for required in (
             "Learning outcomes",
             "Technical model",
@@ -25,28 +25,21 @@ class ReportingContractTests(unittest.TestCase):
             "Independent task",
             "Defensive connection",
             "Evidence and cleanup",
-            "Severity",
-            "Retest",
+            "CORS",
+            "CSRF",
+            "BOLA",
+            "ffuf",
+            "127.0.0.1:3000",
         ):
             self.assertIn(required.lower(), self.module.lower())
-        self.assertGreater(len(self.module), 8500)
+        self.assertGreater(len(self.module), 9000)
 
-    def test_report_template_contains_reproducibility_and_closeout_fields(self):
-        for required in (
-            "Executive summary",
-            "Scope and methodology",
-            "Findings summary",
-            "Preconditions",
-            "Reproduction",
-            "Evidence",
-            "Root cause",
-            "Remediation",
-            "Retest",
-            "Limitations",
-            "Closeout and cleanup",
-        ):
-            self.assertIn(required.lower(), self.template.lower())
-        self.assertGreater(len(self.template), 3000)
+    def test_full_juice_shop_worksheets_exist(self):
+        self.assertGreater(len(self.worksheet), 8000)
+        self.assertIn("127.0.0.1:3000", self.worksheet)
+        self.assertIn("Evidence record", self.worksheet)
+        self.assertIn("XXE", self.worksheet)
+        self.assertIn("SSRF", self.worksheet)
 
 
 if __name__ == "__main__":
