@@ -107,24 +107,20 @@ labs/professional-evidence/ contains prepared logs, JSONL, CSV inventories, PCAP
 - Reset/stop the lab when finished.
 
 
-## 8. The authenticated Bash PTY in the new academy
+## 8. Controlled wireless assessment range
 
-The Professional Academy Labs view connects directly to the existing sidecar API. It does not create an arbitrary host shell, arbitrary Docker command runner or public listener.
+The wireless range is a real hardware exercise, not a browser simulation. Use a spare access point that you own, a dedicated Kali wireless adapter and one dedicated phone/laptop test client. Configure a unique lab SSID, keep unrelated devices off the AP and disconnect its internet uplink.
 
-On a supported Linux host, run the normal launcher and use the sidecar token file described in the Learner Handbook. The app checks `/api/v1/capabilities`, then requests only one of these allow-listed environments:
+Read `labs/wireless/README.md` before changing interface modes or starting services. The guide covers adapter capability checks, passive discovery, monitor mode, WPS, WEP, WPA/WPA2, bounded management-frame testing, duplicate-SSID/rogue-AP observation, WPA3/OWE, captive portals and enterprise 802.1X/EAP. Confirm the actual interface names and BSSID from your own lab; names shown in examples are placeholders.
 
-- Bubblewrap isolated Bash PTY; or
-- the analyst terminal in the fixed Office Network or Blue-team Incident range.
+The synthetic captive portal accepts only `training-user` and `demo-only`. It records timestamp, client IP and accepted/rejected status, but not the submitted values. Do not enter a personal, shared, school, work or production password. The lab does not intercept HTTPS, bypass certificate validation or provide an upstream internet connection.
 
-For a container terminal, the selected range must already report `running`. The browser verifies the range status before requesting its analyst session. Terminal input, output polling, resize, stop, reset and destroy actions are sent through the authenticated loopback API. Sessions expire after 30 minutes.
+Stop the portal, DHCP/DNS and AP processes after the exercise. Remove only the firewall/network rules you added for this lab, restore NetworkManager and confirm the dedicated test adapter and client have returned to their normal state. Follow the wireless guide's cleanup checklist.
 
-Never expose the sidecar to a LAN, public interface or reverse proxy. Do not share its bearer token. The Bubblewrap PTY has no network access and no personal host-folder mounts. The range analyst PTY is restricted to the selected training container. Read each range README before starting it.
+## 9. How CyberQuest command practice works
 
+The current Professional Academy displays commands for you to run yourself. It does not provide a browser shell, a remote host-command endpoint or the old Linux Command Gym simulator. Read the command's named environment, privilege, purpose, option explanations, expected result and safety boundary before you execute it.
 
-## 9. Command Gym simulator versus real Bash
+A **Kali native terminal** command runs on your Kali installation and can affect that host within your account's permissions. A **target VM** command runs inside the named guest. A **container** command runs inside the selected fixed training container. A **loopback web-lab** command addresses a local service such as `127.0.0.1:8088`. These are different environments; do not substitute one target for another.
 
-The **Linux Command Gym** contains 122 progressive challenges. It has a fictional in-memory Linux filesystem and a command interpreter designed for learning. Commands typed there do not invoke the host shell, change Kali files or access the network. It is a simulator, not Bash.
-
-The **genuine Bash PTY** is separate. It starts a real Bash process inside the Bubblewrap workspace or one of the fixed analyst containers. It has a real working directory and process state, but the isolation boundary is not the same as your daily Kali filesystem. It is not connected to the simulated Command Gym filesystem.
-
-Use the Command Gym for safe command syntax and task repetition. Use the genuine terminal for real command behaviour in its isolated environment. Use your own Kali terminal for host commands only when a lesson explicitly says Kali native terminal and the command's scope is appropriate. Check the environment label before every command.
+CyberQuest does not silently execute copied commands or add `sudo` for you. You remain responsible for checking the target, privilege, side effects and cleanup before running each command.
