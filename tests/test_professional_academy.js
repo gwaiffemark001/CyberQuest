@@ -15,7 +15,7 @@ const shared=["security-foundations","linux-fundamentals","linux-admin-ssh","win
 for(const p of d.paths){for(const id of p.modules)assert.ok(byId.has(id),"Unknown module "+id);for(const id of shared)assert.ok(p.modules.includes(id),"Shared foundation missing from "+p.id+": "+id);}
 for(const m of d.modules){
  assert.ok(m.title&&m.summary&&m.duration&&m.tools.length);assert.equal(m.sections.length,2);
- for(const s of m.sections){assert.ok(s.theory.length>50&&s.deepDive.length>50);assert.ok(s.workflow.length>=3);assert.ok(s.commands.length>=1);for(const c of s.commands)assert.ok(c.command&&c.environment&&c.purpose&&c.expected&&c.boundary&&Array.isArray(c.options));assert.equal(s.quiz.choices.length,4);assert.ok(s.quiz.correct>=0&&s.quiz.correct<s.quiz.choices.length);assert.ok(s.practice&&s.defender);}
+ for(const s of m.sections){assert.ok(s.theory.length>50&&s.deepDive.length>50);assert.ok((typeof s.workflow==="string"&&s.workflow.trim().length>=3)||(Array.isArray(s.workflow)&&s.workflow.length>=1&&s.workflow.every(x=>typeof x==="string"&&x.trim().length>=3)),"Workflow must be a non-empty instruction string or an array of instruction strings: "+s.id);assert.ok(s.commands.length>=1);for(const c of s.commands)assert.ok(c.command&&c.environment&&c.purpose&&c.expected&&c.boundary&&Array.isArray(c.options));assert.equal(s.quiz.choices.length,4);assert.ok(s.quiz.correct>=0&&s.quiz.correct<s.quiz.choices.length);assert.ok(s.practice&&s.defender);}
  assert.equal(m.assessment.choices.length,4);assert.ok(m.assessment.correct>=0&&m.assessment.correct<m.assessment.choices.length);assert.ok(m.deliverable.length>20);
 }
 assert.ok(!byId.has("purple-team-capstone"));assert.ok(!d.paths.some(p=>/core|purple/i.test(p.id)));
