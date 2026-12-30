@@ -6259,6 +6259,58 @@
           "workedExample": "A `Server` header can be changed or hidden; compare multiple independent indicators and the installed package source if possible.",
           "troubleshooting": "If WhatWeb/Nikto is missing, inspect package availability with apt-cache. If the target is offline, start the local web app using its README.",
           "cleanup": "Stop scanners and preserve only the output necessary for the local report."
+        },
+        {
+          "id": "middleware-config-review",
+          "title": "Middleware configuration, exposed consoles and trust boundaries",
+          "theory": "Web applications depend on surrounding components: reverse proxies, web servers, application runtimes, message brokers, CI services, caches and administrative consoles. A weakness may exist in the application itself, a plugin, an exposed management interface, an unsafe default, or the way two components trust each other. A service banner or product fingerprint is only a lead; it does not prove that a component is vulnerable.",
+          "deepDive": "Separate the data plane from the management plane. Public application routes process user requests; management interfaces change configuration, deploy code or reveal operational state and should normally be reachable only by authorised administrators through a protected management network. Reverse proxies can hide backend versions or rewrite headers, and vendors sometimes backport security fixes without changing the upstream version string. Validate the actual package/build, configuration and affected feature before assigning a CVE. Review default accounts, debug endpoints, directory listings, backup files, health/metrics routes, plugin inventory, update channels, TLS termination and upstream trust. Record the evidence source, confidence and limitations for each observation.",
+          "workflow": "Start the local CyberQuest Web Security Lab. Inspect the loopback service's HTTP response and selected metadata. Compare the observations with the application README and its actual configuration. Build a table of component, evidence, confidence, exposure, authentication control and recommended action. Do not invent WordPress, Jenkins, Tomcat or other products when the local target does not run them.",
+          "commands": [
+            {
+              "command": "nmap -sV -p 8088 --script http-title,http-server-header 127.0.0.1",
+              "environment": "Kali native terminal · normal user → loopback CyberQuest web lab",
+              "purpose": "Identify the local TCP service and request its HTTP title and server-header metadata.",
+              "options": [
+                "-sV asks Nmap to probe open ports to identify service/version information",
+                "-p 8088 limits the scan to TCP port 8088",
+                "--script http-title,http-server-header runs only these two HTTP metadata scripts",
+                "127.0.0.1 is the loopback address for this same computer"
+              ],
+              "expected": "When the local lab is running, expect port 8088 to be reported as an HTTP service and one or both scripts may show response metadata. If it is stopped, the port may be closed. Output depends on the actual local application and Nmap version.",
+              "boundary": "Only scan 127.0.0.1 for this exercise. Do not replace the address with a public or third-party target. A service fingerprint is not proof of a vulnerability."
+            },
+            {
+              "command": "curl -sS -D - -o /dev/null http://127.0.0.1:8088/",
+              "environment": "Kali native terminal · normal user → loopback CyberQuest web lab",
+              "purpose": "Display the HTTP response headers while discarding the response body.",
+              "options": [
+                "-s enables silent progress output",
+                "-S still displays errors when silent mode is enabled",
+                "-D - writes response headers to standard output; the hyphen means the terminal",
+                "-o /dev/null discards the response body on Linux",
+                "The URL points to the local web lab on port 8088"
+              ],
+              "expected": "A running service returns an HTTP status line and headers such as Content-Type, Cache-Control or security headers. Exact headers depend on the lab version. A connection error means the service is not listening at that address/port.",
+              "boundary": "This request is restricted to the local CyberQuest service. Do not use this command to test unrelated services without an approved scope."
+            }
+          ],
+          "practice": "Create a component-review table for the local lab. Include each confirmed component, evidence source, exposed interface, authentication requirement, update status, confidence level and defensive recommendation. Mark unknown values as unknown instead of guessing. Identify at least one management-plane control and explain why it should not be exposed to ordinary application users.",
+          "defender": "Keep management interfaces on a separate restricted network, remove unused services and default accounts, patch supported components, require strong authentication and MFA, validate upstream TLS, disable debug routes in production, log administrative access and monitor unexpected changes to application configuration.",
+          "quiz": {
+            "question": "A scanner reports a web-server product and version from a response header. What should the assessor do next?",
+            "choices": [
+              "Report every CVE associated with that version immediately",
+              "Corroborate the product/build and configuration, then verify whether the vulnerable feature is present",
+              "Assume the backend has the same version as the proxy header",
+              "Run an exploit against every matching product"
+            ],
+            "correct": 1,
+            "explanation": "Headers and fingerprints can be hidden, rewritten or inaccurate. A defensible finding requires corroboration and verification of the affected component and vulnerable condition."
+          },
+          "workedExample": "Suppose a response header says Server: ExampleProxy/4.2. Record that exact observation and the request that produced it. Then compare the proxy configuration and package metadata. If the host package shows a vendor build with backported fixes, do not claim that the upstream version number alone proves exposure. Your conclusion should state the evidence and remaining uncertainty.",
+          "troubleshooting": "If Nmap reports the port closed, start the local Web Security Lab using its README and repeat the loopback check. If the HTTP scripts return no title or server header, inspect the raw response with curl and record that the header is absent; do not treat absence as a failed scan. If a scanner is missing, inspect its package availability and version before installing anything.",
+          "cleanup": "Stop the local web lab when the exercise is complete. Save only the loopback scan output and header observations needed for the training report."
         }
       ],
       "assessment": {
