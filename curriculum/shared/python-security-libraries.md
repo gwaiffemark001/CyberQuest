@@ -1,75 +1,126 @@
 # Python security libraries and packet/data engineering
 
-**Execution boundary:** use the practice virtual environment. PCAP examples must be captures from your own lab or public teaching captures with clear permission. Live packet sending/sniffing is a separate, explicitly scoped exercise.
+**Execution boundary:** use a dedicated Python virtual environment. PCAP examples must be captures from your own lab or explicitly authorised teaching material. The Requests practical targets only the local Juice Shop. Live packet sending/sniffing is a separate, explicitly scoped exercise.
 
 ## Learning outcomes
 
-Use Requests for HTTP clients, Scapy for packet dissection/crafting in a lab, PyShark for TShark-backed analysis, python-evtx for Windows event files, pandas for tabular analysis and cryptographic hashes for evidence integrity. Understand when not to use a library.
+You will use Requests for HTTP clients, Scapy for packet dissection, PyShark for TShark-backed analysis, python-evtx for Windows event files, pandas for tabular data and hashlib/pathlib/json for evidence processing. You will distinguish a saved-file analysis from live network activity and use the local CyberQuest event-normalisation utility to handle synthetic records safely.
 
 ## Technical model
 
-Libraries wrap real operating-system and protocol functions. Requests sends real HTTP requests; a wrong URL can contact a real service. Scapy can send crafted packets; a wrong interface or destination can affect a real network. PyShark delegates protocol decoding to TShark; parsing a PCAP is safer than starting a live capture. python-evtx reads Windows Event Log files; treat those files as sensitive evidence.
+Libraries wrap real operating-system and protocol functions:
+- Requests sends real HTTP requests. A wrong URL can contact a real service.
+- Scapy can construct and send packets; a wrong interface or destination can affect a real network.
+- PyShark delegates protocol decoding to TShark. Reading a saved PCAP is safer than starting a live capture.
+- python-evtx parses Windows Event Log files, which may contain sensitive identities and commands.
+- pandas can transform tabular data but may infer unexpected data types.
+- hashlib calculates a digest of exact bytes. A hash is not proof of provenance.
 
-A Python venv separates the project's dependencies from Kali's system Python. It does not isolate network access or make a program safe. A Python script run as root has the same broad privilege risks as any other root process.
+A Python virtual environment separates dependencies from Kali's system Python. It does not isolate network access or make a program safe. A Python script run as root has the same broad privilege risks as any other root process.
 
 ## Lesson 1 — Requests, HTTP clients and safe automation
 
+### 1.1 Prepare a virtual environment
 
-### Command walkthrough
-
-Run each example in the environment named by the lesson. Confirm the machine identity and target before execution. Read the options, run one command at a time, and record the actual output; do not broaden the target scope to resolve an error.
-
-Install in the active venv:
-
-```bash
+~~~bash
+mkdir -p ~/cyberquest-practice/python
+cd ~/cyberquest-practice/python
+python3 -m venv .venv
+source .venv/bin/activate
+python --version
+which python
+python -m pip install --upgrade pip
 python -m pip install requests
 python -m pip show requests
-```
+~~~
 
-### Worked example — loopback target only
+The .venv directory contains an isolated Python environment. source activates it in the current shell so its PATH changes persist. which python should point inside .venv/bin. pip show reports installed package metadata.
 
-```python
+### 1.2 Make a bounded request to the local target
+
+Create request_demo.py:
+
+~~~python
 import requests
 
 url = "http://127.0.0.1:3000/"
-response = requests.get(url, timeout=5, allow_redirects=False)
+response = requests.get(
+    url,
+    timeout=(3, 5),
+    allow_redirects=False,
+)
 
 print("status:", response.status_code)
 print("content-type:", response.headers.get("content-type"))
 print("body bytes:", len(response.content))
-```
+print("redirect location:", response.headers.get("location"))
+~~~
 
-Run only while your own Juice Shop instance is running. `timeout=5` prevents the client waiting forever; `allow_redirects=False` lets you inspect a redirect rather than automatically following it. HTTP status and headers depend on the running target version. If the connection is refused, check the local Compose service; do not substitute a public URL.
+Run it only while your own Juice Shop container is running:
 
-Use a `requests.Session` when you need to preserve cookies across requests. Do not print or store live session cookies in a report.
+~~~bash
+python request_demo.py
+~~~
+
+- requests.get sends an HTTP GET request.
+- timeout=(3, 5) limits connection establishment to three seconds and the read phase to five seconds.
+- allow_redirects=False lets you inspect a redirect rather than automatically following it.
+- status_code is the HTTP status.
+- headers is a case-insensitive response-header mapping.
+- response.content is raw response bytes; len reports the byte count.
+
+The values depend on the current local application. If the connection is refused, check the local Compose service; do not substitute a public URL.
+
+### 1.3 Sessions and cookies
+
+A Requests Session preserves cookies and connection state between requests:
+
+~~~python
+import requests
+
+with requests.Session() as session:
+    first = session.get("http://127.0.0.1:3000/", timeout=5)
+    print("first status:", first.status_code)
+    print("cookie names:", sorted(session.cookies.keys()))
+~~~
+
+The example prints cookie names, not cookie values. A cookie is a credential; do not log or commit its contents.
 
 ## Lesson 2 — Scapy and PyShark for packet analysis
 
-Install the libraries in the venv and confirm TShark exists:
+### 2.1 Install tools in the venv and check TShark
 
-```bash
+~~~bash
 python -m pip install scapy pyshark
 command -v tshark
 tshark --version
-```
+~~~
 
-Read a saved capture with Scapy:
+PyShark requires TShark. A Python package installation alone does not provide the protocol dissector executable.
 
-```python
+### 2.2 Read a saved PCAP using Scapy
+
+~~~python
 from scapy.all import rdpcap, IP, TCP
 
 packets = rdpcap("owned-lab-capture.pcap")
 for packet in packets:
     if IP in packet and TCP in packet:
-        print(packet[IP].src, "->", packet[IP].dst,
-              packet[TCP].sport, "->", packet[TCP].dport)
-```
+        print(
+            packet[IP].src,
+            "->",
+            packet[IP].dst,
+            packet[TCP].sport,
+            "->",
+            packet[TCP].dport,
+        )
+~~~
 
-The code reads a local capture file. It prints only packets that contain both IP and TCP layers. It does not transmit packets. The field values come from the capture; do not treat them as the full application story.
+rdpcap reads a local capture file. The IP and TCP checks ensure that the selected packet contains both layers. The code prints endpoints and ports; it does not transmit packets. The values come from the capture and do not reveal the full application story.
 
-PyShark example:
+### 2.3 Read a DNS-only view with PyShark
 
-```python
+~~~python
 import pyshark
 
 capture = pyshark.FileCapture(
@@ -82,21 +133,26 @@ try:
         print(packet.number, packet.sniff_time, packet.highest_layer)
 finally:
     capture.close()
-```
+~~~
 
-PyShark uses TShark's dissectors. Always close captures and consider packet-size limits for large captures. Display filters select packets for analysis; they do not change the original PCAP.
+FileCapture reads an existing file. display_filter selects DNS packets after dissection. keep_packets=False avoids retaining every decoded packet in memory. The finally block closes the underlying capture even if parsing raises an error.
 
-## Lesson 3 — EVTX parsing, hashing and evidence-safe processing
+A display filter is not a capture filter; it does not change the original PCAP.
 
-Install the parser into the venv:
+## Lesson 3 — EVTX parsing, event data and evidence-safe processing
 
-```bash
+### 3.1 Install the parser and tabular library
+
+~~~bash
 python -m pip install python-evtx pandas
-```
+python -m pip show python-evtx pandas
+~~~
 
-Example parsing pattern:
+Record installed versions because parser behaviour and data types can change between releases.
 
-```python
+### 3.2 Read a small number of EVTX records
+
+~~~python
 from Evtx.Evtx import Evtx
 
 with Evtx("owned-export.evtx") as log:
@@ -104,31 +160,53 @@ with Evtx("owned-export.evtx") as log:
         if index >= 10:
             break
         print(record.xml()[:500])
-```
+~~~
 
-This reads at most ten records from an EVTX file. XML fields depend on the event source and provider. Parse the actual schema; do not assume all Windows events use the same field names.
+This reads at most ten records. XML fields depend on the event source/provider. Parse the actual event schema; do not assume all Windows Event IDs have the same data fields. Never print full private event records into a shared report.
 
-For integrity:
+### 3.3 Hash the original and work from a copy
 
-```bash
+~~~bash
 sha256sum owned-export.evtx
-```
+cp --reflink=auto owned-export.evtx working-copy.evtx
+sha256sum owned-export.evtx working-copy.evtx
+~~~
 
-Do not upload customer EVTX, PCAP or authentication logs to public analysis sites without permission. Avoid logging tokens, passwords or private user content.
+Matching hashes show the files contained the same bytes at hashing time. The copy can be used for analysis. Keep the original unchanged and record where it came from.
+
+### 3.4 Process synthetic event data using the CyberQuest utility
+
+The repository contains labs/python/event_normalizer.py. It uses only the standard library to read JSONL, redact sensitive key names, normalise timezone-aware timestamps and produce a SHA-256 summary.
+
+~~~bash
+python3 labs/python/event_normalizer.py \
+  --input labs/python/synthetic-events.jsonl \
+  --output evidence/CQ-PYTHON-001/sanitised-events.jsonl \
+  --summary evidence/CQ-PYTHON-001/summary.json \
+  --errors evidence/CQ-PYTHON-001/errors.jsonl
+~~~
+
+The sample has three events. The first timestamp has a +03:00 offset and should be converted to UTC. Password, authorization and cookie values are replaced with [REDACTED]. The tool does not assume a timezone when one is missing. It makes no network requests.
+
+Inspect the code, command-line help and unit tests:
+
+~~~bash
+python3 labs/python/event_normalizer.py --help
+python3 -m unittest discover -s tests -p 'test_event_normalizer.py' -v
+~~~
 
 ### Independent task
 
-Build a script that accepts a PCAP or EVTX filename, validates the extension, hashes the original, extracts a small summary into a new output file and logs parse failures. Add tests for missing files, invalid input and malformed records.
-
+Build a program that accepts JSONL or CSV, validates the input schema, reports malformed records, counts event types and writes a summary. Add tests for a valid file, empty file, invalid JSON, missing fields and unexpected types. Keep credentials and raw customer data out of your test set.
 
 ### Guided practical
 
-Start your own Juice Shop instance using the lab guide. Run the Requests example against `http://127.0.0.1:3000/`, record its actual status code and content type, and compare the result with a browser request to the same local page. Then save a short response summary without cookies, tokens or personal data. Stop if the URL is not loopback or the local service is not the CyberQuest target.
+Start your own Juice Shop, run the Requests example against the loopback URL, record the actual response, and compare it with a browser request. Then parse a saved PCAP or synthetic event file and explain which fields are observed versus derived.
 
 ### Defensive connection
 
-A SOC needs reliable parsers that preserve source context and do not silently discard malformed events. A penetration tester needs scripts that make evidence repeatable and distinguish a test request from an unintended network action.
+A SOC needs parsers that preserve source context and do not silently discard malformed events. A penetration tester needs scripts that make evidence repeatable and distinguish a test request from an unintended network action.
 
-### Cleanup
+### Evidence and cleanup
 
-Close captures, deactivate the venv and keep only the lab PCAP/EVTX needed for your portfolio. Use synthetic lab identities and do not put real credentials in notebooks or source control.
+Save source, test output, package versions, input schema and output hash. Do not upload customer EVTX, PCAP or authentication logs to public analysis services without permission. Deactivate the virtual environment with deactivate. Keep only the lab material needed for the portfolio; do not store tokens, passwords or personal data in notebooks or source control.
