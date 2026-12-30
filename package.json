@@ -6,9 +6,9 @@
   "scripts": {
     "check:js": "node --check app.js && node --check sw.js",
     "check:python": "python3 -m compileall -q launcher.py labs tests",
-    "test": "python3 -m compileall -q launcher.py labs tests && bash -n labs/linux-target/provision-lab.sh && python3 -m unittest discover -s tests -v && node --check app.js && node --check sw.js && node tests/test_app.js && node tests/test_curriculum.js",
+    "test": "python3 -m compileall -q launcher.py labs tests && npm run check:shell && python3 -m unittest discover -s tests -v && node --check app.js && node --check sw.js && node tests/test_app.js && node tests/test_curriculum.js",
     "serve": "python3 launcher.py",
-    "check:shell": "bash -n labs/linux-target/provision-lab.sh"
+    "check:shell": "bash -n labs/linux-target/provision-lab.sh && bash -n labs/windows-ad/create-vms.sh && bash -n labs/pivoting/prepare-network.sh && bash -n labs/pivoting/attach-pivot-interface.sh && bash -n labs/pivoting/host-guard.sh"
   },
   "dependencies": {},
   "devDependencies": {}

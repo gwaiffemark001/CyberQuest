@@ -57,6 +57,53 @@ Replace the ISO paths with the exact files you downloaded from Microsoft. The he
 
 If you create the guests manually, ensure each has a single NIC attached only to cyberquest-isolated. Do not add the default NAT network, a bridged NIC, USB tethering or a second physical network adapter.
 
+## Managed Windows VM lifecycle
+
+After creating the guests, run the lifecycle manager from the CyberQuest repository root on the Kali hypervisor host. It manages only `cq-ad-dc` and `cq-ad-client`; it does not install Windows, configure Active Directory or execute commands inside a guest.
+
+```bash
+python3 labs/windows-ad/vmctl.py preflight
+python3 labs/windows-ad/vmctl.py status
+```
+
+Preflight checks `/dev/kvm`, access to `qemu:///system`, the no-forwarding `cyberquest-isolated` network and any existing guest's network, disk, UEFI and console configuration. It reports missing prerequisites rather than simulating a Windows VM.
+
+Start the domain controller first. Wait for Windows to boot and confirm AD DS/DNS health from its console before starting the client:
+
+```bash
+python3 labs/windows-ad/vmctl.py start --domain cq-ad-dc
+python3 labs/windows-ad/vmctl.py start --domain cq-ad-client
+```
+
+Request a graceful shutdown in dependency order. The `all` target shuts the client down before the domain controller:
+
+```bash
+python3 labs/windows-ad/vmctl.py shutdown --domain all
+python3 labs/windows-ad/vmctl.py status
+```
+
+The tool never forces power-off. Re-run `status` and confirm both guests report `shut off` before taking snapshots, restoring or destroying a VM.
+
+Create or restore matching snapshots for both guests while both are shut off:
+
+```bash
+python3 labs/windows-ad/vmctl.py snapshot --domain all --name clean-base
+python3 labs/windows-ad/vmctl.py restore --domain all --name clean-base
+```
+
+The manager checks that both VMs exist, both are shut off, the snapshot name is unused/present on both and each VM passes its topology and disk checks before beginning the pair operation. If the second snapshot operation fails after the first succeeds, it reports the partial result; inspect both snapshot lists before retrying. Export any evidence that must survive rollback before running `restore`.
+
+You may snapshot or restore one VM with `--domain cq-ad-dc` or `--domain cq-ad-client` and a unique `--name`. Avoid restoring only one domain controller/client snapshot if their AD computer-account state has since changed; a mismatched pair can cause trust or replication-related symptoms.
+
+Permanent deletion is per-VM only and requires the exact domain name twice plus the explicit disk flag. It removes the VM definition, its dedicated qcow2 disk and libvirt-managed UEFI NVRAM/TPM state; it leaves the shared private network untouched:
+
+```bash
+python3 labs/windows-ad/vmctl.py destroy --domain cq-ad-client --confirm-domain cq-ad-client --delete-disk
+python3 labs/windows-ad/vmctl.py destroy --domain cq-ad-dc --confirm-domain cq-ad-dc --delete-disk
+```
+
+Before deleting, the manager verifies that the VM is shut off and refuses if another defined VM references the disk or if its topology/storage is unexpected. Deletion is irreversible; preserve evidence and confirm the exact domain first. Use `sudo` only if your account lacks permission to access the local system libvirt URI.
+
 ## 3. Configure the domain controller
 
 In virt-manager, open cq-ad-dc and install Windows Server. Rename the computer to CQ-DC01 before promoting it. Confirm Get-NetAdapter shows exactly one active lab NIC and that its interface alias is Ethernet (or pass the actual alias to the script).
@@ -161,19 +208,9 @@ Forward only selected lab event channels to the CyberQuest SOC VM/Wazuh manager.
 
 ## 8. Snapshot, shutdown and recovery
 
-Take clean snapshots after the domain and client are built. Use snapshots before each deliberate misconfiguration. Preserve required evidence first; reverting a snapshot discards later changes.
+Use the managed lifecycle commands in the **Managed Windows VM lifecycle** section above rather than issuing manual power-off or disk-deletion commands. Run `shutdown --domain all`, check `status` until both guests report shut off, then create a paired snapshot using `snapshot --domain all --name <snapshot-name>`. Preserve evidence outside the guest before `restore`; a restore discards changes made after the selected snapshot. The manager can also snapshot or restore one VM at a time when the DC/client state is deliberately being managed separately.
 
-From the Kali host:
-
-~~~bash
-sudo virsh --connect qemu:///system snapshot-list cq-ad-dc
-sudo virsh --connect qemu:///system snapshot-list cq-ad-client
-sudo virsh --connect qemu:///system shutdown cq-ad-client
-sudo virsh --connect qemu:///system shutdown cq-ad-dc
-sudo virsh --connect qemu:///system list --all
-~~~
-
-Do not delete VM disks until you have confirmed their names and paths and deliberately decided the lab is no longer needed. The VM builder does not delete VMs or disks.
+The lifecycle manager does not power off a guest forcibly. A pending graceful shutdown must be allowed to finish and verified before snapshot/restore. Never manually delete a qcow2 or TPM/NVRAM directory; use the manager's separately confirmed per-VM destroy operation so libvirt can remove the matching guest metadata safely.
 
 
 ## Advanced AD attack-path practical

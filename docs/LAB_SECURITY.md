@@ -46,6 +46,12 @@ Reverting discards changes made after the snapshot. Preserve evidence first if t
 For the supported CyberQuest Linux target, use `labs/linux-target/vmctl.py` from the Kali hypervisor host. Its `preflight`, `create`, `status`, `start`, `shutdown`, `snapshot`, `restore` and `destroy` commands operate only on the fixed `cq-linux-target` domain. The tool requires the explicitly non-forwarding `cyberquest-isolated` network, a single guest NIC, the dedicated qcow2 disk path and a loopback-only graphics listener. It refuses missing KVM/libvirt prerequisites and does not fall back to simulation.
 
 Snapshot/restore requires a shut-off guest. Permanent removal requires both `--confirm-domain cq-linux-target` and `--delete-disk`, and removes only that guest and its dedicated disk. The shared lab network remains. Inspect the exact VM state and export evidence before any destructive operation.
+
+## Guarded Windows / Active Directory VM lifecycle
+
+Use `labs/windows-ad/vmctl.py` to manage only `cq-ad-dc` and `cq-ad-client`. It validates the live guest's sole NIC on `cyberquest-isolated`, loopback-only graphics console, dedicated standalone qcow2 disk and UEFI/NVRAM definition; the Windows 11 guest must also have its TPM device. It does not download Windows images or execute guest commands. The network must explicitly use forward mode none.
+
+Start the DC before the client and allow AD DS/DNS to become healthy. Shut down the client before the DC. Snapshot/restore requires the relevant guest(s) to be shut off. Pair snapshots check both VMs before beginning. Permanent deletion is one guest at a time and requires the exact confirmation name plus `--delete-disk`; the manager checks for shared disk references and asks libvirt to remove managed NVRAM/TPM state. It leaves the shared network intact.
 ## Container boundaries
 
 Containers are useful for disposable web targets and repeatable services, but they share the host kernel. They are not equivalent to a full VM. Bind exposed web ports to 127.0.0.1, avoid privileged mode, drop unnecessary capabilities, do not mount the host root filesystem, and remove the lab after the exercise. Read each Compose file before starting it.

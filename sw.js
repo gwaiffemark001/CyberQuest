@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-academy-2026-12-v3";
+const CACHE_NAME = "cyberquest-academy-2026-12-v4";
 const APP_FILES = [
   "./app.js",
   "./curriculum/pentest/credential-security.md",
@@ -89,6 +89,7 @@ const APP_FILES = [
   "./labs/windows-ad/scripts/Reset-ADSecurityScenarios.ps1",
   "./labs/windows-ad/scripts/Seed-ADSecurityScenarios.ps1",
   "./labs/windows-ad/scripts/Seed-DemoDirectory.ps1",
+  "./labs/windows-ad/vmctl.py",
   "./labs/wireless/configs/dnsmasq-rogue.conf",
   "./labs/wireless/configs/hostapd-rogue.conf",
   "./labs/wireless/portal.py",
