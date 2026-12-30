@@ -18,19 +18,13 @@ A SIEM consumes more resources than the browser course. For a small lab, use a d
 
 ## Wazuh deployment
 
-Use the current official Wazuh quickstart and installation guide for a pinned version:
-https://documentation.wazuh.com/current/quickstart.html
+Use the current official Wazuh Docker guide and version-matched instructions. The complete [Wazuh 5.0.0 single-node practical](WAZUH_DOCKER_LAB.md) provides the actual deployment workflow: host preflight, Docker Compose, port restrictions, certificates, credentials, manager/indexer/dashboard health checks, Linux and Windows agent enrollment, real telemetry validation, offline preparation and teardown.
 
-Before installation:
-1. choose the supported Wazuh version and record it;
-2. check system requirements;
-3. decide single-node evaluation versus distributed components;
-4. place dashboard/indexer/manager on the private lab management network;
-5. use the current certificate-generation procedure;
-6. keep credentials and generated keys outside Git;
-7. configure agents only on the CyberQuest lab endpoints.
+The official Docker documentation currently specifies at least 4 CPU cores, 8 GB RAM and 50 GB disk for a single-node stack. On Linux, vm.max_map_count must be at least 262144. The lab uses Wazuh Docker tag v5.0.0 and 5.x agents; it does not mix 4.x agents or ports into the exercise. A small laptop may need a separate SOC VM or sequential lab schedule.
 
-Do not copy an old install script from a random blog. Wazuh component versions should match the official compatibility guidance.
+Never commit generated credentials, enrollment tokens, CA private keys or agent keys. Bind management ports only to the private lab interface and keep the dashboard/API on loopback unless you have a specific, protected management requirement.
+
+Official versioned Docker guide: https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html
 
 ## Verify the components
 
@@ -38,9 +32,31 @@ On the relevant Wazuh server VM, inspect service states using the unit names doc
 
 An agent reporting “active” does not prove useful event ingestion. Generate a harmless test event, find it in the manager/indexer and compare the raw event with the parsed fields.
 
+## Query and detection engineering workbook
+
+Complete [QUERY_WORKBOOK.md](QUERY_WORKBOOK.md) after the first agent is connected. It contains step-by-step investigations and examples for:
+- Wazuh event review and custom-rule validation;
+- Splunk SPL failed-logon and success-after-failure searches;
+- Microsoft Sentinel KQL examples;
+- Elastic KQL filters and the distinction from ES|QL aggregations;
+- Windows group-change and process telemetry;
+- Zeek DNS and Suricata EVE JSON queries;
+- positive/negative detection tests, false positives and data-coverage gaps.
+
+The workbook labels product-specific syntax and warns that field names must be verified against your own raw events. Do not copy a query into a different SIEM and assume it will work unchanged.
+
 ## Zeek on owned lab traffic
 
-Zeek may be run from a saved PCAP produced by your own lab. Check the installed version and syntax with zeek -h. A common offline workflow is to create a new evidence directory, enter it and run Zeek against a lab capture. Inspect connection, DNS, HTTP and TLS logs, then correlate the rows with the original PCAP.
+Zeek may be run from a saved PCAP produced by your own lab. Check the installed version and syntax with zeek -h. A common offline workflow is:
+
+~~~bash
+mkdir -p evidence/zeek
+cd evidence/zeek
+zeek -r ../cq-local-traffic.pcap
+head -n 10 dns.log
+~~~
+
+Zeek writes structured logs to the current output directory. Inspect connection, DNS, HTTP and TLS logs, then correlate the rows with the original PCAP. The capture path is an example; use the actual file you created and preserve its original digest.
 
 Do not capture an unrelated interface or network. Record which sensor/interface saw the traffic and what was outside visibility.
 
@@ -71,3 +87,31 @@ Prepared datasets elsewhere in the repository are labelled as training examples.
 ## Cleanup and data handling
 
 Stop sensors and temporary captures when finished. Protect Wazuh credentials, certificates, agent keys, EVTX, PCAP and authentication logs. Never commit these secrets or personal/customer records to Git. Keep the SOC VM on the private network and shut it down when not in use.
+
+## Incident response tabletop and live exercise
+
+Use [IR_TABLETOP.md](IR_TABLETOP.md) for an incident-response decision record, synthetic event sequence and a separate live exercise on the disposable cq-linux-target VM. The practical uses reversible account lock/unlock and optional libvirt interface isolation, followed by eradication, telemetry verification and recovery. Synthetic tabletop records are explicitly labelled and are not presented as real endpoint logs.
+
+
+## Threat-intelligence IOC matching
+
+Use [threat_intel/README.md](threat_intel/README.md) to execute the local-only IOC matcher against a synthetic feed and event set. It handles domain, IP and SHA-256 values, confidence and validity windows without external lookups.
+
+
+## Digital forensics and evidence acquisition
+
+Use [DFIR_WORKBOOK.md](DFIR_WORKBOOK.md) for Windows EVTX export, Linux journal collection, lab-scoped PCAP capture, powered-off VM disk preservation, The Sleuth Kit, Plaso timelines, Volatility 3 memory analysis, correlation and reporting. The standard-library [case_manifest.py](forensics/case_manifest.py) utility hashes an evidence folder and detects later changes, missing files and unlisted additions.
+
+
+## Network traffic investigation practical
+
+Complete the [network traffic analysis module](../../curriculum/soc/network-traffic-analysis.md) to capture a bounded local PCAP, inspect TCP/HTTP fields with TShark, follow a TCP stream and create Zeek connection/application metadata. It uses the local Juice Shop instance and loopback only.
+
+## IDS/IPS engineering practical
+
+Complete the [Suricata and Snort module](../../curriculum/soc/suricata-snort.md) to validate the sensor configuration, analyse the saved PCAP, add a narrow local HTTP marker rule, run positive and negative tests and inspect EVE JSON. The required exercise is passive/offline; it does not enable inline blocking.
+
+
+## Suricata/Snort IDS practical
+
+The signature [rules/cyberquest-http-marker.rules](rules/cyberquest-http-marker.rules) matches one harmless local HTTP User-Agent marker. Follow the three-lesson IDS module to generate positive/negative PCAPs from the loopback Juice Shop service, validate the rule offline in Suricata, inspect EVE JSON and compare Snort 3 parser behaviour. The test must use only the local 127.0.0.1:3000 application.

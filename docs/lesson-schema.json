@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyberquest.local/schemas/lesson.schema.json",
+  "title": "CyberQuest Professional Lesson",
+  "type": "object",
+  "required": [
+    "id", "career", "module", "title", "prerequisites", "outcomes",
+    "concept", "deepDive", "workedExample", "workflow", "practice",
+    "independentChallenge", "troubleshooting", "cleanup", "assessment",
+    "evidence", "references"
+  ],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "career": {"enum": ["penetration-testing", "soc-analyst"]},
+    "module": {"type": "string"},
+    "title": {"type": "string", "minLength": 8},
+    "prerequisites": {"type": "array", "items": {"type": "string"}},
+    "outcomes": {"type": "array", "minItems": 3, "items": {"type": "string"}},
+    "concept": {"type": "string", "minLength": 250},
+    "deepDive": {"type": "string", "minLength": 400},
+    "workedExample": {"type": "string", "minLength": 200},
+    "workflow": {
+      "type": "array", "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["step", "environment", "privilege", "command", "purpose", "arguments", "expected", "interpretation", "safety"],
+        "properties": {
+          "step": {"type": "integer", "minimum": 1},
+          "environment": {"enum": ["kali-host", "target-vm", "analyst-vm", "container", "windows-target", "read-only-example"]},
+          "privilege": {"type": "string"},
+          "command": {"type": "string"},
+          "purpose": {"type": "string"},
+          "arguments": {"type": "array", "items": {"type": "string"}},
+          "expected": {"type": "string"},
+          "interpretation": {"type": "string"},
+          "safety": {"type": "string"}
+        }
+      }
+    },
+    "practice": {"type": "string", "minLength": 200},
+    "independentChallenge": {"type": "string", "minLength": 100},
+    "troubleshooting": {"type": "array", "minItems": 2, "items": {"type": "string"}},
+    "cleanup": {"type": "string"},
+    "assessment": {
+      "type": "array", "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["question", "choices", "answer", "explanation"],
+        "properties": {
+          "question": {"type": "string"},
+          "choices": {"type": "array", "minItems": 3, "items": {"type": "string"}},
+          "answer": {"type": "integer", "minimum": 0},
+          "explanation": {"type": "string"}
+        }
+      }
+    },
+    "evidence": {"type": "string"},
+    "references": {"type": "array", "minItems": 1, "items": {"type": "string", "format": "uri"}}
+  },
+  "additionalProperties": false
+}

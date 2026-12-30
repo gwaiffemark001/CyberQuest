@@ -2,16 +2,18 @@
 
 This is a real hardware exercise. You need a spare AP/router that you own, a separate Wi-Fi adapter capable of AP mode, and one phone/laptop that you control as the test client. Use a unique lab SSID, disconnect the AP's internet uplink and physically control the test area.
 
-**Never perform this exercise against a neighbour's, school, employer's, café or public network. Do not collect credentials.** The local portal is a training notice only: it has no username/password form and does not store submitted values.
+**Scope:** never perform this exercise against a neighbour's, school, employer's, café or public network. The captive-portal simulation accepts one fixed, published dummy account only. Never submit a real password, token or personal information. The server does not log, store, hash, echo or forward submitted values.
 
 ## What this lab demonstrates
 
 - SSID and BSSID are different identifiers.
 - Two radios can advertise the same SSID.
 - A client may choose an AP based on saved profile, security compatibility, signal and roaming behaviour.
-- A duplicate open SSID can direct a client to an untrusted local web page.
+- A duplicate open SSID can direct a client to a local web page.
 - A copied SSID alone does not impersonate a secured WPA2/WPA3 network.
 - Enterprise EAP security depends on correct server-certificate validation.
+- A browser form submits a request body that can be inspected in the local developer tools or an explicitly scoped proxy.
+- The training endpoint compares the submitted values to a fixed dummy account and immediately discards them; it is not a password database or authentication service.
 - Detection should compare BSSID, security mode, PMF, DHCP/DNS route and controller/RADIUS evidence.
 
 ## Hardware preflight
@@ -35,7 +37,8 @@ Do not assume wlan0 or wlan1 exists. iw list must show AP mode for the hostapd a
 The example private subnet is 192.168.78.0/24:
 - hostapd/dnsmasq/portal address: 192.168.78.1;
 - DHCP clients: 192.168.78.20 through 192.168.78.80;
-- training DNS name: training.cyberquest.
+- training DNS name: training.cyberquest;
+- portal TCP port: 8081 (kept separate from the common Burp proxy listener port 8080).
 
 Check that this subnet does not overlap any existing local, VPN or VM route. If it overlaps, edit both the instructions and configs to a different private subnet.
 
@@ -72,7 +75,7 @@ sudo hostapd labs/wireless/configs/hostapd-rogue.conf
 
 Expected observation: hostapd should report that the AP interface is enabled and beaconing. Exact output depends on the driver. If it fails, inspect the interface, regulatory domain, channel support and whether NetworkManager is controlling the same adapter. Do not stop NetworkManager globally without understanding what it will disconnect.
 
-## Step 3 — DHCP/DNS and training notice
+## Step 3 — DHCP/DNS and controlled training portal
 
 In a second terminal, start the lab DHCP/DNS service:
 
@@ -82,13 +85,27 @@ sudo dnsmasq --no-daemon --conf-file=labs/wireless/configs/dnsmasq-rogue.conf
 
 The configuration is bound to the dedicated AP interface and hands out only the 192.168.78.0/24 lab lease. It has no upstream resolver or internet forwarding.
 
-In a third terminal, start the local training notice:
+In a third terminal, start the portal:
 
 ~~~bash
-python3 labs/wireless/portal.py --bind 192.168.78.1 --port 8080
+python3 labs/wireless/portal.py --bind 192.168.78.1 --port 8081
 ~~~
 
-The page is a visible CyberQuest training notice with no authentication form. It does not log request bodies, accept credentials or proxy traffic to the internet.
+The page contains a visible training warning and one fixed synthetic account:
+- username: cq-demo-user
+- password: CQ-ONLY-TEST-PASS-2026
+
+Those values are public training fixtures, not secrets. Do not replace them with a real account. The endpoint accepts only this exact pair, creates no session and does not retain the submitted username or password. Failed submissions are not logged or persisted. The endpoint binds only to loopback or the documented isolated lab gateway and has a 1 KiB request-body limit.
+
+Open http://training.cyberquest:8081/ from the dedicated test client. Submit only the published dummy account. The expected success message states that the synthetic account matched and that no submitted values were retained. A wrong value should return HTTP 401 without echoing the input.
+
+### Inspect the local POST request
+
+On a laptop test client, use browser Developer Tools → Network, submit the dummy account, select the POST /login request and inspect its method, content type, field names, response status and response body. Do not copy the dummy password into a report. Redact the form values if using a proxy screenshot.
+
+If you use Burp or ZAP, configure the browser to use your proxy and scope it to the exact private lab portal origin only. Keep the proxy listener and portal on different ports. Do not configure a wildcard target scope or intercept traffic from unrelated devices.
+
+The important observation is that a browser form sends a request body to the portal. CyberQuest deliberately does not store that body: it compares the fixed test pair in process memory, discards the values and returns only a match/no-match result. This demonstrates the HTTP mechanism without creating a reusable credential harvester.
 
 ## Step 4 — Connect only your test client
 
@@ -96,11 +113,12 @@ The page is a visible CyberQuest training notice with no authentication form. It
 2. Connect only your test phone/laptop to the lab SSID.
 3. Inspect its assigned IP address, gateway and DNS server.
 4. Compare the BSSID it selected with the two BSSIDs recorded from your AP owner console and Kali.
-5. Open http://training.cyberquest:8080/ and confirm the training notice appears.
-6. Turn off the primary AP using its owner controls and observe whether the client roams to the duplicate.
-7. Restore the primary AP and observe client selection again.
+5. Open http://training.cyberquest:8081/ and confirm the training page appears.
+6. Submit the synthetic dummy account only if testing the form.
+7. Turn off the primary AP using its owner controls and observe whether the client roams to the duplicate.
+8. Restore the primary AP and observe client selection again.
 
-Do not begin with forced deauthentication. Natural roaming is enough to demonstrate the duplicate-SSID risk. If a separate authorised lab task later tests protected management frames, it must target only the single test client and must be bounded, documented and stopped immediately if any other device is affected.
+Do not begin with forced deauthentication. Natural roaming is enough to demonstrate the duplicate-SSID risk. Any later management-frame resilience lesson must be bounded to the dedicated lab AP and the single known test client, with the impact and stop condition documented first.
 
 ## Step 5 — Inspect and detect
 
@@ -112,11 +130,19 @@ nmcli -f IN-USE,SSID,BSSID,CHAN,SECURITY,SIGNAL dev wifi list
 
 Use Kismet or Wireshark to compare BSSID, channel and advertised security capabilities. Record client selection and signal strength. Do not treat the SSID text as proof of AP identity.
 
-A SOC investigation should correlate wireless controller/AP radio identity, BSSID and channel, client association/roaming event, DHCP lease and gateway, DNS query and response, RADIUS/EAP authentication and endpoint network state.
+A SOC investigation should correlate wireless controller/AP radio identity, BSSID and channel, client association/roaming event, DHCP lease and gateway, DNS query and response, RADIUS/EAP authentication and endpoint network state. The portal's success/no-match response contains no identity beyond the fixed training fixture.
 
-For enterprise networks, test that the supplicant validates the correct server certificate and trusted CA. A user should not be instructed to click through an unexpected certificate warning.
+## Advanced WPA/WPS/EAP worksheet
 
-## Step 6 — Cleanup and restoration
+Complete [WPA_SECURITY_WORKSHEET.md](WPA_SECURITY_WORKSHEET.md) for the structured practical covering WPS state, WPA2/WPA3 negotiation, PMF and enterprise EAP certificate validation. It includes commands for passive WPS survey, configuration comparisons, evidence capture and retest.
+
+## Step 6 — WPS and WPA security assessment
+
+Treat WPS as an enrolment feature, not as a synonym for WPA. In the owner console, record whether WPS is enabled, which enrolment method is available and whether the router permits it to be disabled. Check the vendor's current firmware notes and configuration guidance. Do not run PIN-guessing or lockout tests against a production device. For the lab, compare the router's configuration before and after disabling WPS and verify that ordinary WPA2/WPA3 authentication still works.
+
+For WPA2-Personal/WPA3-Personal, record the negotiated AKM/cipher suite, PMF capability/requirement, band and client compatibility. Copying the SSID does not copy the secret or prove authentication. For WPA-Enterprise, inspect the client supplicant profile: trusted CA, expected server name, EAP method and whether certificate validation is mandatory. A test client must reject an untrusted authentication server; do not click through an unexpected certificate warning.
+
+## Step 7 — Cleanup and restoration
 
 Stop the portal, dnsmasq and hostapd with Ctrl+C. Then remove the address assigned for this lab and restore normal network management:
 
@@ -131,4 +157,4 @@ Replace the interface placeholder with the same interface used above. Confirm th
 
 ## Evidence template
 
-Record the test date/time and timezone, AP owner/model/firmware, primary and duplicate BSSID, SSID, channel/band, adapter model/driver, AP/monitor interfaces, test-client identity, security mode, PMF state, DHCP lease, DNS result, selected BSSID, client behaviour, detections, cleanup and restoration checks.
+Record the test date/time and timezone, AP owner/model/firmware, primary and duplicate BSSID, SSID, channel/band, adapter model/driver, AP/monitor interfaces, test-client identity, security mode, PMF/WPS state, DHCP lease, DNS result, selected BSSID, form request method/content type and HTTP status (with dummy values redacted), detections, cleanup and restoration checks. Never store any real password or token.

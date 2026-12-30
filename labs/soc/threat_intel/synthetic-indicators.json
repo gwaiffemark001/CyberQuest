@@ -1,0 +1,50 @@
+{
+  "feed_name": "CyberQuest synthetic IOC training feed",
+  "feed_type": "synthetic",
+  "created": "2026-12-30T00:00:00Z",
+  "handling": "Training data only; do not treat as a real threat feed.",
+  "indicators": [
+    {
+      "id": "CQ-IOC-DOMAIN-001",
+      "type": "domain",
+      "value": "beacon.example.invalid",
+      "match_subdomains": true,
+      "confidence": 88,
+      "source": "CyberQuest synthetic lab",
+      "context": "Reserved example domain used in the IOC matching lesson.",
+      "valid_from": "2026-12-01T00:00:00Z",
+      "valid_until": "2027-01-31T00:00:00Z"
+    },
+    {
+      "id": "CQ-IOC-IP-001",
+      "type": "ip",
+      "value": "192.0.2.77",
+      "confidence": 92,
+      "source": "CyberQuest synthetic lab",
+      "context": "RFC 5737 documentation address reserved for examples.",
+      "valid_from": "2026-12-01T00:00:00Z",
+      "valid_until": "2027-01-31T00:00:00Z"
+    },
+    {
+      "id": "CQ-IOC-SHA256-001",
+      "type": "sha256",
+      "value": "2c46dfb81428b6c86e69acb440effeecc1c0e0dba7fe51cc89b33c5a0b1b6308",
+      "confidence": 75,
+      "source": "CyberQuest synthetic lab",
+      "context": "Hash of the harmless text sample in this exercise.",
+      "valid_from": "2026-12-01T00:00:00Z",
+      "valid_until": "2027-01-31T00:00:00Z"
+    },
+    {
+      "id": "CQ-IOC-EXPIRED-001",
+      "type": "domain",
+      "value": "expired.example.invalid",
+      "match_subdomains": true,
+      "confidence": 99,
+      "source": "CyberQuest expired-indicator test",
+      "context": "Intentionally expired indicator for validity-window testing.",
+      "valid_from": "2026-11-01T00:00:00Z",
+      "valid_until": "2026-12-29T00:00:00Z"
+    }
+  ]
+}

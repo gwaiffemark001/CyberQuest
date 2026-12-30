@@ -174,3 +174,8 @@ sudo virsh --connect qemu:///system list --all
 ~~~
 
 Do not delete VM disks until you have confirmed their names and paths and deliberately decided the lab is no longer needed. The VM builder does not delete VMs or disks.
+
+
+## Advanced AD attack-path practical
+
+Complete [AD_ATTACK_PATH_WORKSHEET.md](AD_ATTACK_PATH_WORKSHEET.md) after the base domain and client are provisioned. It uses guarded PowerShell seed/reset scripts to create a dedicated LabScenarios OU with a Kerberoast SPN, an AS-REP account, constrained/unconstrained/RBCD directory settings and a harmless delegated group-membership ACL. It includes Kali-side Impacket requests, offline John checks, Windows verification, detection evidence and cleanup. The exercise is restricted to cq-lab.test and requires a VM snapshot before it changes the directory.
