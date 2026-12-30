@@ -285,7 +285,13 @@ The final command lists available package versions. Select the 5.0.0 package tha
 Install the agent without the token in the package command:
 
 ~~~bash
-sudo apt-get install -y wazuh-agent
+sudo apt-get install -y wazuh-agent=<EXACT_5.0.0_PACKAGE_VERSION>
+~~~
+
+Replace the placeholder with the exact 5.0.0 package version shown by apt-cache madison. Do not omit the version and accidentally install a newer 5.x agent than the pinned manager. After successful installation, prevent an automatic package upgrade until you intentionally upgrade the manager and agent together:
+
+~~~bash
+sudo apt-mark hold wazuh-agent
 ~~~
 
 The package is installed but is not yet enrolled. Create a root-only temporary token file on the Linux endpoint:
@@ -364,16 +370,39 @@ In Wazuh dashboard → Agents management → Summary:
 
 Do not treat an Active status as proof that every required log source is configured.
 
-### 3.2 Generate a harmless Linux event
+### 3.2 Configure and generate a harmless Linux event
 
-On the Linux lab endpoint:
+Do not assume the default agent configuration collects every file or journal source. On the Linux endpoint, create a dedicated test log and explicitly configure the agent to monitor it.
 
 ~~~bash
-logger -t cyberquest-lab "CQ-WAZUH-TRAINING-MARKER linux endpoint check"
-sudo journalctl -t cyberquest-lab -n 5 --no-pager
+sudo install -m 0644 -o root -g root /dev/null /var/log/cyberquest-lab.log
+sudoedit /var/ossec/etc/ossec.conf
 ~~~
 
-logger writes a message to the local system logging facility. -t sets the tag. journalctl -t retrieves journal entries with that tag. The output is the ground-truth source event. Confirm the Wazuh agent is configured to collect the relevant system log source, then search for the message in the dashboard.
+In the editor, add this block inside the top-level ossec_config element, before its closing tag. Do not create a second root element or delete the existing configuration:
+
+~~~xml
+<localfile>
+  <location>/var/log/cyberquest-lab.log</location>
+  <log_format>plain</log_format>
+</localfile>
+~~~
+
+The localfile block tells the agent's log collector to read the specific file. plain means the training line is collected as text rather than interpreted as a system event format. Save the file, then restart the agent:
+
+~~~bash
+sudo systemctl restart wazuh-agent
+sudo systemctl status wazuh-agent --no-pager
+~~~
+
+Generate one unique marker and inspect the source file:
+
+~~~bash
+printf '%s\n' "$(date -Is) $(hostname) CQ-WAZUH-TRAINING-MARKER linux endpoint check" | sudo tee -a /var/log/cyberquest-lab.log
+sudo tail -n 5 /var/log/cyberquest-lab.log
+~~~
+
+The source file is the ground-truth record. Search for the marker in Wazuh and compare the host and timestamp. If it is missing, inspect /var/ossec/logs/ossec.log, confirm that the XML block is inside the correct element, and check the agent restart. Do not claim successful ingestion until the indexed event is visible.
 
 ### 3.3 Generate a harmless Windows event
 
@@ -473,6 +502,8 @@ Create a deployment record containing:
 - cleanup choice: stopped, down with data retained, or destroyed.
 
 **Independent task:** repeat the event-ingestion proof after restarting only the Linux agent. Explain the difference between a service restart, a fresh enrollment and a new agent identity. Then produce a short SOC handover note stating which endpoints have verified telemetry, which are merely enrolled and which data sources remain unconfigured.
+
+After preserving your evidence, remove the temporary Linux test log and remove only the localfile block you added to the agent configuration. Restart the agent and verify that it is healthy. Keep the Wazuh agent package pinned while the manager is on this version; only remove the package hold when you deliberately plan a matched upgrade.
 
 ## Security and data handling
 
