@@ -283,7 +283,7 @@ Generate a separate one-use token for each endpoint. Do not paste a token into a
 
 Use the disposable Linux target VM or a dedicated Linux test VM, not an unrelated production host. Confirm it can route to SOC_LAB_IP.
 
-For Debian/Kali/Ubuntu, add the official Wazuh 5.x package repository:
+For a supported Debian or Ubuntu endpoint, add the official Wazuh 5.x package repository. Kali Linux is not listed as a supported Wazuh 5.0 operating system, so use Ubuntu or a supported Debian VM for the reproducible agent practical. You may attempt the same package on Kali as an unsupported compatibility experiment, but do not count it as a validated installation:
 
 ~~~bash
 sudo apt-get update
@@ -354,7 +354,18 @@ $actual -eq $expected
 
 The final expression must return True. Do not install the package if the checksum does not match.
 
-Install the MSI without embedding the token in the installer command. Open elevated PowerShell and create a temporary token file readable only by Administrators and SYSTEM:
+Install the verified MSI without embedding the token in the installer command:
+
+~~~powershell
+$install = Start-Process -FilePath msiexec.exe -ArgumentList @('/i',(Resolve-Path $package).Path,'/qn','/l*v','C:\wazuh-agent-install.log') -Wait -PassThru
+if ($install.ExitCode -notin @(0,3010)) {
+    throw "Wazuh MSI installation failed with exit code $($install.ExitCode). Review C:\wazuh-agent-install.log."
+}
+~~~
+
+Exit code 0 means installation completed. Exit code 3010 means installation completed and Windows needs a restart. Reboot the disposable VM before continuing if 3010 is returned.
+
+Create a temporary token file readable only by Administrators and SYSTEM. Open elevated PowerShell and create a temporary token file readable only by Administrators and SYSTEM:
 
 ~~~powershell
 $tokenDirectory = Join-Path $env:ProgramData "CyberQuest"
@@ -421,7 +432,7 @@ Do not treat an Active status as proof that every required log source is configu
 Do not assume the default agent configuration collects every file or journal source. On the Linux endpoint, create a dedicated test log and explicitly configure the agent to monitor it.
 
 ~~~bash
-sudo install -m 0644 -o root -g root /dev/null /var/log/cyberquest-lab.log
+sudo install -m 0644 -o root -g root /dev/null /var/log/cyberquest-lab.jsonl
 sudoedit /var/ossec/etc/ossec.conf
 ~~~
 
