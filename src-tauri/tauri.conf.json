@@ -39,7 +39,8 @@
       "../labs/professional-scripts/": "labs/professional-scripts/",
       "../labs/real-world/evidence/auth-incident/": "labs/real-world/evidence/auth-incident/",
       "../labs/real-world/scripts/": "labs/real-world/scripts/",
-      "../labs/windows-ad/": "labs/windows-ad/"
+      "../labs/windows-ad/": "labs/windows-ad/",
+      "../labs/wireless/": "labs/wireless/"
     },
     "icon": [
       "icons/32x32.png",
@@ -58,6 +59,6 @@
     },
     "category": "Education",
     "shortDescription": "Professional cybersecurity academy",
-    "longDescription": "An offline-first professional cybersecurity academy with a shared core foundation, Penetration Tester and SOC Analyst paths, command practice, local application exercises and isolated virtual-machine/container labs."
+    "longDescription": "An offline-first professional cybersecurity academy with Penetration Testing and SOC Analyst paths, eight shared foundation modules, learner-run commands, local application exercises and isolated virtual-machine/container/wireless labs."
   }
 }
