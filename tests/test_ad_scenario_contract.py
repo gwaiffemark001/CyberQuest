@@ -48,13 +48,25 @@ class ActiveDirectoryScenarioContractTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.reset)
 
-    def test_worksheet_scopes_impacakts_to_cyberquest_domain(self):
+    def test_worksheet_scopes_impacts_to_cyberquest_domain(self):
         self.assertIn("cq-lab.test", self.worksheet)
         self.assertIn("192.168.77.30", self.worksheet)
         self.assertIn("impacket-GetUserSPNs", self.worksheet)
         self.assertIn("impacket-GetNPUsers", self.worksheet)
         self.assertIn("Reset-ADSecurityScenarios.ps1", self.worksheet)
 
+
+    def test_scripts_exist_and_worksheet_references_them(self):
+        self.assertTrue(SEED.is_file())
+        self.assertTrue(RESET.is_file())
+        self.assertIn("Seed-ADSecurityScenarios.ps1", self.worksheet)
+        self.assertIn("Reset-ADSecurityScenarios.ps1", self.worksheet)
+
+    def test_seed_restricts_spns_and_acl_to_named_lab_targets(self):
+        self.assertIn("HTTP/cq-web.cq-lab.test", self.seed)
+        self.assertIn("HTTP/cq-api.cq-lab.test", self.seed)
+        self.assertIn("CQ-LAB-CHANGEABLE", self.seed)
+        self.assertNotIn("Domain Admins", self.seed)
 
 if __name__ == "__main__":
     unittest.main()
