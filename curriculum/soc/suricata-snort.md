@@ -1,262 +1,296 @@
-# SOC Analyst: IDS/IPS engineering with Suricata and Snort
+# SOC Analyst: network IDS/IPS engineering with Suricata and Snort
 
-**Execution boundary:** use a PCAP created from loopback traffic to the local CyberQuest Juice Shop or from the isolated CyberQuest VM network. The required exercise is offline analysis. Do not enable inline blocking on a home/work interface. Do not attach an IPS to a shared network as a training exercise.
+**Execution boundary:** use saved PCAPs created by your private CyberQuest lab or a live sensor attached only to the isolated VM network. Do not place an IDS sensor on a shared home/work interface without consent and a clear collection scope. The practical creates one harmless local HTTP user-agent marker and a benign negative control.
 
 ## Learning outcomes
 
-You will:
-1. distinguish passive IDS monitoring from inline IPS enforcement;
-2. explain sensor placement, packet visibility and capture loss;
-3. validate a Suricata configuration and identify loaded rules;
-4. process a saved PCAP and interpret EVE JSON;
-5. write a narrow Suricata rule with protocol, flow, sticky buffer, content, SID and revision;
-6. test positive and negative captures and explain false positives;
-7. understand Snort rule structure and how to keep vendor/tool-specific syntax separate;
-8. correlate IDS alerts with PCAP, endpoint and application evidence;
-9. document rule version, performance, test results and rollback.
+By the end of this module you will be able to:
+1. distinguish network IDS, inline IPS, firewall, flow monitoring and packet capture;
+2. explain sensor placement, capture interfaces, asymmetric routing and network visibility gaps;
+3. inspect Suricata EVE JSON and Snort alert output;
+4. understand signature anatomy, SID/revision, flow direction, buffers and content matching;
+5. validate a custom rule against a known-positive and benign-negative PCAP;
+6. tune HOME_NET, variables, thresholds and false positives without suppressing useful evidence;
+7. explain why encrypted traffic limits application-layer visibility;
+8. distinguish a rule match from a confirmed incident;
+9. document sensor version, ruleset version, packet capture hash and expected/actual results.
 
 ## Technical model
 
 ### IDS versus IPS
 
-An **Intrusion Detection System (IDS)** observes traffic and reports activity that matches rules or behavioural logic. It does not normally block the flow.
+- **IDS (Intrusion Detection System):** passively observes traffic and emits alerts/metadata. It does not intentionally block the traffic.
+- **IPS (Intrusion Prevention System):** runs inline and may drop/reject traffic based on policy. A false positive can interrupt a legitimate service.
+- **Firewall:** applies network access policy, commonly based on addresses, ports, protocols, connection state and zones.
+- **NDR/flow monitoring:** analyses connection and protocol metadata over time. It may not retain full packet payload.
+- **Packet capture:** preserves packets for protocol-level analysis. A PCAP is raw evidence; an IDS alert is an analytic result derived from that evidence.
 
-An **Intrusion Prevention System (IPS)** is placed inline or connected to a blocking control. It can drop, reject or modify traffic. A false positive can interrupt a legitimate service. Start with offline PCAP analysis and passive monitoring. Inline mode is outside this lesson's required practical.
+CyberQuest begins with offline PCAP analysis and passive IDS. Do not configure inline blocking until the student understands the packet path, rollback and false-positive impact.
 
 ### Sensor placement and visibility
 
-A network sensor only analyses packets it can see:
-- a sensor on a VM bridge sees traffic traversing that bridge;
-- a loopback capture sees local host traffic routed through loopback;
-- a switch mirror/SPAN port sees only the configured mirrored traffic;
-- a sensor on one side of NAT sees translated addresses while the other side may see private addresses;
-- TLS encryption hides application contents from a passive sensor unless an approved decryption design exists.
+A sensor only sees traffic delivered to its capture interface. A host-local sensor may see traffic that a network tap does not; a switch SPAN port may omit traffic if the mirror is oversubscribed; asymmetric routing can cause the sensor to see only one direction. VLAN tags, tunnel encapsulation, offloading and capture filters also affect interpretation.
 
-Document interface, VLAN, direction, capture filter, packet drop count, time range and known blind spots. An empty alert file may mean no rule matched, no traffic was captured or the sensor could not decode the protocol.
+For the first practical, capture only loopback traffic between the SOC analyst VM and the local Juice Shop bound to 127.0.0.1:3000. This keeps the traffic local and gives the learner a known request.
 
-### Suricata EVE JSON
+### Suricata
 
-EVE JSON is Suricata's structured event output. Depending on configuration, event_type may include alert, flow, dns, http, tls, fileinfo, anomaly or stats. An alert contains a signature ID, message, category, severity and flow/packet context. A rule match is an analytic decision, not proof of an incident.
+Suricata can perform packet inspection, protocol parsing and signature matching. EVE JSON is a structured event output that can include alert, flow, DNS, HTTP, TLS, file-info and other event types depending on configuration. A rule match is one analytic event; it does not prove the endpoint is compromised.
+
+### Snort
+
+Snort is a rule-based network IDS/IPS engine. Snort 3 uses a Lua configuration file and retains familiar rule concepts such as action, protocol, source/destination, direction, options and SID. Rule-option compatibility differs across engine versions. Validate the exact rule with the installed engine before relying on it.
 
 ### Rule anatomy
 
-A simple rule includes:
-- action: alert, drop, reject or pass;
-- protocol: tcp, udp, icmp, http or another supported protocol;
-- source address/port and destination address/port;
-- direction operator -> or bidirectional <> ;
-- options inside parentheses: message, flow state, content, metadata, SID and revision.
+A rule generally expresses:
+- action (alert, drop, reject or pass depending on engine/mode);
+- protocol;
+- source/destination addresses and ports;
+- direction;
+- message and classification;
+- flow/state requirements;
+- content or protocol-buffer matches;
+- unique SID and revision number.
 
-Use a local SID range that does not collide with vendor/community rules. The example below uses 1000001 as a CyberQuest local training SID. Confirm it does not already exist in your local ruleset.
+The CyberQuest signature is intentionally narrow: it matches the unique HTTP User-Agent string created by the lesson and only in traffic going to the local training web application. It is a training signature, not a general attack detector.
 
-### Snort and Suricata are not identical
+### Encrypted traffic and protocol parsing
 
-Many rule options are shared because both use the Snort rule language heritage, but protocol keywords, application-layer buffers, configuration files and command-line options can differ by engine/version. Validate a rule with the actual engine; do not assume that successful Suricata validation proves that the same file behaves identically in Snort.
+TLS encrypts application payload. A passive sensor may still observe connection metadata, TLS handshake fields and sometimes SNI/certificate metadata, but cannot normally inspect encrypted HTTP headers unless it has authorised decryption or endpoint telemetry. Do not interpret absence of an HTTP signature as proof that no HTTP activity occurred.
 
-## Lesson 1 — Validate Suricata and process an existing PCAP
+## Lesson 1 — Prepare the sensor and capture a known request
 
-### Command walkthrough — identify engine and configuration
+### Command walkthrough — verify tools and target
 
-On Kali:
+On the CyberQuest analyst VM:
 
 ~~~bash
 suricata --build-info
-suricata --list-runmodes
-command -v suricata
-test -r /etc/suricata/suricata.yaml && echo "Default Suricata configuration found"
-grep -n 'default-rule-path\|rule-files\|eve-log' /etc/suricata/suricata.yaml | head -n 40
+suricata -V
+tcpdump --version
+curl --version
+docker compose -f labs/juice-shop/compose.yaml ps
 ~~~
 
-- --build-info reports compilation options and supported features.
-- --list-runmodes lists capture/run modes built into the package.
-- command -v identifies the executable path.
-- test -r checks whether the configuration file can be read.
-- grep -n prints matching line numbers so you can inspect the active rule path, rule files and EVE settings.
-
-Do not edit the system-wide configuration yet. First read the local values and identify the rule files that the installation already loads.
-
-### Test the configuration
+If Juice Shop is not running, start the local target:
 
 ~~~bash
-sudo suricata -T -c /etc/suricata/suricata.yaml
+docker compose -f labs/juice-shop/compose.yaml up -d
+curl -sS -D - -o /dev/null http://127.0.0.1:3000/
 ~~~
 
--T runs a configuration test and exits. A successful run reports that the configuration and loaded rules are valid. It does not prove that the sensor sees packets or that every rule detects the intended behaviour.
+The only target in this practical is the local loopback service. Confirm that it is bound to 127.0.0.1, not to a public interface. If the container publishes a different port or is not healthy, resolve that before capturing.
 
-### Process a saved capture offline
+### Capture the positive HTTP request
 
-Use the PCAP created in the Network Traffic Analysis module:
+Open Terminal A and start a short loopback capture:
 
 ~~~bash
-mkdir -p evidence/CQ-NET-001/working/suricata-baseline
-suricata -r evidence/CQ-NET-001/original/juice-shop-local.pcap \
+mkdir -p evidence/CQ-IDS-001/pcap evidence/CQ-IDS-001/suricata-positive evidence/CQ-IDS-001/suricata-negative
+sudo timeout 30 tcpdump -i lo -nn -s 0 -w evidence/CQ-IDS-001/pcap/http-marker-positive.pcap 'tcp port 3000'
+~~~
+
+- -i lo selects the loopback interface.
+- -nn disables address and port name resolution.
+- -s 0 captures the full packet.
+- -w writes a PCAP file.
+- tcp port 3000 limits capture to the local Juice Shop port.
+- timeout 30 stops capture after 30 seconds.
+
+While Terminal A is capturing, open Terminal B and send the unique marker:
+
+~~~bash
+curl -sS -o /dev/null -A 'CQ-IDS-TRAINING' http://127.0.0.1:3000/
+~~~
+
+Wait for the capture to stop or stop it with Ctrl+C. The HTTP request is local and includes no account credentials. Record the response status separately if you need to show the application answered.
+
+### Capture a benign negative request
+
+Repeat the capture using another file, then use a different User-Agent string:
+
+~~~bash
+sudo timeout 30 tcpdump -i lo -nn -s 0 -w evidence/CQ-IDS-001/pcap/http-marker-negative.pcap 'tcp port 3000'
+~~~
+
+In another terminal:
+
+~~~bash
+curl -sS -o /dev/null -A 'CQ-IDS-BENIGN' http://127.0.0.1:3000/
+~~~
+
+The negative PCAP should contain ordinary local HTTP traffic without the unique training marker.
+
+### Inspect and hash the PCAPs
+
+~~~bash
+capinfos evidence/CQ-IDS-001/pcap/http-marker-positive.pcap
+capinfos evidence/CQ-IDS-001/pcap/http-marker-negative.pcap
+sha256sum evidence/CQ-IDS-001/pcap/*.pcap
+~~~
+
+A zero-packet or very small capture may mean the request was not made during the capture window, the wrong interface was selected or the filter was incorrect. Do not report an empty capture as proof that traffic did not occur.
+
+## Lesson 2 — Validate a Suricata signature and inspect EVE JSON
+
+### Read the CyberQuest rule
+
+Open the rule:
+
+~~~bash
+sed -n '1,160p' labs/soc/rules/cyberquest-http-marker.rules
+~~~
+
+The rule is expected to include:
+- action alert;
+- HTTP protocol;
+- direction toward the server;
+- a requirement for an established flow;
+- the HTTP User-Agent buffer;
+- the literal marker CQ-IDS-TRAINING;
+- a local SID and revision.
+
+The rule should not match the benign CQ-IDS-BENIGN request. Do not remove the unique marker condition and turn this into a broad alert on every HTTP request.
+
+### Test the signature configuration
+
+Use your installed Suricata configuration path. The default Kali/Debian path is often /etc/suricata/suricata.yaml; confirm it exists:
+
+~~~bash
+test -r /etc/suricata/suricata.yaml && echo "Suricata config found"
+suricata -T -c /etc/suricata/suricata.yaml -S labs/soc/rules/cyberquest-http-marker.rules
+~~~
+
+-T tests the configuration and rule loading without starting packet inspection. If the configuration path differs, use the actual installed path. Resolve parse errors before analysis.
+
+### Analyse the positive PCAP offline
+
+~~~bash
+suricata -r evidence/CQ-IDS-001/pcap/http-marker-positive.pcap \
   -c /etc/suricata/suricata.yaml \
-  -l evidence/CQ-NET-001/working/suricata-baseline
+  -S labs/soc/rules/cyberquest-http-marker.rules \
+  -l evidence/CQ-IDS-001/suricata-positive
 ~~~
 
-- -r tells Suricata to read an existing PCAP.
-- -c selects the YAML configuration.
+- -r reads a saved PCAP; it does not sniff a live interface.
+- -c selects the configuration file.
+- -S loads the specified rule file.
 - -l selects the output directory.
-- No inline blocking is enabled by this offline workflow.
 
-Inspect EVE output:
-
-~~~bash
-test -f evidence/CQ-NET-001/working/suricata-baseline/eve.json
-jq -c 'select(.event_type == "alert")' evidence/CQ-NET-001/working/suricata-baseline/eve.json
-jq -c 'select(.event_type == "http")' evidence/CQ-NET-001/working/suricata-baseline/eve.json
-jq -c 'select(.event_type == "flow")' evidence/CQ-NET-001/working/suricata-baseline/eve.json | head -n 10
-~~~
-
-If no alert records appear, do not call the run a failure. The traffic may be benign and may not match the installed signatures. Check whether flow/http events exist and whether the sensor decoded the traffic.
-
-## Lesson 2 — Write and test a harmless local Suricata rule
-
-### 2.1 Create a focused rule file
-
-Create labs/soc/rules/cyberquest-suricata.rules with:
-
-~~~text
-alert http any any -> any any (msg:"CyberQuest local HTTP training marker"; flow:established,to_server; http.uri; content:"CQ-SURICATA-MARKER"; sid:1000001; rev:1;)
-~~~
-
-What each part means:
-- alert: create an alert event but do not block the traffic.
-- http: apply to traffic that Suricata decodes as HTTP.
-- any any -> any any: no address/port restriction for this small offline training capture.
-- msg: the analyst-facing message.
-- flow:established,to_server: match an established client-to-server request direction.
-- http.uri: inspect the HTTP URI buffer, not every byte in the packet.
-- content: require the unique marker text.
-- sid: local rule identifier.
-- rev: revision number, incremented when the rule changes.
-
-This rule is designed for the explicitly named local test marker. It is not a general-purpose exploit detector.
-
-### 2.2 Validate only this rule file
+Inspect the generated alert events:
 
 ~~~bash
-suricata -T -c /etc/suricata/suricata.yaml \
-  -S labs/soc/rules/cyberquest-suricata.rules
+jq -c 'select(.event_type == "alert") |
+  {timestamp,src_ip,dest_ip,src_port,dest_port,signature:.alert.signature,sid:.alert.signature_id,severity:.alert.severity}' \
+  evidence/CQ-IDS-001/suricata-positive/eve.json
 ~~~
 
--S loads the specified signature file for this test. If validation reports an unsupported keyword or configuration issue, inspect the Suricata version and rule syntax. Do not silently replace the rule with a broader content match.
+Expected observation: at least one alert with the CyberQuest rule message and the local source/destination. Exact timestamps, port numbers and alert metadata depend on the capture and Suricata version.
 
-### 2.3 Generate positive and negative traffic
-
-Start the local Juice Shop instance and capture only its loopback HTTP traffic. In Terminal 1:
+### Analyse the negative PCAP
 
 ~~~bash
-sudo tcpdump -ni lo -s 0 -U -w evidence/CQ-NET-001/working/suricata-marker-tests.pcap 'tcp port 3000'
-~~~
-
-In Terminal 2 generate a positive request and a benign control:
-
-~~~bash
-curl -sS -o /dev/null 'http://127.0.0.1:3000/?q=CQ-SURICATA-MARKER'
-curl -sS -o /dev/null 'http://127.0.0.1:3000/'
-~~~
-
-Stop tcpdump with Ctrl+C after both requests. The capture should contain only local requests to the training application.
-
-### 2.4 Run the custom rule against the capture
-
-~~~bash
-mkdir -p evidence/CQ-NET-001/working/suricata-marker-results
-suricata -r evidence/CQ-NET-001/working/suricata-marker-tests.pcap \
+suricata -r evidence/CQ-IDS-001/pcap/http-marker-negative.pcap \
   -c /etc/suricata/suricata.yaml \
-  -S labs/soc/rules/cyberquest-suricata.rules \
-  -l evidence/CQ-NET-001/working/suricata-marker-results
-jq -c 'select(.event_type == "alert")' evidence/CQ-NET-001/working/suricata-marker-results/eve.json
+  -S labs/soc/rules/cyberquest-http-marker.rules \
+  -l evidence/CQ-IDS-001/suricata-negative
+jq -c 'select(.event_type == "alert")' evidence/CQ-IDS-001/suricata-negative/eve.json
 ~~~
 
-Expected positive result: an alert with signature_id 1000001 and message CyberQuest local HTTP training marker. The benign request without the marker should not trigger that rule.
+Expected result: the custom CyberQuest marker rule should not alert on the benign User-Agent. Other installed rules may produce unrelated alerts; identify the SID and message rather than assuming every event came from your custom rule.
 
-If no alert appears:
-1. verify the PCAP contains the positive HTTP request with TShark;
-2. confirm the request URI contains the marker;
-3. verify Suricata decoded the flow as HTTP;
-4. confirm the custom rule loaded successfully;
-5. inspect EVE flow and stats events.
+### Understand EVE JSON
 
-A successful configuration test alone does not prove the rule matched. A missing alert should be traced through packet capture, protocol decoder and signature matching.
+Common EVE event types include:
+- alert: a signature/rule match and metadata;
+- flow: connection-level information;
+- dns: DNS questions/answers where parsed;
+- http: HTTP transaction metadata where visible;
+- tls: TLS handshake/certificate metadata where available;
+- fileinfo: file transfer metadata where configured.
 
-### Guided practical — tune without losing specificity
+A PCAP may produce no alert because no installed rule matched. It may still produce flow/protocol events. Inspect the original PCAP and EVE output separately.
 
-Create a second harmless marker with a different value. Predict whether the rule should match. Run a separate PCAP test and compare results. Change exactly one rule element at a time:
-- message text;
-- URI buffer;
-- content string;
-- flow direction;
-- destination port constraint.
+## Lesson 3 — Tune, compare Snort and operate a passive sensor
 
-After every change, increment rev, validate the rule and rerun positive and negative tests. Do not broaden the rule until it matches unrelated traffic.
+### Positive/negative/edge-case test matrix
 
-## Lesson 3 — Interpret alerts, tune coverage and compare Snort
+Test and record:
 
-### 3.1 Inspect a full EVE alert
+| Test | Input | Expected custom rule result |
+|---|---|---|
+| Positive | User-Agent CQ-IDS-TRAINING | Alert |
+| Negative | User-Agent CQ-IDS-BENIGN | No alert |
+| Case variation | User-Agent cq-ids-training | No alert unless rule is intentionally case-insensitive |
+| Missing buffer | Non-HTTP traffic to another protocol | No alert |
+| Truncated capture | Capture missing HTTP header packets | No reliable conclusion; document incomplete reassembly |
 
-For an alert, record:
-- timestamp and sensor;
-- src_ip/src_port and dest_ip/dest_port;
-- protocol and application protocol;
-- signature_id, rev, category, severity and message;
-- flow_id and packet number where present;
-- direction and URI buffer that matched;
-- original PCAP hash and exact capture window.
+This matrix checks rule specificity, not general network security.
 
-An EVE alert is not a substitute for the original packet. Retain the PCAP and the rule source so another analyst can reproduce the match.
+### Snort 3 validation
 
-### 3.2 Snort rule comparison
-
-Snort 3 uses the same general rule-header structure but may use different application-buffer keywords and configuration options. A comparable local rule can be written with Snort 3's HTTP URI sticky buffer syntax, then validated only with the installed Snort 3 engine.
-
-Before running Snort, inspect the version and local configuration:
+Check the installed engine and configuration:
 
 ~~~bash
 snort -V
-snort --help | head -n 60
-test -r /etc/snort/snort.lua && echo "Snort 3 configuration found"
+snort --help
 ~~~
 
-Do not use a Snort 2 configuration with a Snort 3 binary. For a Snort 3 installation whose packaged config is /etc/snort/snort.lua, test the chosen configuration and rule file using that release's documented command options.
+Snort 3 normally uses a Lua configuration file such as /etc/snort/snort.lua. Use the configuration path and rule-loading syntax documented for the exact installed version. A common offline pattern is:
 
-### 3.3 IDS/IPS deployment decision
+~~~bash
+snort -c /etc/snort/snort.lua \
+  -R labs/soc/rules/cyberquest-http-marker.rules \
+  -r evidence/CQ-IDS-001/pcap/http-marker-positive.pcap \
+  -A alert_fast \
+  -l evidence/CQ-IDS-001/snort-positive
+~~~
 
-Before turning passive IDS into IPS enforcement, document:
-- traffic path and fail-open/fail-closed behaviour;
-- bypass/rollback method;
-- expected latency and throughput;
-- false-positive consequences;
-- management/SSH access path if the IPS blocks traffic;
-- rule review and change approval;
-- health monitoring and emergency disable procedure.
+Rule option names and supported HTTP buffers can differ between Snort and Suricata releases. Validate the rule with Snort's parser and adapt it to the Snort 3 rule syntax if required; do not claim cross-engine compatibility solely because a rule file loads in Suricata.
 
-The CyberQuest required lab stops at offline PCAP analysis and passive alerts. Do not enable inline prevention as part of this worksheet.
+### Passive live monitoring on the isolated lab interface
+
+Offline PCAP analysis is preferred for the first practical. Once you understand the capture path, you may run a passive sensor on the named CyberQuest virtual interface:
+
+~~~bash
+ip -br addr
+ip route
+sudo suricata -c /etc/suricata/suricata.yaml -i <LAB_INTERFACE> -S labs/soc/rules/cyberquest-http-marker.rules
+~~~
+
+Use only the interface attached to the isolated CyberQuest lab network. Do not select wlan0, eth0 or another physical interface unless the lab inventory explicitly identifies it as the isolated CyberQuest interface. Stop the sensor with Ctrl+C and verify output files. Do not configure inline IPS or packet dropping in this lesson.
+
+### Rule tuning and alert quality
+
+For every rule, record:
+- hypothesis and protocol/flow assumptions;
+- source/destination scope;
+- buffer/content match and case sensitivity;
+- unique SID/revision and owner;
+- positive, negative and edge-case test;
+- alert count and false positives;
+- sensor interface and traffic visibility;
+- performance impact and capture drops;
+- known encrypted/unsupported traffic gaps;
+- change history and rollback.
+
+Avoid suppressing an alert before understanding it. If a rule is noisy, narrow the protocol buffer, flow direction, destination scope or content condition, then rerun the complete test matrix.
 
 ### Independent task
 
-Create a detection test report with:
-1. Suricata version and configuration hash;
-2. custom rule file and SID/revision;
-3. PCAP hash and capture point;
-4. expected positive and negative results;
-5. actual EVE alerts and flow records;
-6. packet-level proof for each match;
-7. false-positive reasoning;
-8. coverage and encryption limitations;
-9. safe rollback steps.
+Create one additional signature for a second benign marker in the local lab. Assign a new unused SID, explain each rule option, test with a positive and a benign negative PCAP, and compare Suricata and Snort parser behaviour. Record any engine-specific change.
 
 ### Defensive connection
 
-Nmap, web application tests, Windows process execution and wireless association all create observable network activity. Correlate IDS alerts with host process, identity and application telemetry before drawing a conclusion. An alert can be true as a rule match and still be benign as an incident.
+Nmap, Juice Shop, Linux privilege exercises, Windows/AD tasks and the owned wireless AP lab can produce network events. An IDS analyst should correlate packet evidence with host logs and user/process context. A signature match alone is not proof of compromise, and absence of a match is not proof of safety.
 
 ### Evidence and cleanup
 
-Keep the original PCAP read-only. Store custom rules and derived EVE output separately. Remove temporary captures only after evidence is preserved. Do not modify the host-wide sensor configuration or enable inline IPS for this exercise.
+Preserve original PCAPs and SHA-256 hashes. Keep Suricata EVE and Snort alerts as derived evidence, linked to the source capture and rule version. Stop live sensors, remove only temporary output copies after evidence retention approval and shut down the local Juice Shop container when the practical is complete. Do not commit PCAPs from personal/customer networks.
 
 ## References
 
-- Suricata user guide: https://docs.suricata.io/
-- Snort documentation: https://docs.snort.org/
-- Wireshark display filters: https://www.wireshark.org/docs/man-pages/wireshark-filter.html
+- Suricata documentation: https://docs.suricata.io/
+- Snort 3 documentation: https://docs.snort.org/
+- libpcap/tcpdump documentation: https://www.tcpdump.org/manpages/tcpdump.1.html

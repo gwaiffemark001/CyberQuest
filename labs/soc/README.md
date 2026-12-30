@@ -110,3 +110,8 @@ Complete the [network traffic analysis module](../../curriculum/soc/network-traf
 ## IDS/IPS engineering practical
 
 Complete the [Suricata and Snort module](../../curriculum/soc/suricata-snort.md) to validate the sensor configuration, analyse the saved PCAP, add a narrow local HTTP marker rule, run positive and negative tests and inspect EVE JSON. The required exercise is passive/offline; it does not enable inline blocking.
+
+
+## Suricata/Snort IDS practical
+
+The signature [rules/cyberquest-http-marker.rules](rules/cyberquest-http-marker.rules) matches one harmless local HTTP User-Agent marker. Follow the three-lesson IDS module to generate positive/negative PCAPs from the loopback Juice Shop service, validate the rule offline in Suricata, inspect EVE JSON and compare Snort 3 parser behaviour. The test must use only the local 127.0.0.1:3000 application.

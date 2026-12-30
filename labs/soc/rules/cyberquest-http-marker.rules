@@ -1,0 +1,1 @@
+alert http any any -> any any (msg:"CyberQuest local HTTP training marker"; flow:established,to_server; http.user_agent; content:"CQ-IDS-TRAINING"; sid:1000001; rev:1;)
