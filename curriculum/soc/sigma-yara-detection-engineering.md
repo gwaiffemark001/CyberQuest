@@ -87,6 +87,12 @@ Every rule needs:
 
 ## Lesson 1 — Build and convert a Sigma process-creation rule
 
+### Beginner checkpoint — prepare Sigma CLI and understand conversion output
+
+**Where:** Kali/analyst VM using a separate Python virtual environment. `python3 -m venv` creates the environment; `source .../activate` activates it for the current terminal; `python -m pip` installs packages into that environment. `sigma version` should print the installed version, and `sigma plugin list` should show available plugins. The exact list changes with CLI versions.
+
+The `sigma convert -t splunk -p sysmon` command converts the rule into a Splunk Search Processing Language (SPL) query using the Sysmon pipeline. The output is a query, not a running detection and not evidence that the rule was deployed. Review the generated field names against the real event schema. If the pipeline or target is missing, install the appropriate Sigma plugin in this virtual environment and rerun the conversion.
+
 ### Understand what a Sigma rule does before converting it
 
 Sigma is a common text format for describing security detections. A rule states which kind of log record to examine and what fields or values should match. Sigma does not collect logs and does not automatically install a detection in your monitoring system.
@@ -172,14 +178,30 @@ The command should print a Splunk query. Save the exact output and Sigma/backend
 
 ### Guided practical — generate the known-positive process event
 
-On CQ-WIN01, download Sysmon from the official Microsoft Sysinternals source and verify the publisher/signature before use. In an elevated PowerShell window, install it with its default configuration:
+On CQ-WIN01, use the guarded CyberQuest installer rather than installing Sysmon with a default configuration. The helper and its XML configuration must be in \`C:\CQ-SOC-Lab\windows\`; the verified Microsoft executable must be at \`C:\CQ-SOC-Lab\Sysmon64.exe\`. The file-transfer and snapshot steps are in [the Windows SOC telemetry lesson](../soc/windows-event-logs-sysmon.md).
+
+First, check the executable's digital signature in an elevated PowerShell window:
 
 ~~~powershell
-.\Sysmon64.exe -accepteula -i
+Get-AuthenticodeSignature C:\CQ-SOC-Lab\Sysmon64.exe |
+  Format-List Status,StatusMessage,SignerCertificate
+~~~
+
+The Status must be Valid and the signer must identify Microsoft Corporation. If either check fails, stop; do not run the executable. Read the Sysmon licence and accept it only if you agree to its terms.
+
+Now run the CyberQuest helper:
+
+~~~powershell
+Set-Location C:\CQ-SOC-Lab\windows
+.\Install-CQSysmon.ps1 -SysmonPath C:\CQ-SOC-Lab\Sysmon64.exe -ConfirmCyberQuestLab -SnapshotVerified -AcceptSysmonEula
 Get-Service Sysmon64
 ~~~
 
-The default Sysmon configuration records process creation. Confirm the operational event channel exists:
+\`Set-Location\` moves PowerShell into the folder containing the helper and its XML file. \`-SysmonPath\` identifies the executable. \`-ConfirmCyberQuestLab\` confirms the disposable CyberQuest host/domain, \`-SnapshotVerified\` confirms the pre-change VM snapshot, and \`-AcceptSysmonEula\` records that you accepted the licence.
+
+The helper checks the Windows computer name, membership of \`cq-lab.test\`, Microsoft signature, configuration schema and Sysmon service/event channel. It refuses to overwrite an existing Sysmon installation. A successful install should report that the Sysmon service is running and that the operational channel is available. If the helper refuses, read the message and correct the stated prerequisite; do not bypass its checks.
+
+Confirm the operational event channel exists:
 
 ~~~powershell
 Get-WinEvent -ListLog "Microsoft-Windows-Sysmon/Operational"
@@ -215,6 +237,12 @@ A correct conversion plus one observed positive event is still not enough. Confi
 - the raw event contains the fields used by the rule.
 
 ## Lesson 2 — Write and test YARA rules
+
+### Beginner checkpoint — test YARA against a positive and a negative file
+
+**Where:** Kali/analyst VM, with committed harmless samples only. `yara --version` checks the engine; `sed` reads the rule; `cat` displays the training sample; `yara -s` prints the matching rule and matching strings when a sample hits.
+
+The positive marker file should produce the CyberQuest rule name. The negative sample should produce no match. For the strict rule, create the separate positive and benign negative examples exactly as shown and compare both results. YARA matches byte patterns and conditions in a file; it does not decide whether a file is malicious. Record the rule version, sample hash, positive/negative outcome and any false-positive concern.
 
 ### Understand a YARA rule and test both matching and non-matching files
 
@@ -297,6 +325,14 @@ Run the strict rule against all three. The positive should match; the two negati
 Never add real malware to this lesson's repository samples. Dynamic malware analysis belongs in the isolated malware-analysis lab, not this marker exercise.
 
 ## Lesson 3 — Tune, package and maintain detection content
+
+### Beginner checkpoint — validate a real process event with the guarded installer
+
+**Where:** perform the Windows event generation inside the disposable CQ-WIN01 VM; use Kali to read and convert Sigma rules. Before collecting Sysmon process events, follow the Windows SOC lesson to copy the CyberQuest helper, XML and Microsoft Sysmon executable into the expected folders, take a snapshot and verify the Microsoft signature.
+
+Run `Install-CQSysmon.ps1` with `-ConfirmCyberQuestLab`, `-SnapshotVerified) and `-AcceptSysmonEula`; do not use an unconfigured default Sysmon install. The helper checks the host/domain, signature, schema and existing service. After it succeeds, `Get-Service Sysmon64` should show Running and the operational event channel should exist. Generate the harmless process marker, then confirm event ID 1 appears locally before validating the Sigma rule against it.
+
+A converted Sigma query must also be checked against the actual SIEM field mapping. A local event and a converted query do not prove that a production rule was deployed. The release practical must include a positive marker, benign negative event, regression output, false-positive notes, version/owner and rollback plan.
 
 ### Test, document and release detection changes carefully
 

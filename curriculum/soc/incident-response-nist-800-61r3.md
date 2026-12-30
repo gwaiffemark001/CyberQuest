@@ -62,6 +62,12 @@ A response plan should identify the incident commander/decision owner, SOC lead 
 
 ## Lesson 1 — Validate the alert, scope the incident and preserve evidence
 
+### Beginner checkpoint — open a case before responding to an alert
+
+**Where:** analyst Kali VM for the private evidence folders and time/host checks; use only the synthetic incident data or disposable `cq-linux-target`. The first `umask) and `mkdir -p) commands prepare the case workspace. `date -u), `timedatectl) and `hostnamectl) record the analyst's UTC time, timezone and computer.
+
+Before declaring an incident, write down the alert source, affected host/account, first/last observed time, what is confirmed, what is still a hypothesis, who owns the system and the authority for any action. A valid incident case begins with a documented decision, not a containment command. Preserve the raw alert and source log in the original folder, calculate a hash, and use a separate working copy for analysis. If you cannot identify the target or the authority, stop without changing the VM.
+
 ### Open an incident record before changing anything
 
 Incident response is the organised work of checking a security alert, deciding whether an incident has happened, preserving evidence, limiting damage and restoring normal service. The first task is not to “fix” the computer immediately. First identify the system, preserve useful records and decide whether the alert is credible.
@@ -131,6 +137,12 @@ Use the organisation's severity and incident-declaration criteria. Record the cr
 
 ## Lesson 2 — Contain, eradicate and recover safely
 
+### Beginner checkpoint — use the approval-gated containment sequence
+
+**Where:** Kali/libvirt host for VM state/network operations; `cq-linux-target` for account operations. `virsh list --all) shows known VMs, `domstate) reports whether the named VM is running, and `domiflist) shows its virtual network interfaces. Use the actual interface name from `domiflist); do not type the placeholder `<INTERFACE_NAME>) literally. A `domif-setlink ... down) operation disconnects only that VM interface; verify its state with `domiflist) and record the approval before doing it.
+
+For the synthetic Linux account, `useradd --create-home) creates the test account only when it is absent; `passwd -l) locks its password; `passwd -S) reports the account status. The status should show a locked marker after the lock operation. `passwd -u) unlocks the account during recovery; confirm the resulting status. Do not use these commands on a personal or production account. If the casebook requires approval evidence, record the approver and reference before any containment step.
+
 ### Containment means limiting damage — use only the named disposable VM
 
 Containment is an action that limits what a suspected incident can affect while the investigation continues. In this practical, the only target is the disposable VM named cq-linux-target. The command must be run on the Kali hypervisor host, not inside the guest.
@@ -138,9 +150,9 @@ Containment is an action that limits what a suspected incident can affect while 
 First inspect the target:
 
 ~~~bash
-sudo virsh list --all
-sudo virsh domstate cq-linux-target
-sudo virsh domiflist cq-linux-target
+sudo virsh --connect qemu:///system list --all
+sudo virsh --connect qemu:///system domstate cq-linux-target
+sudo virsh --connect qemu:///system domiflist cq-linux-target
 ~~~
 
 - virsh list --all shows virtual machines known to the system connection.
@@ -169,9 +181,9 @@ The synthetic account lock/restore exercise also changes the named cq-ir-demo ac
 Run these commands on the Kali hypervisor host, not inside the guest. First confirm that the domain is the disposable CyberQuest target:
 
 ~~~bash
-sudo virsh list --all
-sudo virsh domstate cq-linux-target
-sudo virsh domiflist cq-linux-target
+sudo virsh --connect qemu:///system list --all
+sudo virsh --connect qemu:///system domstate cq-linux-target
+sudo virsh --connect qemu:///system domiflist cq-linux-target
 ~~~
 
 Read the interface name from domiflist. Do not guess it. Confirm that the hypervisor console works and that this is not a critical or shared VM. If you do not have console access, do not disconnect its network interface.
@@ -179,8 +191,8 @@ Read the interface name from domiflist. Do not guess it. Confirm that the hyperv
 Temporarily disconnect only the interface shown for cq-linux-target:
 
 ~~~bash
-sudo virsh domif-setlink cq-linux-target <INTERFACE_NAME> down
-sudo virsh domiflist cq-linux-target
+sudo virsh --connect qemu:///system domif-setlink cq-linux-target <INTERFACE_NAME> down
+sudo virsh --connect qemu:///system domiflist cq-linux-target
 ~~~
 
 The domain name selects the guest; INTERFACE_NAME must be the exact interface reported above. The down value sets its link state to disconnected without deleting its virtual NIC definition. Verify that the guest can no longer reach the lab network while the hypervisor console remains accessible. Record the UTC time, approver and exact interface.
@@ -188,8 +200,8 @@ The domain name selects the guest; INTERFACE_NAME must be the exact interface re
 After the exercise, restore the same interface:
 
 ~~~bash
-sudo virsh domif-setlink cq-linux-target <INTERFACE_NAME> up
-sudo virsh domiflist cq-linux-target
+sudo virsh --connect qemu:///system domif-setlink cq-linux-target <INTERFACE_NAME> up
+sudo virsh --connect qemu:///system domiflist cq-linux-target
 ~~~
 
 Verify that the expected lab network is reachable again. Do not run these commands against any other guest.
@@ -260,6 +272,12 @@ Recovery is not complete because a VM booted. Verify:
 - the asset owner accepts the recovered service state.
 
 ## Lesson 3 — Communicate, close and improve
+
+### Beginner checkpoint — verify recovery before closing the case
+
+**Where:** analyst Kali VM and the named disposable VM. The evidence-manifest verify command compares files in the original evidence folder with the saved manifest. A successful result should report that the expected files passed verification; any missing, modified or unlisted file must be investigated before closure.
+
+Recovery is not complete merely because a VM is running or a user is unlocked. Repeat the original health check, confirm the benign service works, check expected logging and verify the temporary isolation rule is removed. The incident casebook is a decision ledger: it records approvals, actions and verification; it does not perform the real containment action for you. Close the case only after eradication, recovery and lessons have been recorded and every proposed action has a documented verification result.
 
 ### Verify recovery and close the incident honestly
 

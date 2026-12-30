@@ -9,7 +9,7 @@ You do not need to know these before you begin. Use this table when a short form
 | Short form | Full name and simple meaning |
 |---|---|
 | **ATT&CK** | **Adversarial Tactics, Techniques, and Common Knowledge** — MITRE's knowledge base of behaviours used by real-world attackers. |
-| **CPU** | **Meaning** — Central Processing Unit | The main processor that executes program instructions. |
+| **CPU** | Central Processing Unit — The main processor that executes program instructions. |
 | **EVTX** | **Windows Event Log file format** — The format Windows uses for saved event logs. |
 | **HTTP** | **Hypertext Transfer Protocol** — The rules browsers and websites use to exchange requests and responses. |
 | **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
@@ -50,6 +50,12 @@ A green agent status proves only part of this path. It does not prove that the c
 The supported components and installation workflow change by release. Choose a version, record it, and use the matching official Wazuh installation and compatibility documentation. Never mix version-specific commands from different releases.
 
 ## Lesson 1 — Size and isolate the SOC deployment
+
+### Beginner checkpoint — decide where the SIEM belongs before installing it
+
+**Where:** a dedicated SOC VM or isolated lab host, not the daily Kali workstation unless its RAM, CPU and disk meet the documented requirements. The preflight commands identify the computer, available memory, disk, CPUs and private network route. `free -h) should show total/available memory; `df -h) shows available storage; `nproc) prints the number of processing units. Compare these values with the pinned deployment guide.
+
+The Wazuh lab uses three central components: manager, indexer and dashboard. The Docker Compose status should show all expected containers running/healthy before endpoint enrollment. A running container alone does not prove agents can connect. Keep the dashboard bound to loopback and allow enrollment/agent ports only from the CyberQuest private network. Do not paste API passwords, certificates or enrollment tokens into Git or shell history.
 
 ### Size the monitoring computer before installing anything
 
@@ -130,6 +136,12 @@ Deploy one supported topology and document every service. Verify manager, indexe
 
 ## Lesson 2 — Agent enrolment and prove ingestion
 
+### Beginner checkpoint — enrol one disposable endpoint and prove ingestion
+
+**Where:** install the agent inside cq-linux-target or CQ-WIN01; run central service checks on the SOC host; use the dashboard only after the agent is connected. On Linux, `systemctl status wazuh-agent) should show the service state and `journalctl -u wazuh-agent) shows agent diagnostics. On Windows, `Get-Service WazuhSvc) should show the Wazuh agent service state.
+
+An agent reporting active is not enough. Generate the harmless marker described by the lesson on the endpoint, record its time and host identity, then search the Wazuh dashboard for the exact marker. Confirm the agent name, timestamp and event fields match the source endpoint. If the event is present locally but absent in the dashboard, check agent configuration, channel/file collection, connection logs, time range and indexer ingestion before concluding that collection works.
+
 ### Connect one endpoint and prove its events arrive
 
 An agent is a small program installed on a computer being monitored. It reads selected logs and sends them to the Wazuh manager. The manager receives and analyses events; the indexer stores searchable records; the dashboard is where the analyst searches and views them.
@@ -200,6 +212,12 @@ A service reporting active does not prove event ingestion. A dashboard event wit
 Create one Linux authentication event using the lab account and one Windows process or logon event on the lab client. Find both raw events in the SIEM. Record source, host, user, event ID, time, parser and field mapping. Do not generate repeated failed logons against shared accounts.
 
 ## Lesson 3 — Search, detection rules and quality assurance
+
+### Beginner checkpoint — search, test and validate data quality
+
+**Where:** Wazuh dashboard and the SOC host, using only synthetic CyberQuest logs. Search the exact marker/time window first, then inspect parsed fields and rule matches. A raw event is a collected record; an alert is an event that matched a detection rule. It is possible to have a raw event and no alert, and that is not automatically an ingestion failure.
+
+The telemetry-acceptance command checks a saved JSONL export and writes an acceptance report. Its `--source), `--input), `--output) and `--max-age-hours) options identify the source type, evidence file, report path and accepted age. A passing result means the export met those checks; it does not prove all endpoint events were captured. Preserve manager/agent logs, input hash, report hash and the exact time window.
 
 ### Search an event and test a detection carefully
 

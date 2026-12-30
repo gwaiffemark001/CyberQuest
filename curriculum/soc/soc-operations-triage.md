@@ -10,11 +10,11 @@ You do not need to know these before you begin. Use this table when a short form
 |---|---|
 | **AD** | **Active Directory** — Microsoft's system for managing users, computers and access in a Windows domain. |
 | **DNS** | **Domain Name System** — The service that looks up computer names and finds their network addresses. |
-| **EVTX** | **Meaning** — Windows Event Log file format | The file format Windows uses to store exported event logs. |
+| **EVTX** | Windows Event Log file format — The file format Windows uses to store exported event logs. |
 | **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
-| **JSON** | **Meaning** — JavaScript Object Notation | A text format for storing and exchanging structured information. |
+| **JSON** | JavaScript Object Notation — A text format for storing and exchanging structured information. |
 | **JSONL** | **JSON Lines** — A text format where each line contains a separate JSON record. |
-| **NAT** | **Meaning** — Network Address Translation | A method a router can use to translate addresses between networks. |
+| **NAT** | Network Address Translation — A method a router can use to translate addresses between networks. |
 | **PCAP** | **Packet Capture** — A saved record of network packets that can be examined later. |
 | **SIEM** | **Security Information and Event Management** — A system that collects security records from many computers so analysts can search them. |
 | **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
@@ -23,7 +23,7 @@ You do not need to know these before you begin. Use this table when a short form
 | **UDP** | **User Datagram Protocol** — A network method that sends packets without setting up a TCP-style connection. |
 | **UTC** | **Coordinated Universal Time** — A common time reference used to compare events across locations. |
 | **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
-| **XML** | **Meaning** — Extensible Markup Language | A structured text format that uses named tags to store data. |
+| **XML** | Extensible Markup Language — A structured text format that uses named tags to store data. |
 
 ## Learning outcomes
 
@@ -92,6 +92,12 @@ A SIEM vendor severity is a property of its rule. Case priority should also cons
 A high alert count does not automatically mean high priority. One credible event on a domain controller may deserve more attention than many failed logons on an isolated practice VM.
 
 ## Lesson 1 — Validate an alert and reconstruct the first timeline
+
+### Beginner checkpoint — identify the analyst host and collect context, not conclusions
+
+**Where:** Kali/analyst VM for Linux records; use PowerShell on the disposable Windows VM for Windows Security events. The first commands record UTC time, timezone, hostname and network addresses. `journalctl --utc --since "30 minutes ago"` reads recent journal entries in UTC; `-u ssh` limits them to the SSH service. `last -ai) lists recorded sign-in sessions, and `who) shows users currently logged in.
+
+The outputs depend on which services ran and which logs are retained. An empty journal query does not prove that no login happened. Confirm the real SSH unit name (`ssh` or `sshd)), choose a time window that includes your test and inspect the Windows Security log separately. For Windows, IDs 4624 and 4625 represent successful and failed logons. Record the source, time, account, host and exact message; do not treat the alert's wording as a confirmed fact until the source record supports it.
 
 ### First understand what an alert is asking you to check
 
@@ -221,6 +227,12 @@ Never rewrite an inference as an observed fact.
 
 ## Lesson 2 — Prioritise, open a case and perform controlled triage
 
+### Beginner checkpoint — preserve a bounded window before opening a case
+
+**Where:** analyst VM for evidence exports; use only the case ID and synthetic incident source in this module. The `journalctl --since ... --until ...` command should use the actual test window and writes a private copy to the named evidence file. `sha256sum) prints the digest; `stat) shows size and timestamps. An empty or zero-byte file means the time range/source may be wrong, so inspect it before case creation.
+
+The PowerShell `wevtutil epl) command exports the Windows Security channel into an EVTX copy; `Get-FileHash) records its SHA-256 value. These are copies: neither command clears the source log. Preserve the original export separately from any redacted working copy. A case priority is a decision based on impact, likelihood, confidence and business context; it is not the same as the severity number attached to one alert.
+
 ### Open a case and collect only the required time window
 
 A case is the record where an analyst tracks one investigation. It should identify the alert, target computer, time window, evidence, current status, decisions and next owner.
@@ -316,6 +328,12 @@ Use explicit case states so another analyst can understand what remains:
 A closed case must still preserve its evidence references and lessons. Do not close a case merely because the alert stopped firing; the source may have stopped reporting.
 
 ## Lesson 3 — Correlate events and hand over the case
+
+### Beginner checkpoint — create a defensible handoff from multiple sources
+
+**Where:** analyst VM for Linux process/socket inspection; use the relevant Windows/Sysmon/Zeek/Suricata JSONL inputs from the lab for the correlation tool. `ps -eo pid,ppid,user,lstart,cmd --forest) prints process IDs and their parent-child relationships; `ss -tupna) shows current TCP/UDP sockets and process information where permitted; `systemctl --type=service --state=running) lists running services.
+
+A process tree or socket snapshot is current-state evidence, not proof of what happened earlier. Compare the timestamps, account, PID, executable path and endpoint address with event records. The triage tool should produce a JSON report in the output directory named in the command. Open that report and verify each case points back to its input source and line/event. The handoff should state confirmed facts, the next unanswered question, who owns it, and what evidence is missing.
 
 ### Correlate the records and write a useful handoff
 

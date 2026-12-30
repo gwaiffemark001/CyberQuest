@@ -38,6 +38,12 @@ Evidence should be reproducible but minimally invasive. Preserve original PCAP/l
 
 ## Lesson 1 — Plan a security test before you start
 
+### Beginner checkpoint — identify your own test environment before writing scope
+
+**Where:** Kali host, normal user, and no active probing yet. The first commands record your UTC time, timezone, computer identity and network interfaces. `date -u --iso-8601=seconds) prints the time in UTC; `timedatectl status) shows whether the clock is synchronised and what timezone is configured; `hostnamectl) identifies the analyst workstation; `ip -br addr) lists interfaces and addresses; `ip route) shows the routes used to reach other networks. These are read-only checks. Do not copy an example address into a scope record unless it is actually assigned to your lab.
+
+The output is a baseline, not permission. A VM/DHCP inventory helps identify a target, but written authorisation and a specific stop condition determine what may be tested. If the route points through an unrelated home/work network, stop before any active command.
+
 ### First, what are you learning to do?
 
 Imagine you own three computers. You want to check whether one of them has a security weakness. Before you touch anything, you need to write down exactly which computer you may check, what you are allowed to do, and when you must stop.
@@ -320,6 +326,12 @@ This lesson did not change your network settings or test another computer, so th
 
 ## Lesson 2 — Keep evidence safe and explain what it proves
 
+### Beginner checkpoint — preserve evidence and prove whether a copy changed
+
+**Where:** Kali host, normal user, inside the private evidence folder created in this lesson. `umask 077) makes new files private by default; `mkdir -p) creates the case directories; `printf) or `cat) creates the harmless sample file; `sha256sum) calculates its SHA-256 fingerprint; `stat) shows its size, owner and timestamps; `cp) creates a separate copy; and `cmp) compares the original and copy.
+
+Immediately after copying, the two hashes should match. When the lesson deliberately changes the working copy, its hash should differ from the original. That is expected and demonstrates why original evidence must not be edited. A matching hash only shows the bytes matched at the time of hashing; it does not prove who created the source or whether the original collection was complete. Keep the original read-only, record the tool/command and remove only the named practice files after the exercise.
+
 ### First, what are you learning to do?
 
 When you test a computer, you need to keep a record of what happened. Imagine taking a photograph of a receipt before writing notes on a copy. If you change the copy, you can still compare it with the original.
@@ -580,6 +592,12 @@ Keep your notes and the original hash value in your CyberQuest study folder. You
 When you no longer need the exercise, remove only the practice folder created in Step 1. Do not remove other folders from your home directory. If you are unsure which folder a command will affect, stop and ask before deleting anything.
 
 ## Lesson 3 — Choose safe tests and explain how serious a problem is
+
+### Beginner checkpoint — choose the least intrusive check and justify priority
+
+**Where:** this lesson is primarily planning and reasoning. Before selecting a tool, write the exact question you want answered, the asset/identity in scope, the expected side effect, the evidence required and the stop condition.
+
+When comparing technical severity with business priority, do not invent a score if the required inputs are missing. A technical score describes a vulnerability's characteristics; business priority also depends on the system's importance, data, exposure, compensating controls and operational impact. For the controlled break/fix exercise, change only the named practice file, record its before state, apply the planned change, and verify the repair with the same test. The lesson is complete when you can explain why the chosen test answers the question, what the observed result proves, and what remains unknown.
 
 ### First, what are you learning to do?
 
