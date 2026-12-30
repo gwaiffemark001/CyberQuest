@@ -252,7 +252,7 @@ for (const modulePath of rewrittenBeginnerModules) {
   let checkpointFence=null;
   for(const [lineIndex,line] of moduleText.split("\n").entries()){
     if(/^### Beginner checkpoint —/.test(line)) inCheckpoint=true;
-    else if(inCheckpoint && /^#{1,3}\\s/.test(line)) inCheckpoint=false;
+    else if(inCheckpoint && /^#{1,3}\s/.test(line)) inCheckpoint=false;
     if(inCheckpoint){
       const fence=line.match(/^(```|~~~)/);
       if(fence){ if(checkpointFence===fence[1]) checkpointFence=null; else if(!checkpointFence) checkpointFence=fence[1]; continue; }
