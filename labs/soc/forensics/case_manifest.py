@@ -196,6 +196,11 @@ def verify_manifest(evidence_dir: Path, manifest_path: Path) -> tuple[int, list[
                 digest, info = hash_regular_file(path)
                 checked += 1
             except (OSError, ManifestError) as error:
+                if (
+                    isinstance(error, FileNotFoundError)
+                    or isinstance(error.__cause__, FileNotFoundError)
+                ):
+                    continue
                 errors.append(f"{normalized}: {error}")
                 continue
 

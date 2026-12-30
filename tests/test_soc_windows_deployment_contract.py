@@ -20,7 +20,9 @@ class WindowsSocDeploymentContractTests(unittest.TestCase):
 
     def test_installer_is_snapshot_gated_and_verifies_microsoft_binary(self):
         text = (WINDOWS / "Install-CQSysmon.ps1").read_text(encoding="utf-8")
-        for marker in ("-ConfirmCyberQuestLab", "-SnapshotVerified", "-AcceptSysmonEula",
+        for marker in ("[switch]$ConfirmCyberQuestLab", "[switch]$SnapshotVerified",
+                       "[switch]$AcceptSysmonEula",
+                       "if (-not $ConfirmCyberQuestLab -or -not $SnapshotVerified)",
                        "Get-AuthenticodeSignature", "Microsoft Corporation", "cq-lab.test",
                        "Sysmon64.exe", "-s", "schemaversion"):
             with self.subTest(marker=marker):

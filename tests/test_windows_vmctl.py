@@ -1,4 +1,5 @@
 """Safety and contract tests for the guarded Windows/AD VM lifecycle manager."""
+import importlib.util
 from pathlib import Path
 import sys
 import tempfile
@@ -7,8 +8,12 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "labs" / "windows-ad"))
-import vmctl  # noqa: E402
+VMCTL_PATH = ROOT / "labs" / "windows-ad" / "vmctl.py"
+VMCTL_SPEC = importlib.util.spec_from_file_location("cq_windows_vmctl", VMCTL_PATH)
+assert VMCTL_SPEC and VMCTL_SPEC.loader
+vmctl = importlib.util.module_from_spec(VMCTL_SPEC)
+sys.modules[VMCTL_SPEC.name] = vmctl
+VMCTL_SPEC.loader.exec_module(vmctl)
 
 
 NETWORK_XML = """<network>

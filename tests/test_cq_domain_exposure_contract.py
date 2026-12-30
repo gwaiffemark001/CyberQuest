@@ -11,8 +11,9 @@ class CQDomainExposureContractTests(unittest.TestCase):
     def test_inventory_is_explicitly_restricted_to_cyberquest_domain(self):
         text = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("cq-lab.test", text)
-        self.assertIn("-ConfirmCyberQuestLab", text)
-        self.assertIn("-SnapshotVerified", text)
+        self.assertIn("[switch]$ConfirmCyberQuestLab", text)
+        self.assertIn("[switch]$SnapshotVerified", text)
+        self.assertIn("if (-not $ConfirmCyberQuestLab -or -not $SnapshotVerified)", text)
         self.assertIn("Get-ADDomain", text)
 
     def test_collects_the_expected_read_only_ad_exposure_categories(self):

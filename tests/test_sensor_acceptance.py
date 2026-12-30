@@ -20,7 +20,7 @@ def zeek_event(marker=True, timestamp=1798624800.0):
 
 def suricata_event(marker=True, timestamp="2026-12-30T10:00:00Z"):
     return {"timestamp": timestamp, "event_type": "alert",
-            "alert": {"signature": "CyberQuest SOC live sensor HTTP marker", "severity": 3},
+            "alert": {"signature": "CyberQuest SOC live sensor HTTP marker" if marker else "Benign training event", "severity": 3},
             "src_ip": "192.168.77.20", "dest_ip": "192.168.77.41"}
 
 

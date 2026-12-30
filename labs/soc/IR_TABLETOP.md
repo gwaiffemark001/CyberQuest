@@ -164,7 +164,7 @@ Produce:
 1. a two-paragraph executive update with confirmed facts, impact and current status;
 2. a technical UTC timeline with raw-source references;
 3. an evidence register and SHA-256 manifest;
-4. the containment decision and approval record;
+4. the containment decision, decision approver and approval record;
 5. eradication and recovery proof;
 6. residual risk, telemetry gaps, action owner and due date.
 

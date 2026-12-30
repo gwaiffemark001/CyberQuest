@@ -38,7 +38,7 @@ class ThreatHuntingContractTests(unittest.TestCase):
         self.assertIn("QUERY_WORKBOOK.md", self.module)
 
     def test_external_enrichment_is_not_required(self):
-        self.assertIn("no network request", self.module.lower())
+        self.assertIn("performs no dns resolution, reputation lookup or other network request", self.module.lower())
         self.assertIn("external enrichment", self.module.lower())
 
 

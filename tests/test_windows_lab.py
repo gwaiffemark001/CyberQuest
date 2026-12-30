@@ -40,9 +40,9 @@ class WindowsActiveDirectoryLabTests(unittest.TestCase):
         self.assertIn("Add-Computer", join)
         self.assertIn("Read-only audit", audit)
 
-    def test_managed_lifecycle_is_restricted_to_the_two_lab_guests(self):
+    def test_managed_lifecycle_is_restricted_to_the_three_lab_guests(self):
         manager = (LAB / "vmctl.py").read_text(encoding="utf-8")
-        self.assertIn('DOMAINS = ("cq-ad-dc", "cq-ad-client")', manager)
+        self.assertIn('DOMAINS = ("cq-ad-dc", "cq-ad-client", "cq-ad-svc")', manager)
         self.assertIn('NETWORK = "cyberquest-isolated"', manager)
         self.assertIn('forward.get("mode") != "none"', manager)
         self.assertIn('domain == "cq-ad-client" and not has_tpm', manager)

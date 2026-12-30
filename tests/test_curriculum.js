@@ -205,7 +205,7 @@ for(const required of [
 const windowsSocGuide=fs.readFileSync(path.join(root,"curriculum/soc/windows-event-logs-sysmon.md"),"utf8");
 for(const required of [
   "before-cq-sysmon",
-  "auditpol /set /subcategory:\\"Process Creation\\" /success:enable",
+  'auditpol /set /subcategory:"Process Creation" /success:enable',
   "EnableScriptBlockLogging",
   "Install-CQSysmon.ps1 -SysmonPath C:\\CQ-SOC-Lab\\Sysmon64.exe -ConfirmCyberQuestLab -SnapshotVerified -AcceptSysmonEula",
   "CQ-SYSMON-TRAINING-MARKER",
@@ -288,7 +288,7 @@ const firstFoundations=fs.readFileSync(path.join(root,"curriculum/shared/assessm
 const firstFoundationsLower=firstFoundations.toLowerCase();
 for(const required of [
   "First, what are you learning to do?",
-  "What should I see?",
+  "Example of what you might see:",
   "## Lesson 2 — Keep evidence safe",
   "## Lesson 3 — Choose safe tests",
   "127.0.0.1",

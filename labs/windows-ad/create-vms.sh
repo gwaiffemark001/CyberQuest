@@ -82,11 +82,7 @@ case "$ACTION" in
     ;;
   status)
     virsh --connect qemu:///system net-info "$NETWORK" || true
-    virsh --connect qemu:///system list --all --name | grep -E '^cq-ad-(dc|client|svc) || true
-    ;;
-  *) usage ;;
-esac
- || true
+    virsh --connect qemu:///system list --all --name | grep -E '^cq-ad-(dc|client|svc)$' || true
     ;;
   *) usage ;;
 esac

@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-academy-2026-12-v11";
+const CACHE_NAME = "cyberquest-academy-2026-12-v12";
 const APP_FILES = [
   "./app.js",
   "./curriculum/pentest/credential-security.md",
@@ -36,6 +36,8 @@ const APP_FILES = [
   "./curriculum/soc/wazuh-siem-engineering.md",
   "./curriculum/soc/windows-event-logs-sysmon.md",
   "./data/curriculum.json",
+  "./docs/BEGINNER_GLOSSARY.md",
+  "./docs/BEGINNER_LEARNING_MAP.md",
   "./docs/CAREER_ROLES.md",
   "./docs/KALI_SETUP.md",
   "./docs/LAB_SECURITY.md",
