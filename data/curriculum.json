@@ -1,0 +1,1523 @@
+{
+  "schema_version": "1.0.0",
+  "title": "CyberQuest Professional Academy",
+  "published": "2026-12-30",
+  "product_contract": {
+    "career_paths": [
+      "penetration-testing",
+      "soc-analyst"
+    ],
+    "shared_foundations": "Foundation modules are embedded at the start of both job-role paths; they are not a third career.",
+    "execution_model": "CyberQuest presents commands for the learner to execute in the real Kali terminal, named disposable VM or named SOC host. The browser never executes shell commands.",
+    "practice_model": "Real Kali tools, real protocols, real target VMs and real telemetry. Deliberately destructive work must be isolated and snapshot-backed."
+  },
+  "paths": [
+    {
+      "id": "pentest",
+      "key": "penetration-testing",
+      "title": "Penetration Testing",
+      "label": "OFFENSIVE SECURITY",
+      "summary": "Plan and execute authorised technical assessments across networks, services, web applications, Linux, Windows/Active Directory and wireless systems. Produce reproducible evidence, validate impact, remediate and retest.",
+      "level": "Beginner → Advanced",
+      "study_hours": 260,
+      "modules": [
+        "foundation-assessment-methods",
+        "foundation-linux-shell",
+        "foundation-linux-admin",
+        "foundation-networking",
+        "foundation-python",
+        "foundation-python-libraries",
+        "foundation-web-http",
+        "foundation-windows-ad",
+        "foundation-virtualization",
+        "pentest-methodology",
+        "pentest-nmap",
+        "pentest-service-enumeration",
+        "pentest-web-testing",
+        "pentest-vulnerabilities",
+        "pentest-credentials",
+        "pentest-exploitation",
+        "pentest-linux-privesc",
+        "pentest-windows-ad",
+        "pentest-pivoting",
+        "pentest-wireless",
+        "pentest-reporting"
+      ]
+    },
+    {
+      "id": "soc",
+      "key": "soc-analyst",
+      "title": "SOC Analyst",
+      "label": "DEFENSIVE OPERATIONS",
+      "summary": "Operate a security monitoring function: triage alerts, investigate Linux/Windows/network telemetry, engineer SIEM/IDS detections, hunt threats, preserve evidence and coordinate incident response.",
+      "level": "Beginner → Advanced",
+      "study_hours": 240,
+      "modules": [
+        "foundation-assessment-methods",
+        "foundation-linux-shell",
+        "foundation-linux-admin",
+        "foundation-networking",
+        "foundation-python",
+        "foundation-python-libraries",
+        "foundation-web-http",
+        "foundation-windows-ad",
+        "foundation-virtualization",
+        "soc-operations",
+        "soc-linux-telemetry",
+        "soc-windows-sysmon",
+        "soc-network-analysis",
+        "soc-wazuh-siem",
+        "soc-ids-suricata",
+        "soc-threat-hunting",
+        "soc-detection-engineering",
+        "soc-dfir",
+        "soc-malware-triage",
+        "soc-incident-response",
+        "soc-vulnerability-management"
+      ]
+    }
+  ],
+  "shared_foundation_ids": [
+    "foundation-assessment-methods",
+    "foundation-linux-shell",
+    "foundation-linux-admin",
+    "foundation-networking",
+    "foundation-python",
+    "foundation-python-libraries",
+    "foundation-web-http",
+    "foundation-windows-ad",
+    "foundation-virtualization"
+  ],
+  "modules": [
+    {
+      "id": "foundation-assessment-methods",
+      "title": "Assessment methodology, authorisation and evidence",
+      "summary": "Plan authorised security assessments, define rules of engagement, preserve evidence and write defensible findings.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 5,
+      "level": "Foundation",
+      "doc": "curriculum/shared/assessment-methods.md",
+      "tools": [
+        "NIST SP 800-115",
+        "OWASP WSTG",
+        "sha256sum"
+      ],
+      "sections": [
+        {
+          "id": "foundation-assessment-methods-lesson-1",
+          "title": "How a professional security assessment is planned"
+        },
+        {
+          "id": "foundation-assessment-methods-lesson-2",
+          "title": "Scope, rules of engagement and safe test design"
+        },
+        {
+          "id": "foundation-assessment-methods-lesson-3",
+          "title": "Evidence integrity, severity and report structure"
+        }
+      ],
+      "checkpoint": {
+        "question": "A service is visible during discovery, but it is outside the approved target list. What is the correct action?",
+        "choices": [
+          "Scan it because it is on the same subnet",
+          "Add it to scope yourself",
+          "Stop and obtain written scope approval before testing it",
+          "Run only a fast scan"
+        ],
+        "answer": 2,
+        "explanation": "Network proximity does not grant authorisation. The approved scope and change-control process determine what may be tested."
+      }
+    },
+    {
+      "id": "foundation-linux-shell",
+      "title": "Linux operating system, filesystem and Bash",
+      "summary": "Learn the real Linux command line: paths, files, streams, pipes, permissions, ownership, processes, services and safe troubleshooting.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 14,
+      "level": "Foundation → Intermediate",
+      "doc": "curriculum/shared/linux-shell-and-filesystem.md",
+      "tools": [
+        "bash",
+        "coreutils",
+        "findutils",
+        "grep",
+        "sed",
+        "awk",
+        "man"
+      ],
+      "sections": [
+        {
+          "id": "foundation-linux-shell-lesson-1",
+          "title": "The Linux model, terminal, shell and command grammar"
+        },
+        {
+          "id": "foundation-linux-shell-lesson-2",
+          "title": "Filesystem navigation, files, streams and text tools"
+        },
+        {
+          "id": "foundation-linux-shell-lesson-3",
+          "title": "Users, groups, permissions, processes and repair"
+        }
+      ],
+      "checkpoint": {
+        "question": "What does chmod 640 set for owner, group and others?",
+        "choices": [
+          "Owner read/write; group read; others none",
+          "Owner read/write/execute; group read; others none",
+          "Owner read; group write; others execute",
+          "Owner read/write; group write; others read"
+        ],
+        "answer": 0,
+        "explanation": "6 is read+write, 4 is read and 0 grants no permissions. The execute bit is not set."
+      }
+    },
+    {
+      "id": "foundation-linux-admin",
+      "title": "Linux administration, services, SSH and host security",
+      "summary": "Use APT safely, inspect systemd, verify software versions, manage SSH keys, validate host identity and investigate service logs.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 12,
+      "level": "Intermediate",
+      "doc": "curriculum/shared/linux-admin-services-ssh.md",
+      "tools": [
+        "apt",
+        "systemctl",
+        "journalctl",
+        "ss",
+        "ip",
+        "ssh",
+        "sshd",
+        "sudo",
+        "auditd"
+      ],
+      "sections": [
+        {
+          "id": "foundation-linux-admin-lesson-1",
+          "title": "APT, package provenance, services and systemd"
+        },
+        {
+          "id": "foundation-linux-admin-lesson-2",
+          "title": "SSH keys, host verification and remote administration"
+        },
+        {
+          "id": "foundation-linux-admin-lesson-3",
+          "title": "Logs, firewall controls, network services and hardening"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why must an SSH host-key fingerprint be verified independently on first connection?",
+        "choices": [
+          "To make SSH faster",
+          "To confirm the server identity and reduce man-in-the-middle risk",
+          "To encrypt the private key",
+          "To enable passwordless sudo"
+        ],
+        "answer": 1,
+        "explanation": "The host key authenticates the server identity. Accepting an unverified key can establish trust with an impostor."
+      }
+    },
+    {
+      "id": "foundation-networking",
+      "title": "Networking, addressing, routing and packet analysis",
+      "summary": "Understand Ethernet, ARP, CIDR, routing, TCP/UDP, DNS, DHCP, TLS and packet capture before using Nmap or SOC sensors.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 16,
+      "level": "Foundation → Intermediate",
+      "doc": "curriculum/shared/networking-protocols-and-packets.md",
+      "tools": [
+        "ip",
+        "ss",
+        "dig",
+        "tcpdump",
+        "tshark",
+        "Wireshark",
+        "nmap"
+      ],
+      "sections": [
+        {
+          "id": "foundation-networking-lesson-1",
+          "title": "Ethernet, ARP, IPv4/IPv6, CIDR and subnet calculations"
+        },
+        {
+          "id": "foundation-networking-lesson-2",
+          "title": "Routing, TCP/UDP, DNS, DHCP, ports and firewalls"
+        },
+        {
+          "id": "foundation-networking-lesson-3",
+          "title": "TLS, packet capture, Wireshark filters and interpretation"
+        }
+      ],
+      "checkpoint": {
+        "question": "A TCP client sends SYN, receives SYN-ACK and sends ACK. What has occurred?",
+        "choices": [
+          "A DNS lookup",
+          "A completed TCP three-way handshake",
+          "A TLS certificate validation",
+          "A UDP association"
+        ],
+        "answer": 1,
+        "explanation": "SYN, SYN-ACK and ACK establish the TCP connection before application data is exchanged."
+      }
+    },
+    {
+      "id": "foundation-python",
+      "title": "Python programming for cybersecurity",
+      "summary": "Learn Python from first principles: data types, collections, functions, exceptions, files, JSON/CSV, CLI design, logging and unit tests.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 20,
+      "level": "Foundation → Intermediate",
+      "doc": "curriculum/shared/python-programming-foundations.md",
+      "tools": [
+        "python3",
+        "venv",
+        "pip",
+        "argparse",
+        "pathlib",
+        "json",
+        "csv",
+        "re",
+        "logging",
+        "unittest"
+      ],
+      "sections": [
+        {
+          "id": "foundation-python-lesson-1",
+          "title": "Interpreter, variables, types, collections and control flow"
+        },
+        {
+          "id": "foundation-python-lesson-2",
+          "title": "Functions, modules, exceptions, files, JSON/CSV and regex"
+        },
+        {
+          "id": "foundation-python-lesson-3",
+          "title": "Command-line tools, logging, testing and packaging"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should a security script handle exceptions around file and network operations?",
+        "choices": [
+          "To hide every failure",
+          "To keep processing with undefined data",
+          "To report failures clearly, clean up resources and avoid misleading results",
+          "To make the script run as root"
+        ],
+        "answer": 2,
+        "explanation": "Explicit error handling preserves reliability and makes partial or failed evidence collection visible."
+      }
+    },
+    {
+      "id": "foundation-python-libraries",
+      "title": "Python security libraries and packet/data engineering",
+      "summary": "Use Requests, Scapy, PyShark, python-evtx, pandas and cryptographic libraries within a virtual environment and understand their limits.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 16,
+      "level": "Intermediate",
+      "doc": "curriculum/shared/python-security-libraries.md",
+      "tools": [
+        "requests",
+        "scapy",
+        "pyshark",
+        "python-evtx",
+        "pandas",
+        "beautifulsoup4",
+        "cryptography"
+      ],
+      "sections": [
+        {
+          "id": "foundation-python-libraries-lesson-1",
+          "title": "HTTP automation with Requests and structured data processing"
+        },
+        {
+          "id": "foundation-python-libraries-lesson-2",
+          "title": "Packet parsing with Scapy and PyShark; PCAP and protocol fields"
+        },
+        {
+          "id": "foundation-python-libraries-lesson-3",
+          "title": "EVTX parsing, hashing, safe subprocesses and tests"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why does PyShark require TShark to be installed separately?",
+        "choices": [
+          "PyShark wraps TShark/Wireshark dissectors rather than implementing every dissector itself",
+          "PyShark is a firewall",
+          "TShark provides Python's interpreter",
+          "PyShark only reads CSV"
+        ],
+        "answer": 0,
+        "explanation": "PyShark is a Python wrapper that uses TShark's protocol dissectors and export facilities."
+      }
+    },
+    {
+      "id": "foundation-web-http",
+      "title": "Web architecture, HTTP, browser security and APIs",
+      "summary": "Understand HTTP requests/responses, cookies, sessions, authentication, authorization, TLS, CORS, CSRF and API trust boundaries.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 12,
+      "level": "Foundation → Intermediate",
+      "doc": "curriculum/shared/web-http-api-foundations.md",
+      "tools": [
+        "curl",
+        "Burp Suite",
+        "OWASP ZAP",
+        "openssl",
+        "jq"
+      ],
+      "sections": [
+        {
+          "id": "foundation-web-http-lesson-1",
+          "title": "Browser-to-server flow, HTTP requests, responses and TLS"
+        },
+        {
+          "id": "foundation-web-http-lesson-2",
+          "title": "Cookies, sessions, authentication, authorization and browser boundaries"
+        },
+        {
+          "id": "foundation-web-http-lesson-3",
+          "title": "REST APIs, JSON, tokens, CORS, CSRF and security testing"
+        }
+      ],
+      "checkpoint": {
+        "question": "What does a secure server-side authorization check require?",
+        "choices": [
+          "Trusting an object ID supplied by the browser",
+          "Checking the authenticated principal's permission for the requested object and action",
+          "Hiding the edit button",
+          "Using an unguessable URL only"
+        ],
+        "answer": 1,
+        "explanation": "Authorization must be enforced server-side for each requested object and action; client-side hiding is not a security boundary."
+      }
+    },
+    {
+      "id": "foundation-windows-ad",
+      "title": "Windows, PowerShell, identity and Active Directory",
+      "summary": "Understand Windows tokens, ACLs, services, Event Logs, PowerShell objects, AD DS, DNS, LDAP, Kerberos and Group Policy.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 16,
+      "level": "Intermediate",
+      "doc": "curriculum/shared/windows-and-active-directory-foundations.md",
+      "tools": [
+        "PowerShell",
+        "Event Viewer",
+        "Sysmon",
+        "RSAT",
+        "Get-ADUser",
+        "Get-WinEvent"
+      ],
+      "sections": [
+        {
+          "id": "foundation-windows-ad-lesson-1",
+          "title": "Windows security model, users, groups, services, ACLs and registry"
+        },
+        {
+          "id": "foundation-windows-ad-lesson-2",
+          "title": "PowerShell object pipeline, event logs and process inspection"
+        },
+        {
+          "id": "foundation-windows-ad-lesson-3",
+          "title": "AD DS, DNS, LDAP, Kerberos, Group Policy and trust"
+        }
+      ],
+      "checkpoint": {
+        "question": "Which statement best describes Kerberos in Active Directory?",
+        "choices": [
+          "A file-compression format",
+          "A ticket-based authentication protocol relying on a KDC",
+          "A database backup method",
+          "A Windows firewall rule"
+        ],
+        "answer": 1,
+        "explanation": "Kerberos uses tickets issued by the Key Distribution Center to authenticate principals and services."
+      }
+    },
+    {
+      "id": "foundation-virtualization",
+      "title": "Disposable VMs, containers, snapshots and recovery",
+      "summary": "Build isolated attacker/target/SOC networks, snapshot before break/fix, verify restoration and understand the container/VM boundary.",
+      "stage": "foundation",
+      "career": "shared",
+      "hours": 8,
+      "level": "Intermediate",
+      "doc": "curriculum/shared/virtualization-and-lab-operations.md",
+      "tools": [
+        "QEMU/KVM",
+        "libvirt",
+        "virsh",
+        "Docker",
+        "Podman",
+        "Compose"
+      ],
+      "sections": [
+        {
+          "id": "foundation-virtualization-lesson-1",
+          "title": "Host, attacker, target and SOC network separation"
+        },
+        {
+          "id": "foundation-virtualization-lesson-2",
+          "title": "VM snapshots, restore points, container lifecycle and resource limits"
+        },
+        {
+          "id": "foundation-virtualization-lesson-3",
+          "title": "Preflight, rollback, evidence capture and lab teardown"
+        }
+      ],
+      "checkpoint": {
+        "question": "Where should deliberately destructive privilege-escalation exercises run?",
+        "choices": [
+          "Your daily Kali host",
+          "A production server you administer",
+          "A disposable target VM with a verified snapshot and isolated network",
+          "Any machine on the same Wi-Fi"
+        ],
+        "answer": 2,
+        "explanation": "The target must be disposable, isolated and restorable; the Kali workstation remains the operator system."
+      }
+    },
+    {
+      "id": "pentest-methodology",
+      "title": "Penetration testing workflow, reconnaissance and client requirements",
+      "summary": "Plan engagements, define scope, conduct passive/active discovery and produce evidence-led target inventories.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 12,
+      "level": "Foundation → Advanced",
+      "doc": "curriculum/pentest/engagement-reconnaissance.md",
+      "tools": [
+        "NIST SP 800-115",
+        "Nmap",
+        "whois",
+        "dig",
+        "curl"
+      ],
+      "sections": [
+        {
+          "id": "pentest-methodology-lesson-1",
+          "title": "Pre-engagement, scope, ROE, objectives and test windows"
+        },
+        {
+          "id": "pentest-methodology-lesson-2",
+          "title": "Passive reconnaissance, asset ownership and attack-surface mapping"
+        },
+        {
+          "id": "pentest-methodology-lesson-3",
+          "title": "Active discovery, validation and reproducible hypotheses"
+        }
+      ],
+      "checkpoint": {
+        "question": "Which artifact should exist before intrusive testing starts?",
+        "choices": [
+          "A list of guessed targets",
+          "Written authorisation, scope, ROE and stop/escalation contacts",
+          "A password dump",
+          "A reverse shell"
+        ],
+        "answer": 1,
+        "explanation": "The rules of engagement define authority, scope, timing, prohibited actions, contacts and evidence handling."
+      }
+    },
+    {
+      "id": "pentest-nmap",
+      "title": "Nmap host discovery, port states, service and OS enumeration",
+      "summary": "Use Nmap deliberately: host discovery, TCP/UDP states, timing, version probes, NSE, output and interpretation limits.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 14,
+      "level": "Intermediate",
+      "doc": "curriculum/pentest/nmap-enumeration.md",
+      "tools": [
+        "nmap",
+        "ndiff",
+        "tcpdump",
+        "tshark"
+      ],
+      "sections": [
+        {
+          "id": "pentest-nmap-lesson-1",
+          "title": "Host discovery, ARP/ICMP/TCP probes and target selection"
+        },
+        {
+          "id": "pentest-nmap-lesson-2",
+          "title": "TCP/UDP states, scan behaviour, timing and output"
+        },
+        {
+          "id": "pentest-nmap-lesson-3",
+          "title": "Version detection, NSE, OS guesses and evidence correlation"
+        }
+      ],
+      "checkpoint": {
+        "question": "What does Nmap's filtered port state generally indicate?",
+        "choices": [
+          "The service definitely crashed",
+          "A filter or network condition prevents Nmap from determining whether the port is open or closed",
+          "The port is confirmed open",
+          "The host is definitely Windows"
+        ],
+        "answer": 1,
+        "explanation": "Filtered means probes are blocked or receive no conclusive response; it is not equivalent to closed."
+      }
+    },
+    {
+      "id": "pentest-service-enumeration",
+      "title": "Protocol-aware service enumeration: SSH, DNS, SMB, LDAP and databases",
+      "summary": "Enumerate services with protocol-specific tools and distinguish service presence, authentication and actual vulnerability.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 16,
+      "level": "Intermediate",
+      "doc": "curriculum/pentest/service-enumeration.md",
+      "tools": [
+        "nmap",
+        "smbclient",
+        "enum4linux-ng",
+        "netexec",
+        "dig",
+        "ldapsearch",
+        "snmpwalk",
+        "openssl"
+      ],
+      "sections": [
+        {
+          "id": "pentest-service-enumeration-lesson-1",
+          "title": "SSH, TLS and DNS evidence"
+        },
+        {
+          "id": "pentest-service-enumeration-lesson-2",
+          "title": "SMB and LDAP enumeration boundaries"
+        },
+        {
+          "id": "pentest-service-enumeration-lesson-3",
+          "title": "Databases, other services and evidence interpretation"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should an assessor verify a service banner against other evidence?",
+        "choices": [
+          "Banners always lie",
+          "Proxies, custom banners and vendor backports can make a banner incomplete or misleading",
+          "Nmap cannot identify services",
+          "The banner is encrypted"
+        ],
+        "answer": 1,
+        "explanation": "A banner is an observation, not proof of exact software build or vulnerability status."
+      }
+    },
+    {
+      "id": "pentest-web-testing",
+      "title": "Web application and API testing with Burp Suite, ZAP and ffuf",
+      "summary": "Use proxy workflows, content discovery, authentication/session review and object-level authorization tests on real local web apps.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 20,
+      "level": "Intermediate → Advanced",
+      "doc": "curriculum/pentest/web-application-api-testing.md",
+      "tools": [
+        "Burp Suite",
+        "OWASP ZAP",
+        "ffuf",
+        "curl",
+        "jq",
+        "OWASP WSTG"
+      ],
+      "sections": [
+        {
+          "id": "pentest-web-testing-lesson-1",
+          "title": "Proxy, browser scope, request anatomy and Repeater workflows"
+        },
+        {
+          "id": "pentest-web-testing-lesson-2",
+          "title": "Content discovery, rate control, response comparison and false positives"
+        },
+        {
+          "id": "pentest-web-testing-lesson-3",
+          "title": "Authentication, authorisation, sessions and API testing"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should ffuf be rate-limited in an application assessment?",
+        "choices": [
+          "To hide the target from the tester",
+          "To avoid unnecessary load, preserve service availability and make results interpretable",
+          "To make every path return 200",
+          "To bypass authentication"
+        ],
+        "answer": 1,
+        "explanation": "Controlled rates reduce operational risk and make false positives and response changes easier to interpret."
+      }
+    },
+    {
+      "id": "pentest-vulnerabilities",
+      "title": "Vulnerability validation: injection, XSS, SSRF, uploads and access control",
+      "summary": "Understand vulnerability root causes, validate minimally and recommend server-side remediation with reproducible evidence.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 22,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/vulnerability-validation.md",
+      "tools": [
+        "Burp Suite",
+        "ZAP",
+        "sqlmap",
+        "curl",
+        "ffuf",
+        "OWASP WSTG"
+      ],
+      "sections": [
+        {
+          "id": "pentest-vulnerabilities-lesson-1",
+          "title": "SQL injection, XSS and server-side input/output contexts"
+        },
+        {
+          "id": "pentest-vulnerabilities-lesson-2",
+          "title": "Path traversal, uploads and command injection"
+        },
+        {
+          "id": "pentest-vulnerabilities-lesson-3",
+          "title": "SSRF, XXE, IDOR/BOLA, business logic and safe proof"
+        }
+      ],
+      "checkpoint": {
+        "question": "What makes a vulnerability finding defensible?",
+        "choices": [
+          "A scanner title only",
+          "A reproducible, scoped proof of the vulnerable condition, impact, evidence and remediation",
+          "A screenshot of a login page",
+          "A guessed CVE"
+        ],
+        "answer": 1,
+        "explanation": "Findings require reproducible evidence, context, impact and a mitigation that addresses root cause."
+      }
+    },
+    {
+      "id": "pentest-credentials",
+      "title": "Credential security, password auditing and authentication testing",
+      "summary": "Understand salts/KDFs and audit synthetic hashes offline; distinguish offline guessing from online login attempts and lockout risk.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 12,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/credential-security.md",
+      "tools": [
+        "john",
+        "hashcat",
+        "hydra",
+        "netexec",
+        "hashid"
+      ],
+      "sections": [
+        {
+          "id": "pentest-credentials-lesson-1",
+          "title": "Password storage, salts, KDFs and MFA"
+        },
+        {
+          "id": "pentest-credentials-lesson-2",
+          "title": "Offline hash auditing with lab-generated hashes"
+        },
+        {
+          "id": "pentest-credentials-lesson-3",
+          "title": "Online authentication validation, lockout and monitoring"
+        }
+      ],
+      "checkpoint": {
+        "question": "What is the key distinction between offline hash auditing and online password guessing?",
+        "choices": [
+          "Offline auditing tests a captured hash locally; online guessing submits authentication attempts to a live service",
+          "They are identical",
+          "Offline auditing bypasses hashing",
+          "Online guessing never creates logs"
+        ],
+        "answer": 0,
+        "explanation": "Offline auditing has no live service requests; online attempts can trigger lockouts, alerts and service impact."
+      }
+    },
+    {
+      "id": "pentest-exploitation",
+      "title": "Exploit validation, Metasploit, shells and safe proof of impact",
+      "summary": "Research exploit prerequisites, inspect Metasploit modules and validate only what is necessary inside a restorable target.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 14,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/exploit-validation.md",
+      "tools": [
+        "Metasploit Framework",
+        "searchsploit",
+        "msfvenom",
+        "curl",
+        "ncat"
+      ],
+      "sections": [
+        {
+          "id": "pentest-exploitation-lesson-1",
+          "title": "Advisory research, version/build and prerequisites"
+        },
+        {
+          "id": "pentest-exploitation-lesson-2",
+          "title": "Metasploit module types, options and side effects"
+        },
+        {
+          "id": "pentest-exploitation-lesson-3",
+          "title": "Session safety, impact validation, cleanup and retest"
+        }
+      ],
+      "checkpoint": {
+        "question": "What is the correct first step before running a Metasploit exploit module?",
+        "choices": [
+          "Set RHOSTS to a public IP",
+          "Confirm written scope, exact target, module applicability, side effects and rollback plan",
+          "Use the most destructive payload",
+          "Disable logging"
+        ],
+        "answer": 1,
+        "explanation": "Exploit modules can change state, crash services or create sessions; applicability and safety must be checked first."
+      }
+    },
+    {
+      "id": "pentest-linux-privesc",
+      "title": "Linux privilege escalation assessment and remediation",
+      "summary": "Assess sudo, SUID/SGID, capabilities, services, cron and writable paths, then repair a lab weakness and verify the fix.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 16,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/linux-privilege-assessment.md",
+      "tools": [
+        "sudo",
+        "find",
+        "getcap",
+        "ps",
+        "systemctl",
+        "auditd"
+      ],
+      "sections": [
+        {
+          "id": "pentest-linux-privesc-lesson-1",
+          "title": "Identity, sudo and effective privilege"
+        },
+        {
+          "id": "pentest-linux-privesc-lesson-2",
+          "title": "SUID, capabilities, services, scheduled tasks and writable paths"
+        },
+        {
+          "id": "pentest-linux-privesc-lesson-3",
+          "title": "Controlled break/fix, remediation and verification"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why is a writable script executed by a privileged scheduled task dangerous?",
+        "choices": [
+          "It changes the shell prompt",
+          "A lower-privileged user may alter code later executed with higher privileges",
+          "It disables DNS",
+          "It creates a new user automatically"
+        ],
+        "answer": 1,
+        "explanation": "The execution privilege follows the scheduler's context; writable code creates a privilege boundary failure."
+      }
+    },
+    {
+      "id": "pentest-windows-ad",
+      "title": "Windows privilege and Active Directory attack-path assessment",
+      "summary": "Assess local Windows rights, AD ACLs, Kerberos and group paths in a private domain, then remediate and verify telemetry.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 20,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/windows-active-directory.md",
+      "tools": [
+        "PowerShell",
+        "BloodHound CE",
+        "SharpHound",
+        "Impacket",
+        "NetExec",
+        "Rubeus"
+      ],
+      "sections": [
+        {
+          "id": "pentest-windows-ad-lesson-1",
+          "title": "Local Windows privilege and service/task ACLs"
+        },
+        {
+          "id": "pentest-windows-ad-lesson-2",
+          "title": "AD enumeration, LDAP, Kerberos, delegation and ACL relationships"
+        },
+        {
+          "id": "pentest-windows-ad-lesson-3",
+          "title": "Validate a lab attack path, remediate and verify logs"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why is an AD attack-path graph not itself proof of compromise?",
+        "choices": [
+          "Graphs are always incorrect",
+          "It shows a relationship or potential path; each permission and prerequisite must be validated",
+          "It replaces event logs",
+          "It confirms domain admin"
+        ],
+        "answer": 1,
+        "explanation": "Graph edges must be checked against actual ACLs, group membership, privilege context and environmental prerequisites."
+      }
+    },
+    {
+      "id": "pentest-pivoting",
+      "title": "Internal network assessment, tunnelling and pivoting",
+      "summary": "Understand segmentation, SSH forwarding, routes and controlled internal access, then remove all temporary paths and verify cleanup.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 12,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/internal-networks-pivoting.md",
+      "tools": [
+        "ip route",
+        "ssh",
+        "socat",
+        "proxychains",
+        "nmap"
+      ],
+      "sections": [
+        {
+          "id": "pentest-pivoting-lesson-1",
+          "title": "Pivot hosts, routes and trust boundaries"
+        },
+        {
+          "id": "pentest-pivoting-lesson-2",
+          "title": "SSH local and remote forwarding"
+        },
+        {
+          "id": "pentest-pivoting-lesson-3",
+          "title": "SOCKS use, verification and tunnel cleanup"
+        }
+      ],
+      "checkpoint": {
+        "question": "When is a tunnel properly cleaned up?",
+        "choices": [
+          "When the terminal is hidden",
+          "When the process/listener is stopped, routes/proxy settings are reverted and connectivity is verified",
+          "When the target is rebooted",
+          "When logs are deleted"
+        ],
+        "answer": 1,
+        "explanation": "A tunnel changes a network path. Cleanup includes stopping it and verifying routing and services returned to the intended state."
+      }
+    },
+    {
+      "id": "pentest-wireless",
+      "title": "Wireless assessment: 802.11, WPA, WPS and owned-hardware evil-twin lab",
+      "summary": "Assess your own AP and dedicated client using real Kali tools; compare SSID/BSSID, client roaming, security mode and rogue-AP indicators.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 18,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/wireless-assessment-evil-twin.md",
+      "tools": [
+        "iw",
+        "nmcli",
+        "airmon-ng",
+        "airodump-ng",
+        "aircrack-ng",
+        "hostapd",
+        "dnsmasq",
+        "Kismet",
+        "Wireshark"
+      ],
+      "sections": [
+        {
+          "id": "pentest-wireless-lesson-1",
+          "title": "802.11 frames, SSID/BSSID, channels and adapter modes"
+        },
+        {
+          "id": "pentest-wireless-lesson-2",
+          "title": "Owned-AP duplicate SSID, DHCP/DNS and client roaming"
+        },
+        {
+          "id": "pentest-wireless-lesson-3",
+          "title": "WPA2/WPA3, PMF, WPS, enterprise EAP and hardening"
+        }
+      ],
+      "checkpoint": {
+        "question": "Does copying a WPA2-Personal SSID by itself let a rogue AP impersonate the original secured AP?",
+        "choices": [
+          "Yes, the SSID is the password",
+          "No; the client must also negotiate compatible security and key material, and SSID equality alone is not authentication",
+          "Yes, all WPA2 clients automatically trust it",
+          "Only if the AP is hidden"
+        ],
+        "answer": 1,
+        "explanation": "SSID is a network name, not an authentication secret. A rogue AP cannot simply reproduce a secured network by copying the name."
+      }
+    },
+    {
+      "id": "pentest-reporting",
+      "title": "Professional reporting, remediation, retest and engagement closeout",
+      "summary": "Deliver a reproducible client report with impact, root cause, remediation, evidence integrity, retest status and residual risk.",
+      "stage": "specialist",
+      "career": "pentest",
+      "hours": 10,
+      "level": "Advanced",
+      "doc": "curriculum/pentest/reporting-and-retest.md",
+      "tools": [
+        "CVSS",
+        "NIST SP 800-115",
+        "Markdown",
+        "sha256sum"
+      ],
+      "sections": [
+        {
+          "id": "pentest-reporting-lesson-1",
+          "title": "Finding structure, evidence, severity and business impact"
+        },
+        {
+          "id": "pentest-reporting-lesson-2",
+          "title": "Root-cause remediation, exceptions and retest"
+        },
+        {
+          "id": "pentest-reporting-lesson-3",
+          "title": "Client-ready reporting, limitations and secure handover"
+        }
+      ],
+      "checkpoint": {
+        "question": "What should a retest report say when the original exploit no longer works but the root cause remains?",
+        "choices": [
+          "Mark fully fixed",
+          "Record that the original proof failed, investigate the control change, and state whether the underlying weakness remains",
+          "Delete the original finding",
+          "Claim a new vulnerability"
+        ],
+        "answer": 1,
+        "explanation": "A retest must evaluate the root cause and remaining exposure, not only whether one payload still works."
+      }
+    },
+    {
+      "id": "soc-operations",
+      "title": "SOC operations, alert triage, prioritisation and case management",
+      "summary": "Validate alerts, enrich context, build timelines, assess severity and create an evidence-led investigation record.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 10,
+      "level": "Foundation → Intermediate",
+      "doc": "curriculum/soc/soc-operations-triage.md",
+      "tools": [
+        "Wazuh",
+        "SIEM",
+        "ticketing",
+        "MITRE ATT&CK"
+      ],
+      "sections": [
+        {
+          "id": "soc-operations-lesson-1",
+          "title": "Alert validation, context and triage"
+        },
+        {
+          "id": "soc-operations-lesson-2",
+          "title": "Severity, escalation and case management"
+        },
+        {
+          "id": "soc-operations-lesson-3",
+          "title": "Correlation and evidence-led handoff"
+        }
+      ],
+      "checkpoint": {
+        "question": "What should an analyst do when an alert lacks sufficient context to establish impact?",
+        "choices": [
+          "Close it as false positive",
+          "Gather corroborating telemetry and document uncertainty before deciding severity",
+          "Delete the event",
+          "Immediately isolate every host"
+        ],
+        "answer": 1,
+        "explanation": "Triage should be evidence-led. Missing context is a reason to collect more data, not invent a conclusion."
+      }
+    },
+    {
+      "id": "soc-linux-telemetry",
+      "title": "Linux logs, journald, auditd and privilege monitoring",
+      "summary": "Investigate Linux authentication, sudo, file changes, audit records, service logs and telemetry gaps on a real endpoint.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 12,
+      "level": "Intermediate",
+      "doc": "curriculum/soc/linux-telemetry-auditd.md",
+      "tools": [
+        "journalctl",
+        "ausearch",
+        "aureport",
+        "rsyslog",
+        "auditd",
+        "last",
+        "ss"
+      ],
+      "sections": [
+        {
+          "id": "soc-linux-telemetry-lesson-1",
+          "title": "Linux log sources, timestamps, rotation and retention"
+        },
+        {
+          "id": "soc-linux-telemetry-lesson-2",
+          "title": "SSH authentication, sudo and file change telemetry"
+        },
+        {
+          "id": "soc-linux-telemetry-lesson-3",
+          "title": "Correlate identity, process and service events"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should an analyst normalize timestamps before correlating Linux and network events?",
+        "choices": [
+          "It makes logs shorter",
+          "Clock offsets and timezone differences can invert event order and break correlation",
+          "It changes the source event",
+          "It encrypts the log"
+        ],
+        "answer": 1,
+        "explanation": "A reliable timeline requires consistent time basis, timezone and clock-drift awareness."
+      }
+    },
+    {
+      "id": "soc-windows-sysmon",
+      "title": "Windows Event Logs, PowerShell logging and Sysmon",
+      "summary": "Collect and interpret Windows Security/Operational and Sysmon events, then reconstruct a process and logon timeline.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 14,
+      "level": "Intermediate",
+      "doc": "curriculum/soc/windows-event-logs-sysmon.md",
+      "tools": [
+        "Event Viewer",
+        "Get-WinEvent",
+        "wevtutil",
+        "Sysmon",
+        "Windows Event Forwarding"
+      ],
+      "sections": [
+        {
+          "id": "soc-windows-sysmon-lesson-1",
+          "title": "Security/System/PowerShell event channels"
+        },
+        {
+          "id": "soc-windows-sysmon-lesson-2",
+          "title": "Sysmon process, network, file and registry telemetry"
+        },
+        {
+          "id": "soc-windows-sysmon-lesson-3",
+          "title": "Build a process tree and validate telemetry coverage"
+        }
+      ],
+      "checkpoint": {
+        "question": "What does Sysmon contribute that a basic process list cannot provide retrospectively?",
+        "choices": [
+          "Historical event records with process context and configured telemetry",
+          "A password manager",
+          "A firewall policy",
+          "A domain controller"
+        ],
+        "answer": 0,
+        "explanation": "Sysmon writes detailed system activity to event logs, enabling later investigation when configured to collect the relevant event types."
+      }
+    },
+    {
+      "id": "soc-network-analysis",
+      "title": "Network detection and analysis with Wireshark, TShark and Zeek",
+      "summary": "Capture owned lab traffic, interpret protocol exchanges, use display filters and correlate Zeek metadata with PCAP evidence.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 16,
+      "level": "Intermediate → Advanced",
+      "doc": "curriculum/soc/network-traffic-analysis.md",
+      "tools": [
+        "Wireshark",
+        "tshark",
+        "tcpdump",
+        "Zeek"
+      ],
+      "sections": [
+        {
+          "id": "soc-network-analysis-lesson-1",
+          "title": "Capture planning, PCAP hashes and capture/display filters"
+        },
+        {
+          "id": "soc-network-analysis-lesson-2",
+          "title": "TCP/DNS/HTTP/TLS analysis with TShark and Wireshark"
+        },
+        {
+          "id": "soc-network-analysis-lesson-3",
+          "title": "Zeek logs and multi-source correlation"
+        }
+      ],
+      "checkpoint": {
+        "question": "What is the key difference between a capture filter and a display filter in Wireshark?",
+        "choices": [
+          "They are identical",
+          "A capture filter limits what is recorded; a display filter selects which captured packets are shown",
+          "Display filters modify packets",
+          "Capture filters decrypt TLS"
+        ],
+        "answer": 1,
+        "explanation": "Capture filters reduce collected traffic; display filters are applied after capture and do not change the PCAP."
+      }
+    },
+    {
+      "id": "soc-wazuh-siem",
+      "title": "SIEM architecture, Wazuh deployment, ingestion and investigations",
+      "summary": "Deploy a lab Wazuh stack, enrol owned endpoints, verify data ingestion, search events and tune detection rules.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 20,
+      "level": "Advanced",
+      "doc": "curriculum/soc/wazuh-siem-engineering.md",
+      "tools": [
+        "Wazuh agent",
+        "Wazuh manager",
+        "Wazuh indexer",
+        "Wazuh dashboard",
+        "OpenSearch"
+      ],
+      "sections": [
+        {
+          "id": "soc-wazuh-siem-lesson-1",
+          "title": "Manager/indexer/dashboard architecture and data flow"
+        },
+        {
+          "id": "soc-wazuh-siem-lesson-2",
+          "title": "Agent enrolment, decoders and event normalisation"
+        },
+        {
+          "id": "soc-wazuh-siem-lesson-3",
+          "title": "Search, correlation, data quality and rule health"
+        }
+      ],
+      "checkpoint": {
+        "question": "Which Wazuh component receives and normalises endpoint events before forwarding them to the indexer?",
+        "choices": [
+          "Dashboard",
+          "Manager",
+          "Browser",
+          "Kali package manager"
+        ],
+        "answer": 1,
+        "explanation": "Wazuh agents collect endpoint telemetry; the manager processes and normalises it; the indexer stores and supports searching."
+      }
+    },
+    {
+      "id": "soc-ids-suricata",
+      "title": "Network IDS/IPS engineering with Suricata and Snort",
+      "summary": "Analyse EVE JSON, understand signatures and sensor placement, test rules against PCAP and tune false positives.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 14,
+      "level": "Advanced",
+      "doc": "curriculum/soc/suricata-snort.md",
+      "tools": [
+        "Suricata",
+        "Snort",
+        "eve.json",
+        "jq",
+        "af-packet"
+      ],
+      "sections": [
+        {
+          "id": "soc-ids-suricata-lesson-1",
+          "title": "IDS/IPS modes and sensor placement"
+        },
+        {
+          "id": "soc-ids-suricata-lesson-2",
+          "title": "Suricata rules, EVE JSON and protocol events"
+        },
+        {
+          "id": "soc-ids-suricata-lesson-3",
+          "title": "Rule testing, false positives and coverage"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should a signature alert be validated against packet context?",
+        "choices": [
+          "All alerts are true positives",
+          "A signature match is an indicator that requires context, false-positive review and impact validation",
+          "The alert replaces packet evidence",
+          "PCAPs cannot be analysed"
+        ],
+        "answer": 1,
+        "explanation": "Signatures can match benign traffic; packet context and host/application evidence support an accurate conclusion."
+      }
+    },
+    {
+      "id": "soc-threat-hunting",
+      "title": "Threat intelligence, MITRE ATT&CK and hypothesis-driven hunting",
+      "summary": "Assess IOC confidence, map observed behaviour carefully, write hunting hypotheses and query actual endpoint/network telemetry.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 12,
+      "level": "Advanced",
+      "doc": "curriculum/soc/threat-intelligence-and-hunting.md",
+      "tools": [
+        "MITRE ATT&CK",
+        "MISP",
+        "OpenCTI",
+        "Wazuh",
+        "Zeek"
+      ],
+      "sections": [
+        {
+          "id": "soc-threat-hunting-lesson-1",
+          "title": "IOC quality, intelligence lifecycle and confidence"
+        },
+        {
+          "id": "soc-threat-hunting-lesson-2",
+          "title": "ATT&CK tactics/techniques and detection data sources"
+        },
+        {
+          "id": "soc-threat-hunting-lesson-3",
+          "title": "Hypothesis, query, pivots and hunt limitations"
+        }
+      ],
+      "checkpoint": {
+        "question": "What is the correct use of an ATT&CK technique mapping?",
+        "choices": [
+          "It proves an incident occurred",
+          "It provides a behavioural classification to structure analysis and detection, but evidence is still required",
+          "It replaces incident response",
+          "It is a severity score"
+        ],
+        "answer": 1,
+        "explanation": "ATT&CK provides a common behavioural vocabulary. It is not proof that a particular technique occurred."
+      }
+    },
+    {
+      "id": "soc-detection-engineering",
+      "title": "Detection engineering with Sigma, YARA and validation",
+      "summary": "Build and test log/file detections with accurate source fields, positive and benign test cases, versioning and rollback.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 16,
+      "level": "Advanced",
+      "doc": "curriculum/soc/sigma-yara-detection-engineering.md",
+      "tools": [
+        "Sigma",
+        "pySigma",
+        "YARA",
+        "Wazuh",
+        "Suricata"
+      ],
+      "sections": [
+        {
+          "id": "soc-detection-engineering-lesson-1",
+          "title": "Sigma logsource, field mapping and conditions"
+        },
+        {
+          "id": "soc-detection-engineering-lesson-2",
+          "title": "YARA strings, conditions and match interpretation"
+        },
+        {
+          "id": "soc-detection-engineering-lesson-3",
+          "title": "Unit tests, benign controls and deployment"
+        }
+      ],
+      "checkpoint": {
+        "question": "What should accompany a new detection rule before production deployment?",
+        "choices": [
+          "Only the rule name",
+          "Positive test data, benign negative tests, field mapping, expected false positives and rollback plan",
+          "A screenshot",
+          "A guessed ATT&CK ID"
+        ],
+        "answer": 1,
+        "explanation": "Detections should be tested on positive and benign cases and mapped to the actual log schema before production."
+      }
+    },
+    {
+      "id": "soc-dfir",
+      "title": "Digital forensics, evidence integrity and endpoint investigation",
+      "summary": "Preserve original evidence, hash working copies, build timelines and interpret host/disk/memory artefacts with limitations.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 16,
+      "level": "Advanced",
+      "doc": "curriculum/soc/digital-forensics-and-evidence.md",
+      "tools": [
+        "sha256sum",
+        "Autopsy",
+        "The Sleuth Kit",
+        "Volatility 3",
+        "EvtxECmd",
+        "python-evtx"
+      ],
+      "sections": [
+        {
+          "id": "soc-dfir-lesson-1",
+          "title": "Acquisition, hashes and chain of custody"
+        },
+        {
+          "id": "soc-dfir-lesson-2",
+          "title": "Timeline construction and artifact limitations"
+        },
+        {
+          "id": "soc-dfir-lesson-3",
+          "title": "Host triage, memory/disk evidence and defensible findings"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should forensic analysis be performed on a verified working copy?",
+        "choices": [
+          "To save disk space",
+          "To protect original evidence from accidental alteration and preserve integrity",
+          "To speed up hashing",
+          "To hide the analyst"
+        ],
+        "answer": 1,
+        "explanation": "Original evidence should be preserved; analysis is performed on verified copies with actions documented."
+      }
+    },
+    {
+      "id": "soc-malware-triage",
+      "title": "Malware triage and safe static analysis",
+      "summary": "Handle unknown files safely, inspect hashes/metadata/strings/imports and use YARA/capa without executing samples on Kali.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 12,
+      "level": "Advanced",
+      "doc": "curriculum/soc/malware-static-triage.md",
+      "tools": [
+        "file",
+        "sha256sum",
+        "strings",
+        "YARA",
+        "capa",
+        "readelf",
+        "objdump"
+      ],
+      "sections": [
+        {
+          "id": "soc-malware-triage-lesson-1",
+          "title": "Safe sample handling, hashes and provenance"
+        },
+        {
+          "id": "soc-malware-triage-lesson-2",
+          "title": "Static indicators, imports and file structure"
+        },
+        {
+          "id": "soc-malware-triage-lesson-3",
+          "title": "YARA/capa triage and escalation criteria"
+        }
+      ],
+      "checkpoint": {
+        "question": "What is the safest first-pass approach to an unknown executable?",
+        "choices": [
+          "Run it on Kali as root",
+          "Hash and identify it, inspect metadata and strings without executing it",
+          "Upload it to a public website without permission",
+          "Disable endpoint protection"
+        ],
+        "answer": 1,
+        "explanation": "Static triage avoids initial execution risk and builds provenance and indicators before any controlled dynamic analysis."
+      }
+    },
+    {
+      "id": "soc-incident-response",
+      "title": "Incident response, containment, recovery and communication",
+      "summary": "Apply NIST SP 800-61 Rev. 3 concepts to investigate, preserve evidence, contain, eradicate, recover and communicate.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 14,
+      "level": "Advanced",
+      "doc": "curriculum/soc/incident-response-nist-800-61r3.md",
+      "tools": [
+        "NIST SP 800-61 Rev. 3",
+        "Wazuh",
+        "Sysmon",
+        "Zeek",
+        "ticketing"
+      ],
+      "sections": [
+        {
+          "id": "soc-incident-response-lesson-1",
+          "title": "CSF 2.0-aligned preparation, detection and response"
+        },
+        {
+          "id": "soc-incident-response-lesson-2",
+          "title": "Containment choices, evidence preservation and eradication"
+        },
+        {
+          "id": "soc-incident-response-lesson-3",
+          "title": "Recovery validation, lessons learned and communication"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why should containment decisions consider business impact and evidence preservation together?",
+        "choices": [
+          "To delay action indefinitely",
+          "Because response can disrupt services or destroy volatile evidence if trade-offs are not assessed",
+          "Because evidence is irrelevant",
+          "Because containment is always a firewall rule"
+        ],
+        "answer": 1,
+        "explanation": "Incident response balances harm reduction, service continuity, obligations and evidence preservation."
+      }
+    },
+    {
+      "id": "soc-vulnerability-management",
+      "title": "Vulnerability management and end-to-end SOC capstone",
+      "summary": "Validate findings, prioritise by threat and asset context, then investigate telemetry generated by your own Pentest lab.",
+      "stage": "specialist",
+      "career": "soc",
+      "hours": 12,
+      "level": "Advanced",
+      "doc": "curriculum/soc/vulnerability-management-and-capstone.md",
+      "tools": [
+        "Nmap",
+        "Greenbone/OpenVAS",
+        "Wazuh",
+        "CVSS",
+        "CISA KEV"
+      ],
+      "sections": [
+        {
+          "id": "soc-vulnerability-management-lesson-1",
+          "title": "Asset inventory, scan validation and evidence"
+        },
+        {
+          "id": "soc-vulnerability-management-lesson-2",
+          "title": "Risk-based prioritisation and patch verification"
+        },
+        {
+          "id": "soc-vulnerability-management-lesson-3",
+          "title": "End-to-end SOC investigation of Pentest telemetry"
+        }
+      ],
+      "checkpoint": {
+        "question": "Why is CVSS alone insufficient for remediation prioritisation?",
+        "choices": [
+          "CVSS is not a score",
+          "Prioritisation must account for asset criticality, exposure, exploit evidence, known exploitation and compensating controls",
+          "CVSS is only for Windows",
+          "A higher CVSS is never serious"
+        ],
+        "answer": 1,
+        "explanation": "Risk decisions combine technical severity with actual business and threat context."
+      }
+    }
+  ],
+  "learner_contract": {
+    "lesson_format": [
+      "Learning outcomes",
+      "Concept explained from first principles",
+      "Technical model and terminology",
+      "Worked example",
+      "Real commands with every important option explained",
+      "Expected observations and interpretation limits",
+      "Guided practical exercise",
+      "Independent task",
+      "Controlled break/fix and repair",
+      "Defensive/SOC perspective",
+      "Knowledge check",
+      "Evidence and cleanup"
+    ],
+    "command_rule": "Do not paste a command blindly. Confirm the environment, target, interface, privileges and expected side effects. All commands are learner-run."
+  }
+}

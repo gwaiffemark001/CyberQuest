@@ -1,0 +1,30 @@
+name: CyberQuest Academy checks
+on:
+  push:
+    branches: [main, update]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate Python and shell sources
+        run: |
+          python -m compileall -q launcher.py tests labs
+          bash -n labs/linux-target/provision-lab.sh
+      - name: Run curriculum and wireless portal tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate application and curriculum contract
+        run: |
+          node --check app.js
+          node tests/test_app.js
+          node tests/test_curriculum.js

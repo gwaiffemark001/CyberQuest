@@ -1,0 +1,73 @@
+# SOC stack: Wazuh, Zeek, Suricata and real endpoint telemetry
+
+This is the defensive environment for the SOC career path. It should receive telemetry from the owned CyberQuest Linux/Windows targets and private lab traffic, not unrelated home/work devices.
+
+## Architecture
+
+A full deployment may use:
+- **Wazuh agents** on Linux/Windows endpoints to collect configured logs and security state.
+- **Wazuh manager** to receive agent events, decode/normalise them and apply detection rules.
+- **Wazuh indexer** to store and index events.
+- **Wazuh dashboard** for searches, alert review, endpoint inventory and configuration.
+
+Zeek provides structured network metadata such as connection, DNS, HTTP and TLS logs. Suricata provides IDS/IPS alerts and EVE JSON event records. Wireshark/TShark are used for packet-level investigation. These tools complement one another; none sees every event.
+
+## Resource planning
+
+A SIEM consumes more resources than the browser course. For a small lab, use a dedicated VM with at least 4 vCPU, 8–16 GB RAM and fast disk as a starting point. Actual Wazuh sizing depends on endpoint count, event rate, indexing/retention and enabled modules. Do not run a full SIEM, two Windows VMs and multiple target containers on a low-memory laptop at the same time. Start the SOC VM only when its modules require it.
+
+## Wazuh deployment
+
+Use the current official Wazuh quickstart and installation guide for a pinned version:
+https://documentation.wazuh.com/current/quickstart.html
+
+Before installation:
+1. choose the supported Wazuh version and record it;
+2. check system requirements;
+3. decide single-node evaluation versus distributed components;
+4. place dashboard/indexer/manager on the private lab management network;
+5. use the current certificate-generation procedure;
+6. keep credentials and generated keys outside Git;
+7. configure agents only on the CyberQuest lab endpoints.
+
+Do not copy an old install script from a random blog. Wazuh component versions should match the official compatibility guidance.
+
+## Verify the components
+
+On the relevant Wazuh server VM, inspect service states using the unit names documented for the installed version. From the dashboard, confirm the manager, indexer and agents are healthy. On the Linux endpoint, check the agent service and its journal. On Windows, confirm the Wazuh service and event collection.
+
+An agent reporting “active” does not prove useful event ingestion. Generate a harmless test event, find it in the manager/indexer and compare the raw event with the parsed fields.
+
+## Zeek on owned lab traffic
+
+Zeek may be run from a saved PCAP produced by your own lab. Check the installed version and syntax with zeek -h. A common offline workflow is to create a new evidence directory, enter it and run Zeek against a lab capture. Inspect connection, DNS, HTTP and TLS logs, then correlate the rows with the original PCAP.
+
+Do not capture an unrelated interface or network. Record which sensor/interface saw the traffic and what was outside visibility.
+
+## Suricata on owned lab traffic
+
+Suricata can analyse a saved PCAP without enabling inline blocking:
+
+~~~bash
+mkdir -p evidence/suricata
+suricata -r evidence/cq-local-traffic.pcap -l evidence/suricata
+jq -c 'select(.event_type == "alert")' evidence/suricata/eve.json
+~~~
+
+The command reads a local capture and writes derived events into the selected output directory. The PCAP may produce no alerts; that can be a valid result if the capture contains no traffic matching the installed ruleset. Do not infer that the network is secure from an empty alert file.
+
+## Use telemetry created by the Pentest path
+
+When a lesson runs an Nmap scan, web request, Linux permission change, Windows/AD test or wireless duplicate-SSID observation, collect the corresponding logs/PCAP and investigate them here. Record:
+- which source emitted the event;
+- which fields were actually present;
+- which rule or query matched;
+- what benign activity might look similar;
+- what telemetry was missing;
+- the finding, confidence and next action.
+
+Prepared datasets elsewhere in the repository are labelled as training examples. Do not describe them as events from your machine.
+
+## Cleanup and data handling
+
+Stop sensors and temporary captures when finished. Protect Wazuh credentials, certificates, agent keys, EVTX, PCAP and authentication logs. Never commit these secrets or personal/customer records to Git. Keep the SOC VM on the private network and shut it down when not in use.

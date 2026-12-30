@@ -1,0 +1,19 @@
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    container_name: cq-juice-shop
+    restart: "no"
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - cq-web-lab
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 180
+    mem_limit: 1500m
+    cpus: 1.5
+networks:
+  cq-web-lab:
+    internal: true
