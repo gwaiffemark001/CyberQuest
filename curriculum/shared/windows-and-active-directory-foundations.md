@@ -36,6 +36,12 @@ A Windows service has a service name, executable path, start configuration and l
 
 ## Lesson 1 — PowerShell objects, users, groups and NTFS ACLs
 
+### Command walkthrough — identify the Windows target and user token
+
+Run these commands inside CQ-WIN01 and record the actual hostname, user SID, groups and timezone before inspecting access control.
+
+
+
 ### 1.1 Confirm the Windows VM identity
 
 Open PowerShell on CQ-WIN01:

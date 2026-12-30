@@ -28,6 +28,12 @@ A **snapshot** records a VM state for rollback. Snapshot support and consistency
 
 ## Lesson 1 — Inspect virtualisation readiness and define the private network
 
+### Command walkthrough — check host capacity and libvirt readiness
+
+The following commands are read-only preflight checks. Record the actual CPU, memory, disk, KVM and libvirt state before defining a network or VM.
+
+
+
 ### 1.1 Check the Kali host
 
 ~~~bash
@@ -211,6 +217,20 @@ sudo virsh --connect qemu:///system domiflist cq-linux-target
 ~~~
 
 Start the guest from virt-manager or virsh and verify its baseline hostname, IP, services and expected user. The snapshot reverts changes made after the snapshot; it may also revert logs and configuration that you intended to preserve.
+
+### Guided practical — create, snapshot, change and restore one VM
+
+Complete this practical with cq-linux-target only:
+
+1. Verify the isolated network XML and the guest's single NIC.
+2. Create the clean-install snapshot only after the OS and normal user are ready.
+3. Boot the guest and record hostname, IP, route and service state.
+4. Provision the controlled lab script and capture the before-state hash.
+5. Complete the break/fix task and export the evidence before reverting.
+6. Shut down the guest and revert to clean-install.
+7. Boot again and prove that the VM returned to the expected hostname, account, network and service baseline.
+
+Use the exact virsh commands in Lesson 2. Do not delete the disk or redefine the network during this assessment.
 
 ## Lesson 3 — Container lifecycle and resource planning
 
