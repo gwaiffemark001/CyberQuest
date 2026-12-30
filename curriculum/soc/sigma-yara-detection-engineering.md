@@ -275,6 +275,21 @@ The Penetration Testing path creates known actions in a lab. Detection engineeri
 
 Store rule source, converter output, tool versions, test case hashes and actual results. Remove temporary evidence copies after recording them. Keep the shared sample files clearly labelled as benign training material. Do not deploy these marker rules to a production endpoint without review.
 
+
+
+## Execute the YARA positive/negative controls with the real engine
+
+The fixed CyberQuest marker samples let you prove that a YARA rule matches its intended benign positive and does not match a benign negative. From the repository root on the SOC Linux host, run:
+
+~~~bash
+python3 labs/soc/detection_validation.py \
+  --output evidence/soc/yara-validation.json
+~~~
+
+The runner invokes the installed YARA command-line engine against only the repository's fixed rule and two fixed training files. It fails when YARA is unavailable, the rule does not compile, the positive sample does not match, or the negative sample matches. It records the YARA version and SHA-256 hashes of the rule and samples. It does not claim malware coverage and does not scan arbitrary folders or endpoints.
+
+A successful result validates only this training rule and its two controls. Continue with at least two additional benign files, a boundary sample and an analyst review of possible false positives before proposing any production rule. The Sigma CLI exercise above remains separate: convert the Sigma rule to the target backend, inspect the generated query/field mapping and test it against the actual SIEM data.
+
 ## References
 
 - Sigma CLI installation and conversion: https://sigmahq.io/docs/guide/getting-started.html

@@ -40,9 +40,9 @@ The two paths are deliberately connected. Where it makes sense, the SOC lessons 
 - **Kali workstation:** your real dual-boot Kali installation and real Kali packages.
 - **Disposable Linux target VM:** a VM on a private host-only libvirt network; `labs/linux-target/vmctl.py` provides guarded preflight, create, start, graceful shutdown, snapshot, restore and explicitly confirmed destroy operations for the named Linux guest. It refuses unsupported hosts rather than simulating virtualization.
 - **Windows / Active Directory VMs:** Windows evaluation/licensed media you provide, on the isolated lab network.
-- **Local web targets:** OWASP Juice Shop and other intentionally vulnerable applications bound to loopback/private lab networks.
+- **Local web targets:** OWASP Juice Shop and other intentionally vulnerable applications bound to loopback/private lab networks; the pentest path includes a fixed, read-only local HTTP baseline, a guarded Nmap scanner for explicitly named lab VMs and hashed evidence.
 - **Wireless lab:** your own spare AP/router, dedicated monitor/AP-capable adapter and dedicated test client. Never practise against a neighbour, school, employer or public network.
-- **SOC stack:** endpoint agents, Wazuh SIEM, Zeek and Suricata collecting actual telemetry from your owned lab systems.
+- **SOC stack:** endpoint agents, Wazuh SIEM, Zeek and Suricata collecting actual telemetry from your owned lab systems; the SOC path includes offline schema/timestamp checks, pentest-to-Zeek request correlation and real YARA positive/negative validation.
 
 The Windows/Active Directory range uses `labs/windows-ad/create-vms.sh` with evaluation/licensed media you supply, then `labs/windows-ad/vmctl.py` for guarded start, graceful shutdown, snapshot, restore and explicitly confirmed per-VM deletion. It validates the shared non-forwarding network, guest NICs, UEFI/NVRAM, TPM for the Windows 11 client, loopback console and dedicated disks.
 
@@ -71,3 +71,20 @@ node --check app.js
 ```
 
 No training module is considered complete merely because a command was copied. Run it in the named environment, compare the result, write an evidence note and complete the checkpoint.
+
+## Scope-aware real assessment workflows
+
+The fixed loopback Juice Shop HTTP baseline remains a safe first exercise. The next step is the manifest-driven workflow:
+
+- `labs/pentest/engagement_scope.py` verifies the named engagement, written approval reference, UTC validity window, target networks, explicit exclusions, ports, methods and run limits.
+- `labs/pentest/authorized_web_assessment.py` executes a learner-authored HTTP request plan against approved web origins. It supports GET/HEAD/OPTIONS and, when explicitly permitted, POST/PUT/PATCH/DELETE, synthetic request bodies, test-only authentication values supplied through environment variables, and response evidence with secret/body redaction.
+- `labs/pentest/scoped_nmap_scan.py` uses Nmap against explicitly named, in-scope IP addresses and ports with bounded TCP-connect, light service/version or UDP profiles.
+- `labs/soc/case_triage.py` builds first-pass cases and short host/IP timelines from Wazuh, Suricata, Zeek, Sysmon, Windows Security, Linux authentication and auditd JSONL exports.
+- `labs/soc/engagement_correlation.py` correlates the manifest-driven PenTest request markers with Zeek HTTP observations.
+- `labs/wireless/deauth_lab_test.py` verifies one owned AP and one associated test client before an optional five-frame maximum resilience test.
+
+The request runner records what you actually sent and observed. It is not an automatic exploit generator. Use Burp/ZAP and the course worksheets to construct and manually validate SQL injection, XSS, BOLA/IDOR, SSRF, XXE, upload, CSRF, CORS and business-logic cases using synthetic identities and disposable records. Authenticated and state-changing requests are supported where the manifest explicitly grants them. DELETE has a separate destructive-operation approval gate.
+
+> “Reachability is a network fact; permission is an engagement decision.”
+
+The engagement manifest is a repeatable scope-control mechanism, not a replacement for written owner approval. No tool can make an out-of-scope system authorised.

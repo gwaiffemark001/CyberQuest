@@ -307,3 +307,18 @@ Keep the original PCAP unchanged. Store Zeek/TShark output in the working direct
 - TShark reference: https://www.wireshark.org/docs/man-pages/tshark.html
 - tcpdump manual: https://www.tcpdump.org/manpages/tcpdump.1.html
 - Zeek documentation: https://docs.zeek.org/
+
+
+## Practical — instrumented HTTP traffic and sensor coverage
+
+Start the loopback Juice Shop target and run the fixed Pentest HTTP baseline. Record the assessment ID printed in its JSON and Markdown report. The runner inserts a per-request marker into the HTTP User-Agent, not into a password or application record.
+
+Capture only your local lab traffic. Configure Zeek to write JSON logs and locate http.log. Search for the exact assessment ID:
+
+~~~bash
+grep -F 'CQ-RUN=ASSESSMENT_ID' http.log
+~~~
+
+Replace ASSESSMENT_ID with the 12-character value from the Pentest report. If Zeek logs are JSON, run the Pentest-to-SOC correlation utility documented in labs/soc/README.md. Compare the request count with the Zeek-observed count and explain each missing probe.
+
+This is a sensor-coverage exercise: a request marker in Zeek proves that the sensor recorded the request metadata. It does not prove that the application was vulnerable, that a response was successful or that every relevant packet was captured. A missing event may indicate loopback capture limitations, parser configuration, packet loss or log filtering. Preserve the PCAP and log hashes, and never present an unobserved request as a negative test result.
