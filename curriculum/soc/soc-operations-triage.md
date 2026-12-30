@@ -294,4 +294,29 @@ Using a new synthetic scenario or a known benign Pentest action, submit:
 - missing telemetry;
 - next action, decision owner and escalation path;
 - closure criteria and evidence retention plan.
+## Practical extension — build a triage case from multiple event sources
 
+Use `labs/soc/case_triage.py` to build an offline first-pass case set from your own exported JSONL records. Supported source labels are `wazuh`, `suricata`, `zeek-conn`, `zeek-dns`, `zeek-http`, `sysmon`, `windows-security`, `linux-auth` and `auditd`. Each input is one JSON object per line; Zeek and Suricata should be configured for JSON output. Do not pass raw EVTX, PCAP or a JSON array to this JSONL reader.
+
+Example with Windows and network data:
+
+~~~bash
+python3 labs/soc/case_triage.py \
+  --input windows-security=evidence/windows/security.jsonl \
+  --input sysmon=evidence/windows/sysmon.jsonl \
+  --input zeek-conn=evidence/zeek/conn.jsonl \
+  --input suricata=evidence/soc/eve.json \
+  --output evidence/soc/shift-triage.json
+~~~
+
+For Windows exports, build normalised JSONL records from selected event XML data rather than saving full rendered messages. A record may include `timestamp`, `host`, `event_code`, `user`, `source_ip`, `process` and `command_line`. The tool accepts common Windows Security/Sysmon field names and Linux journal JSON. For Linux, an SSH journal export can be created without modifying the endpoint:
+
+~~~bash
+journalctl --utc -u ssh --since "2 hours ago" --output=json > evidence/linux/ssh-auth.jsonl
+~~~
+
+On systems where the unit is named `sshd`, substitute that unit. Journal microsecond timestamps and common OpenSSH failed/accepted login messages are recognised. Use a copy in the analyst evidence folder, not the live log file.
+
+Default detections are intentionally transparent: high Wazuh level, high/medium Suricata severity, repeated authentication failures followed by success, Windows privileged group membership changes, and selected encoded/download-execution process patterns. Cases receive surrounding events from the same host or intersecting IP in a five-minute window. The timeline is investigative context; temporal proximity is not proof of causation. Each case includes confidence, rationale, related event IDs and next steps. Reports omit raw messages and full command lines and are written with owner-only permissions.
+
+The tool does not contain or remediate a host, block an address, disable an account, terminate a process or change firewall rules. The analyst must validate raw evidence, asset/identity context, clock synchronisation, sensor coverage and benign explanations, then follow the organisation's approval/escalation process. “No detections” means no match in this small selected rule set, not “no incident”.

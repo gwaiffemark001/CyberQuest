@@ -71,3 +71,20 @@ node --check app.js
 ```
 
 No training module is considered complete merely because a command was copied. Run it in the named environment, compare the result, write an evidence note and complete the checkpoint.
+
+## Scope-aware real assessment workflows
+
+The fixed loopback Juice Shop HTTP baseline remains a safe first exercise. The next step is the manifest-driven workflow:
+
+- `labs/pentest/engagement_scope.py` verifies the named engagement, written approval reference, UTC validity window, target networks, explicit exclusions, ports, methods and run limits.
+- `labs/pentest/authorized_web_assessment.py` executes a learner-authored HTTP request plan against approved web origins. It supports GET/HEAD/OPTIONS and, when explicitly permitted, POST/PUT/PATCH/DELETE, synthetic request bodies, test-only authentication values supplied through environment variables, and response evidence with secret/body redaction.
+- `labs/pentest/scoped_nmap_scan.py` uses Nmap against explicitly named, in-scope IP addresses and ports with bounded TCP-connect, light service/version or UDP profiles.
+- `labs/soc/case_triage.py` builds first-pass cases and short host/IP timelines from Wazuh, Suricata, Zeek, Sysmon, Windows Security, Linux authentication and auditd JSONL exports.
+- `labs/soc/engagement_correlation.py` correlates the manifest-driven PenTest request markers with Zeek HTTP observations.
+- `labs/wireless/deauth_lab_test.py` verifies one owned AP and one associated test client before an optional five-frame maximum resilience test.
+
+The request runner records what you actually sent and observed. It is not an automatic exploit generator. Use Burp/ZAP and the course worksheets to construct and manually validate SQL injection, XSS, BOLA/IDOR, SSRF, XXE, upload, CSRF, CORS and business-logic cases using synthetic identities and disposable records. Authenticated and state-changing requests are supported where the manifest explicitly grants them. DELETE has a separate destructive-operation approval gate.
+
+> “Reachability is a network fact; permission is an engagement decision.”
+
+The engagement manifest is a repeatable scope-control mechanism, not a replacement for written owner approval. No tool can make an out-of-scope system authorised.

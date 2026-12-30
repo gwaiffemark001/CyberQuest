@@ -163,3 +163,42 @@ python3 labs/soc/detection_validation.py \
 ~~~
 
 This invokes YARA against only the fixed CyberQuest training assets. It reports the engine version and rule/sample hashes, and fails if the positive marker does not match or the benign negative also matches. Missing YARA is reported as a prerequisite failure rather than simulated success. The result validates this small training rule only; it is not evidence of malware coverage or production readiness.
+## Cross-source SOC case triage
+
+`case_triage.py` is an offline, analyst-facing first-pass case builder for JSONL exports from Wazuh, Suricata EVE, Zeek conn/dns/http, Sysmon, Windows Security, Linux authentication and auditd. It normalises useful metadata, applies explicit training heuristics, and adds nearby events from the same host or an intersecting network address to a five-minute investigation timeline.
+
+Example (only include exports that exist in your lab):
+
+```bash
+python3 labs/soc/case_triage.py \
+  --input wazuh=evidence/soc/wazuh-alerts.jsonl \
+  --input suricata=evidence/soc/eve.json \
+  --input zeek-conn=evidence/zeek/conn.jsonl \
+  --input zeek-dns=evidence/zeek/dns.jsonl \
+  --input zeek-http=evidence/zeek/http.jsonl \
+  --input sysmon=evidence/windows/sysmon.jsonl \
+  --input windows-security=evidence/windows/security.jsonl \
+  --input linux-auth=evidence/linux/ssh-auth.jsonl \
+  --input auditd=evidence/linux/auditd.jsonl \
+  --output evidence/soc/shift-triage.json
+```
+
+Inputs are JSON Lines (one JSON object per line); Zeek must be configured/exported in JSON mode and Suricata EVE must be in JSON Lines format. Export Windows events into normalised JSON Lines with timestamp, host, event_code, user, source_ip, process and command_line fields. Linux journal JSON is accepted, including OpenSSH messages and journal microsecond timestamps. Wazuh exports should preserve `@timestamp`, `agent.name`, `rule.level`, `rule.id`, `data.srcip` and identity fields.
+
+The default training heuristics create review cases for Wazuh rule levels 10+, Suricata alert severity 1–2, three or more authentication failures followed by success for the same host/account/source within ten minutes, Windows privileged-group membership events, and selected process command-line patterns. The JSON case records include source file hashes, event IDs, timeline metadata, priority, confidence, rationale and analyst next steps. Full messages and command lines are not copied into the report.
+
+The five-minute host/IP correlation is context, not proof of causation. A case is a hypothesis for an analyst to validate against raw source records, asset criticality, time zones, collection health and benign explanations. The tool never isolates a host, blocks an address, disables an account, kills a process or modifies source evidence. Reports are created with owner-only permissions.
+
+## Correlate authorised PenTest activity with Zeek
+
+The original `pentest_correlation.py` correlates the legacy loopback baseline. For an authorised manifest-driven assessment (schema 2), use:
+
+```bash
+python3 labs/soc/engagement_correlation.py \
+  --assessment evidence/pentest-web/authorised-web-RUN.json \
+  --zeek evidence/zeek/http.jsonl \
+  --output evidence/soc/authorised-web-correlation.json \
+  --window-seconds 120
+```
+
+Replace the example assessment filename with the actual report name printed by the web runner. The correlation checks run/probe markers, HTTP method/path, pinned destination addresses/port and timestamps. It stores only match counts and report hashes, not raw Zeek records, UIDs, addresses, user-agent values, cookies or bodies. A missing Zeek row means the sensor did not provide matching visibility; it is not proof that the HTTP request never happened.

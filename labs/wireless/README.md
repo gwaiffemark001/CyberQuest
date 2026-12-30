@@ -172,3 +172,24 @@ The secure lab AP profiles are templates, not ready-to-run credentials:
 - configs/hostapd-wpa2-wpa3-transition.conf.example — transition mode for comparing client negotiation.
 
 Copy the chosen template outside the repository, replace the passphrase placeholder with a unique synthetic lab-only value, set owner-only permissions, and never commit the edited copy. The curriculum includes the bounded BSSID/channel handshake capture, offline synthetic WPA2 audit, WPA3/PMF comparison, passive WPS inspection and full cleanup procedure. No forced deauthentication or WPS PIN guessing is required.
+## Optional owned-AP management-frame resilience test
+
+The default wireless practical compares BSSID selection and natural roaming. It does not send management frames. For the separate resilience exercise, `deauth_lab_test.py` first verifies that the named interface is in monitor mode and that one exact AP BSSID/SSID/channel and one exact associated test-client MAC are visible in a short, BSSID-filtered capture.
+
+Verification only (no frames sent):
+
+```bash
+python3 labs/wireless/deauth_lab_test.py \
+  --interface wlan2mon \
+  --bssid 02:11:22:33:44:55 \
+  --client 02:aa:bb:cc:dd:ee \
+  --ssid CQ-OWNED-LAB \
+  --channel 6 \
+  --packets 3 \
+  --confirm-owned-ap \
+  --output evidence/wireless/deauth-resilience.json
+```
+
+Only after confirming both devices are yours and that a brief disconnect is acceptable, repeat with `--execute --confirm-owned-ap --confirm-client-impact`. The frame count is capped at five and the command always names the one AP and one test client. Broadcast/wildcard-client modes and unlimited bursts are not implemented. A successful command does not prove the client disconnected: observe client connectivity, AP/controller logs and PMF negotiation, then restore managed mode and reconnect the client.
+
+**CAUTION:** this is a deliberate, brief denial-of-service effect against the single test client. Do not run it against a shared, production, neighbouring or third-party network, or when any other client could be affected. WPA3/PMF-protected clients may reject unprotected deauthentication frames; record that as a resilience observation rather than attempting to bypass PMF.

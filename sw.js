@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyberquest-academy-2026-12-v7";
+const CACHE_NAME = "cyberquest-academy-2026-12-v8";
 const APP_FILES = [
   "./app.js",
   "./curriculum/pentest/credential-security.md",
@@ -52,6 +52,16 @@ const APP_FILES = [
   "./labs/linux-target/README.md",
   "./labs/linux-target/vmctl.py",
   "./labs/pentest/REPORT_TEMPLATE.md",
+  "./labs/pentest/engagement_scope.py",
+  "./labs/pentest/authorized_web_assessment.py",
+  "./labs/pentest/scoped_nmap_scan.py",
+  "./labs/pentest/examples/README.md",
+  "./labs/pentest/examples/engagement-scope.example.json",
+  "./labs/pentest/examples/juice-shop-login-body.synthetic.json",
+  "./labs/pentest/examples/juice-shop-request-plan.example.json",
+  "./labs/soc/case_triage.py",
+  "./labs/soc/engagement_correlation.py",
+  "./labs/wireless/deauth_lab_test.py",
   "./labs/pentest/README.md",
   "./labs/pentest/web_assessment.py",
   "./labs/pentest/nmap_lab_scan.py",
