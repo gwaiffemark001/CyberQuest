@@ -1,102 +1,37 @@
-const assert = require("node:assert/strict");
-const { execFileSync, spawnSync } = require("node:child_process");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const path = require("node:path");
-const os = require("node:os");
-const root = path.resolve(__dirname, "..");
-const window = {};
-const context = vm.createContext({ window, console });
-for (const file of ["course.js", "academy-curriculum.js", "python-curriculum.js"]) {
-  vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const root=path.resolve(__dirname,"..");
+const data=JSON.parse(fs.readFileSync(path.join(root,"data/curriculum.json"),"utf8"));
+
+assert.deepEqual(data.paths.map(p=>p.id),["pentest","soc"]);
+assert.equal(data.modules.length,33);
+assert.equal(data.shared_foundation_ids.length,9);
+assert.deepEqual(data.paths.map(p=>p.modules.length),[21,21]);
+
+const ids=new Set(data.modules.map(m=>m.id));
+assert.equal(ids.size,data.modules.length);
+const foundations=new Set(data.shared_foundation_ids);
+for(const pathInfo of data.paths){
+  assert.ok(foundations.size>0);
+  assert.ok([...foundations].every(id=>pathInfo.modules.includes(id)));
+  assert.ok(pathInfo.modules.every(id=>ids.has(id)));
 }
-const modules = window.COURSE_MODULES;
-assert.equal(modules.length, 26, "Expected 10 original modules plus 15 academy paths plus Python path");
-assert.equal(window.ACADEMY_PATHS.length, 15);
-assert.ok(window.ACADEMY_GLOSSARY.length >= 70, "Glossary should have broad baseline coverage");
-const ids = new Set();
-const positions = new Map(modules.map((module, index) => [module.id, index]));
-let lessonCount = 0;
-for (const module of modules) {
-  assert.ok(!ids.has(module.id), `Duplicate module id ${module.id}`);
-  ids.add(module.id);
-  assert.ok(module.title && module.overview && module.practice && module.question && module.options?.length >= 2);
-  assert.ok(Number.isInteger(module.answer) && module.answer >= 0 && module.answer < module.options.length);
-  assert.ok(Array.isArray(module.lessons) && module.lessons.length > 0);
-  for (const prerequisite of module.prerequisites || []) {
-    assert.ok(positions.has(prerequisite), `${module.id} has missing prerequisite ${prerequisite}`);
-    assert.ok(positions.get(prerequisite) < positions.get(module.id), `${module.id} appears before prerequisite ${prerequisite}`);
+for(const module of data.modules){
+  assert.ok(module.summary && module.summary.length>20,module.id+" missing summary");
+  assert.equal(module.sections.length,3,module.id+" must have three lessons");
+  assert.ok((ROOT => fs.existsSync(path.join(root,ROOT)))(module.doc),module.doc);
+  const doc=fs.readFileSync(path.join(root,module.doc),"utf8");
+  assert.ok(doc.length>2500,module.id+" lesson content too short");
+  for(const required of ["Learning outcomes","Technical model","Lesson 1","Lesson 2","Lesson 3","Command walkthrough","Guided practical","Independent task","Defensive","Evidence","cleanup"]){
+    assert.ok(doc.toLowerCase().includes(required.toLowerCase()),module.id+" missing "+required);
   }
-  for (const lesson of module.lessons) {
-    lessonCount += 1;
-    assert.ok(lesson.title && (lesson.body || lesson.layers?.simple));
-    if (lesson.layers) for (const level of ["simple", "technical", "professional", "advanced"]) {
-      assert.ok(typeof lesson.layers?.[level] === "string" && lesson.layers[level].length > 20, `${module.id}/${lesson.title} missing ${level} layer`);
-    }
-  }
+  const q=module.checkpoint;
+  assert.ok(q.choices.length>=4);
+  assert.ok(q.answer>=0&&q.answer<q.choices.length);
+  assert.ok(q.explanation.length>20);
 }
-const python = modules.find((item) => item.id === "path-python-security");
-assert.ok(python.coverage.length >= 40);
-assert.ok(python.projects.length >= 8);
-const pythonExamples = modules.flatMap((module) => module.lessons
-  .map((lesson) => ({ module, lesson, example: lesson.example }))
-  .filter(({ example }) => example?.script?.language === "python"));
-assert.ok(pythonExamples.length >= 14, "Code-focused Python lessons should provide complete runnable examples.");
-const bashExamples = modules.flatMap((module) => module.lessons
-  .map((lesson) => ({ module, lesson, example: lesson.example }))
-  .filter(({ example }) => example?.script?.language === "bash"));
-assert.ok(bashExamples.length >= 2, "Code-focused Linux lessons should provide complete runnable shell examples.");
-const powershellExamples = modules.flatMap((module) => module.lessons
-  .map((lesson) => ({ module, lesson, example: lesson.example }))
-  .filter(({ example }) => example?.script?.language === "powershell"));
-const exampleRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cyberquest-worked-examples-"));
-try {
-  for (const { module, lesson, example } of [...pythonExamples, ...bashExamples]) {
-    const directory = path.join(exampleRoot, `${module.id}-${lesson.title.replace(/[^a-z0-9]+/gi, "-")}`);
-    fs.mkdirSync(directory, { recursive: true });
-    for (const file of example.files || []) {
-      const destination = path.join(directory, file.path);
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.writeFileSync(destination, file.content, "utf8");
-    }
-    const scriptPath = path.join(directory, example.script.path);
-    fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
-    fs.writeFileSync(scriptPath, example.script.content, "utf8");
-    const interpreter = example.script.language === "python" ? "python3" : "bash";
-    const output = execFileSync(interpreter, [scriptPath], { cwd: directory, encoding: "utf8", timeout: 5000 });
-    assert.equal(output.trimEnd(), example.output.trimEnd(), `${module.id}/${lesson.title} output should match its example.`);
-    for (const artifact of example.artifacts || []) {
-      const artifactPath = path.join(directory, artifact.path);
-      assert.equal(fs.readFileSync(artifactPath, "utf8"), artifact.content, `${module.id}/${lesson.title} should create ${artifact.path}.`);
-    }
-  }
-  let powershellUnavailable = false;
-  for (const { module, lesson, example } of powershellExamples) {
-    const directory = path.join(exampleRoot, `${module.id}-${lesson.title.replace(/[^a-z0-9]+/gi, "-")}`);
-    fs.mkdirSync(directory, { recursive: true });
-    for (const file of example.files || []) {
-      const destination = path.join(directory, file.path);
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.writeFileSync(destination, file.content, "utf8");
-    }
-    const scriptPath = path.join(directory, example.script.path);
-    fs.writeFileSync(scriptPath, example.script.content, "utf8");
-    const executable = process.platform === "win32" ? "powershell.exe" : "pwsh";
-    const result = spawnSync(executable, ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", scriptPath], {
-      cwd: directory, encoding: "utf8", timeout: 5000
-    });
-    if (result.error?.code === "ENOENT") {
-      powershellUnavailable = true;
-      continue;
-    }
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, `${module.id}/${lesson.title} PowerShell example should exit successfully.`);
-    assert.equal(result.stdout.trimEnd(), example.output.trimEnd(), `${module.id}/${lesson.title} PowerShell output should match.`);
-  }
-  if (powershellExamples.length && powershellUnavailable) {
-    console.log("PowerShell examples not executed: PowerShell is unavailable in this environment.");
-  }
-} finally {
-  fs.rmSync(exampleRoot, { recursive: true, force: true });
-}
-console.log(`Curriculum checks passed: ${modules.length} paths, ${lessonCount} lessons, ${window.ACADEMY_GLOSSARY.length} glossary terms.`);
+assert.ok(!JSON.stringify(data).toLowerCase().includes("core-operator-career"));
+assert.ok(!JSON.stringify(data).toLowerCase().includes("purple-team-path"));
+console.log("Curriculum checks passed: two paths, nine shared foundations, 33 modules and 99 lesson sections.");

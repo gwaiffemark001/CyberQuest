@@ -7,6 +7,7 @@ $ErrorActionPreference = "Stop"
 Import-Module ActiveDirectory
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $domain = Get-ADDomain
+
 Get-ADUser -Filter * -Properties Enabled,LastLogonDate,PasswordNeverExpires,PasswordNotRequired,AdminCount,ServicePrincipalName,whenCreated |
     Select-Object SamAccountName,Enabled,LastLogonDate,PasswordNeverExpires,PasswordNotRequired,AdminCount,ServicePrincipalName,whenCreated |
     Export-Csv -NoTypeInformation -Encoding UTF8 -Path (Join-Path $OutputDirectory "users.csv")
@@ -16,6 +17,7 @@ Get-ADGroup -Filter * -Properties GroupScope,GroupCategory |
 Get-ADComputer -Filter * -Properties Enabled,OperatingSystem,LastLogonDate |
     Select-Object Name,Enabled,OperatingSystem,LastLogonDate |
     Export-Csv -NoTypeInformation -Encoding UTF8 -Path (Join-Path $OutputDirectory "computers.csv")
+
 $privilegedGroups = @("Domain Admins", "Enterprise Admins", "Schema Admins")
 $privileged = foreach ($groupName in $privilegedGroups) {
     Get-ADGroupMember -Identity $groupName -Recursive |

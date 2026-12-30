@@ -36,11 +36,22 @@ foreach ($account in $accounts) {
     if (-not $existing) {
         $password = Read-Host "Set a unique temporary password for $($account.Sam)" -AsSecureString
         if ($password.Length -lt 15) { throw "Use an initial password with at least 15 characters." }
-        New-ADUser -Name "$($account.Given) $($account.Surname)" -GivenName $account.Given -Surname $account.Surname -SamAccountName $account.Sam -UserPrincipalName "$($account.Sam)@$($domain.DNSRoot)" -Path $account.Path -AccountPassword $password -Enabled $true -ChangePasswordAtLogon $true
+        $newUser = @{
+            Name = "$($account.Given) $($account.Surname)"
+            GivenName = $account.Given
+            Surname = $account.Surname
+            SamAccountName = $account.Sam
+            UserPrincipalName = "$($account.Sam)@$($domain.DNSRoot)"
+            Path = $account.Path
+            AccountPassword = $password
+            Enabled = $true
+            ChangePasswordAtLogon = $true
+        }
+        New-ADUser @newUser
     }
     Add-ADGroupMember -Identity $account.Group -Members $account.Sam -ErrorAction SilentlyContinue
 }
 Write-Host "Created the CyberQuest practice OUs, fictional users and groups."
-Write-Host "No sample account is a Domain Admin. Passwords were typed interactively and are not stored in this repository."
+Write-Host "No sample account is a Domain Admin. Passwords are entered interactively and never saved in this repository."
 Write-Host "Workstations OU: $workstationsOu"
 Write-Host "Servers OU: $serversOu"

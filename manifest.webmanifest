@@ -1,9 +1,9 @@
 {
   "name": "CyberQuest Professional Academy",
   "short_name": "CyberQuest",
-  "description": "Offline-first Core Operator Skills, Penetration Tester and SOC Analyst learning paths with real commands and isolated labs.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0b1110",
-  "theme_color": "#0b1110"
+  "background_color": "#0b1118",
+  "theme_color": "#0b1118",
+  "description": "Two guided cybersecurity career paths with real Kali commands and practical labs."
 }
