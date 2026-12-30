@@ -158,3 +158,7 @@ Replace the interface placeholder with the same interface used above. Confirm th
 ## Evidence template
 
 Record the test date/time and timezone, AP owner/model/firmware, primary and duplicate BSSID, SSID, channel/band, adapter model/driver, AP/monitor interfaces, test-client identity, security mode, PMF/WPS state, DHCP lease, DNS result, selected BSSID, form request method/content type and HTTP status (with dummy values redacted), detections, cleanup and restoration checks. Never store any real password or token.
+
+## Owned-adapter monitor mode and BSSID capture
+
+The wireless curriculum includes a step-by-step dedicated-adapter practical for checking monitor-mode support, regulatory state, capturing only the named owned AP/BSSID/channel, inspecting beacon/RSN/WPS advertisement, observing client association and restoring managed mode. It does not require forced deauthentication or WPS PIN guessing.
