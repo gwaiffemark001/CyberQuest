@@ -162,3 +162,13 @@ Record the test date/time and timezone, AP owner/model/firmware, primary and dup
 ## Owned-adapter monitor mode and BSSID capture
 
 The wireless curriculum includes a step-by-step dedicated-adapter practical for checking monitor-mode support, regulatory state, capturing only the named owned AP/BSSID/channel, inspecting beacon/RSN/WPS advertisement, observing client association and restoring managed mode. It does not require forced deauthentication or WPS PIN guessing.
+
+
+## WPA2, WPA3 and transition-mode profiles
+
+The secure lab AP profiles are templates, not ready-to-run credentials:
+- configs/hostapd-wpa2-lab.conf.example — WPA2-Personal with CCMP.
+- configs/hostapd-wpa3-lab.conf.example — SAE-only with PMF required.
+- configs/hostapd-wpa2-wpa3-transition.conf.example — transition mode for comparing client negotiation.
+
+Copy the chosen template outside the repository, replace the passphrase placeholder with a unique synthetic lab-only value, set owner-only permissions, and never commit the edited copy. The curriculum includes the bounded BSSID/channel handshake capture, offline synthetic WPA2 audit, WPA3/PMF comparison, passive WPS inspection and full cleanup procedure. No forced deauthentication or WPS PIN guessing is required.
