@@ -6,15 +6,21 @@ import html
 import hmac
 import json
 import os
+import ipaddress
+import subprocess
 import secrets
 import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlparse
+from pathlib import Path
 
 HOST = "0.0.0.0" if os.environ.get("CQ_LAB_CONTAINER") == "1" else "127.0.0.1"
 PORT = int(os.environ.get("CQ_LAB_PORT", "8088"))
+LAB_FIXTURES = Path(__file__).resolve().parent / "fixtures"
+PUBLIC_FIXTURES = LAB_FIXTURES / "public"
+UPLOADS: dict[str, tuple[str, bytes]] = {}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY, username TEXT NOT NULL, department TEXT NOT NULL, owner TEXT NOT NULL, note TEXT NOT NULL);
@@ -98,7 +104,35 @@ class Handler(BaseHTTPRequestHandler):
         if length < 0 or length > 4096:
             self.send_html(page("Bad request", "<h1>Request too large</h1>"), 413)
             return
-        form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"), keep_blank_values=True)
+        raw_body = self.rfile.read(length)
+        if parsed.path in {"/lab/upload", "/fixed/upload"}:
+            if not raw_body or len(raw_body) > 2048:
+                self.send_html(page("Upload rejected", "<h1>Upload size is not accepted</h1>"), 413)
+                return
+            upload_name = parse_qs(parsed.query, keep_blank_values=True).get("name", ["training.txt"])[0]
+            upload_name = os.path.basename(upload_name)[:80]
+            media_type = self.headers.get("Content-Type", "application/octet-stream").split(";", 1)[0].lower()
+            if not upload_name:
+                self.send_html(page("Upload rejected", "<h1>A file name is required</h1>"), 400)
+                return
+            if parsed.path == "/fixed/upload":
+                if not upload_name.endswith(".txt") or media_type != "text/plain":
+                    self.send_html(page("Upload rejected", "<h1>Only text/plain .txt fixtures are accepted</h1>"), 415)
+                    return
+                try:
+                    raw_body.decode("utf-8", "strict")
+                except UnicodeDecodeError:
+                    self.send_html(page("Upload rejected", "<h1>File must be UTF-8 text</h1>"), 415)
+                    return
+                if b"\\x00" in raw_body:
+                    self.send_html(page("Upload rejected", "<h1>Binary content is not accepted</h1>"), 415)
+                    return
+            # The vulnerable route trusts the client-declared MIME type.
+            # Both routes keep the bytes in memory, outside executable paths.
+            UPLOADS[upload_name] = (media_type, raw_body)
+            self.send_html(page("Upload result", "<h1>Upload stored in memory</h1><p>Name: <code>" + html.escape(upload_name) + "</code></p><p>Declared content type: <code>" + html.escape(media_type) + "</code></p><p>Byte count: " + str(len(raw_body)) + "</p><p>The lab never executes or serves uploaded bytes as active content.</p>"))
+            return
+        form = parse_qs(raw_body.decode("utf-8", "replace"), keep_blank_values=True)
         if parsed.path == "/training/login":
             username = form.get("username", [""])[0][:64]
             password = form.get("password", [""])[0][:128]
@@ -148,6 +182,9 @@ class Handler(BaseHTTPRequestHandler):
 <section><h2>Challenge 3 — HTML injection / XSS context</h2><p>Enter HTML into the training preview. The preview is placed in a sandboxed iframe with scripts and network resources disabled; this demonstrates context handling without executing learner-supplied script.</p><form action="/lab/reflect"><label>Preview content <input name="name" value="Hello training team"></label><button>Preview in sandbox</button></form><p><a href="/fixed/reflect?name=Hello%20training%20team">Compare escaped output</a></p></section>
 <section><h2>Challenge 4 — Debug information disclosure</h2><p><a href="/lab/debug">Inspect the simulated debug response</a> · <a href="/fixed/debug">Inspect the fixed response</a></p></section>
 <section><h2>Challenge 5 — Internal service topology</h2><p><a href="/lab/topology">View the local topology and internal records service result</a>.</p></section>
+<section><h2>Challenge 6 — File path traversal</h2><p><a href="/lab/file?name=notice.txt">Open the public fixture</a> · <a href="/fixed/file?name=notice.txt">Open the fixed file route</a>. Try changing the file parameter to ../internal/marker.txt.</p></section>
+<section><h2>Challenge 7 — File upload validation</h2><p>POST a harmless text fixture to /lab/upload and compare /fixed/upload. Uploaded data remains in memory and is never executed.</p></section>
+<section><h2>Challenge 8 — OS command injection</h2><p>This endpoint is enabled only inside the locked-down Office Network container. It is not available when the app runs directly on your Kali host. The range container runs unprivileged, read-only and without external networking.</p><p><a href="/lab/command?host=127.0.0.1">Open vulnerable command example</a> · <a href="/fixed/command?host=127.0.0.1">Open fixed comparison</a></p></section>
 <p><small>Use this target only for CyberQuest exercises. Stop it when finished. Resetting the process recreates the synthetic database.</small></p>"""
             self.send_html(page("Home", content))
             return
@@ -211,6 +248,67 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/fixed/reflect":
             supplied = value("name", "")
             self.send_html(page("Escaped output", "<h1>Escaped text</h1><p>The value is encoded for an HTML text context and is displayed as text.</p><pre>" + html.escape(supplied) + "</pre><a href='/'>Back</a>"))
+            return
+        if parsed.path == "/lab/file":
+            name = value("name", "notice.txt")
+            candidate = (PUBLIC_FIXTURES / name).resolve()
+            # The intentionally vulnerable route allows traversal from public/ to
+            # another synthetic fixture directory, but never outside LAB_FIXTURES.
+            if LAB_FIXTURES not in candidate.parents or not candidate.is_file():
+                self.send_html(page("File not found", "<h1>Training fixture not found</h1>"), 404)
+                return
+            try:
+                contents = candidate.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                self.send_html(page("File unavailable", "<h1>Training fixture is not readable text</h1>"), 415)
+                return
+            self.send_html(page("Vulnerable file path", "<h1>Path traversal demonstration</h1><p>The file path was joined to the public directory without enforcing that it remains inside that directory.</p><p>Requested: <code>" + html.escape(name) + "</code></p><pre>" + html.escape(contents) + "</pre>"))
+            return
+        if parsed.path == "/fixed/file":
+            name = value("name", "notice.txt")
+            allowed = {"notice.txt", "policy.txt"}
+            if name not in allowed:
+                self.send_html(page("File denied", "<h1>File identifier not allowed</h1>"), 403)
+                return
+            candidate = (PUBLIC_FIXTURES / name).resolve()
+            if PUBLIC_FIXTURES.resolve() not in candidate.parents or not candidate.is_file():
+                self.send_html(page("File not found", "<h1>Training fixture not found</h1>"), 404)
+                return
+            self.send_html(page("Fixed file route", "<h1>Allow-listed file</h1><pre>" + html.escape(candidate.read_text(encoding="utf-8")) + "</pre>"))
+            return
+        if parsed.path == "/lab/upload-result":
+            name = value("name", "training.txt")
+            entry = UPLOADS.get(os.path.basename(name))
+            if not entry:
+                self.send_html(page("Upload not found", "<h1>Upload not found</h1>"), 404)
+                return
+            media_type, data = entry
+            self.send_html(page("Upload metadata", "<h1>Stored upload metadata</h1><p>Declared media type: <code>" + html.escape(media_type) + "</code></p><p>Bytes: " + str(len(data)) + "</p><pre>" + html.escape(data[:512].decode("utf-8", "replace")) + "</pre><p>Content is escaped and never executed.</p>"))
+            return
+        if parsed.path == "/lab/command":
+            if os.environ.get("CQ_LAB_CONTAINER") != "1":
+                self.send_html(page("Disabled", "<h1>Command-injection endpoint disabled</h1><p>Start the isolated Office Network container range to enable this lesson.</p>"), 404)
+                return
+            host = value("host", "127.0.0.1")[:120]
+            # Deliberately unsafe shell concatenation, confined to the unprivileged,
+            # read-only, internal-only training container. Never expose this route on host mode.
+            command = "printf 'Checked host: %s\\n' " + host
+            try:
+                result = subprocess.run(command, shell=True, cwd=str(LAB_FIXTURES), env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=2, check=False)
+            except subprocess.TimeoutExpired:
+                self.send_html(page("Command timed out", "<h1>Lab command timed out</h1>"), 504)
+                return
+            output = (result.stdout + result.stderr)[:2000]
+            self.send_html(page("Vulnerable command invocation", "<h1>Shell command concatenation</h1><p>The application concatenated the supplied value into a shell command. This route is available only in the isolated container range.</p><p>Exit code: " + str(result.returncode) + "</p><pre>" + html.escape(output) + "</pre>"))
+            return
+        if parsed.path == "/fixed/command":
+            host = value("host", "127.0.0.1")[:120]
+            try:
+                canonical = str(ipaddress.ip_address(host))
+            except ValueError:
+                self.send_html(page("Invalid input", "<h1>A literal IP address is required</h1><p>Shell metacharacters are rejected before the value is used.</p>"), 400)
+                return
+            self.send_html(page("Fixed command invocation", "<h1>Validated input</h1><p>The application parsed the value as an IP address and did not build a shell command.</p><pre>" + html.escape(canonical) + "</pre>"))
             return
         if parsed.path == "/lab/debug":
             self.send_html(page("Debug disclosure", "<h1>Simulated debug information</h1><p>This training response intentionally reveals non-secret diagnostic metadata.</p><pre>" + html.escape(json.dumps({"mode": "training", "debug": True, "framework": "CyberQuest demo", "sourceRoot": "/srv/cyberquest-training", "database": "synthetic-memory-store"}, indent=2)) + "</pre><a href='/'>Back</a>"))

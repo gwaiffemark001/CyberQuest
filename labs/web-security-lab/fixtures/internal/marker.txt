@@ -1,0 +1,1 @@
+SYNTHETIC RESTRICTED FIXTURE: CQ-INTERNAL-MARKER-2026. This marker exists only to demonstrate a path traversal boundary.
