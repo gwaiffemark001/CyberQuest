@@ -26,6 +26,15 @@ for(const module of data.modules){
   assert.ok(doc.length>2500,module.id+" lesson content too short");
   const lessonNumbers=[...doc.matchAll(/^## Lesson\s+(\d+)\s*[—:-]/gm)].map(match=>match[1]);
   assert.deepEqual(lessonNumbers,["1","2","3"],module.id+" must contain exactly the three lessons tracked by the learner app");
+  const lessonTitles=[...doc.matchAll(/^## Lesson\s+\d+\s*[—:-]\s*(.+)$/gm)].map(match=>match[1].trim());
+  assert.deepEqual(lessonTitles,module.sections.map(section=>section.title),module.id+" lesson titles must match the learner index and Markdown headings");
+  let codeFence=null;
+  for(const [lineIndex,line] of doc.split("\n").entries()){
+    const fence=line.match(/^\s*(```+|~~~+)/);
+    if(fence){const marker=fence[1].slice(0,3);if(!codeFence)codeFence=marker;else if(codeFence===marker)codeFence=null;continue;}
+    if(!codeFence)assert.equal((line.match(/`/g)||[]).length%2,0,module.doc+":"+(lineIndex+1)+" has an unmatched inline-code marker");
+  }
+  assert.equal(codeFence,null,module.doc+" contains an unclosed fenced code block");
   assert.ok(!/^\s*undefined\s*$/m.test(doc),module.id+" contains a literal undefined placeholder");
   for(const required of ["Learning outcomes","Technical model","Lesson 1","Lesson 2","Lesson 3","Command walkthrough","Guided practical","Independent task","Defensive","Evidence","cleanup"]){
     assert.ok(doc.toLowerCase().includes(required.toLowerCase()),module.id+" missing "+required);
@@ -46,6 +55,12 @@ assert.ok(readmeHasBeginnerMap(curriculumGuide));
 function readmeHasBeginnerMap(text){ return text.includes("BEGINNER_LEARNING_MAP.md"); }
 for(const module of data.modules){
   assert.ok(beginnerMap.includes(module.title),"beginner map missing module: "+module.id);
+  const mapStart=beginnerMap.indexOf("### "+module.title);
+  assert.ok(mapStart>=0,"beginner map missing module section: "+module.id);
+  const nextMapModule=beginnerMap.indexOf("\n### ",mapStart+1);
+  const moduleMap=beginnerMap.slice(mapStart,nextMapModule<0?beginnerMap.length:nextMapModule);
+  const mapLessonTitles=[...moduleMap.matchAll(/^\*\*Lesson\s+\d+\s+—\s*(.+)\*\*$/gm)].map(match=>match[1].trim());
+  assert.deepEqual(mapLessonTitles,module.sections.map(section=>section.title),module.id+" learning-map titles must match its three Markdown lessons");
   for(const section of module.sections){
     assert.ok(beginnerMap.includes(section.title),"beginner map missing lesson: "+section.title);
   }
