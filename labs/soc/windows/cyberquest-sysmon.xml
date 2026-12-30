@@ -1,0 +1,32 @@
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <EventFiltering>
+    <RuleGroup name="CyberQuest process creation" groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+        <Image condition="is">C:\Windows\System32\CompatTelRunner.exe</Image>
+      </ProcessCreate>
+    </RuleGroup>
+    <RuleGroup name="CyberQuest isolated network connections" groupRelation="or">
+      <NetworkConnect onmatch="include">
+        <DestinationIp condition="begin with">192.168.77.</DestinationIp>
+        <DestinationIp condition="is">127.0.0.1</DestinationIp>
+      </NetworkConnect>
+    </RuleGroup>
+    <RuleGroup name="CyberQuest training file writes" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="begin with">C:\CQ-SOC-Lab\</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+    <RuleGroup name="CyberQuest training registry writes" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="begin with">HKLM\Software\CyberQuest</TargetObject>
+        <TargetObject condition="contains">\Software\CyberQuest\</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <RuleGroup name="CyberQuest lab DNS queries" groupRelation="or">
+      <DnsQuery onmatch="include">
+        <QueryName condition="end with">cq-lab.test</QueryName>
+      </DnsQuery>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

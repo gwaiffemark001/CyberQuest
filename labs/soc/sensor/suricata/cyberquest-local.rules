@@ -1,0 +1,2 @@
+# Harmless application-layer marker used only to prove sensor visibility in the private lab.
+alert http any any -> $HOME_NET any (msg:"CyberQuest SOC live sensor HTTP marker"; flow:established,to_server; http.user_agent; content:"CQ-SOC-LIVE-MARKER"; sid:9901001; rev:1;)

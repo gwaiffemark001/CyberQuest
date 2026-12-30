@@ -178,6 +178,7 @@ python3 labs/soc/case_triage.py \
   --input zeek-http=evidence/zeek/http.jsonl \
   --input sysmon=evidence/windows/sysmon.jsonl \
   --input windows-security=evidence/windows/security.jsonl \
+  --input windows-system=evidence/windows/system.jsonl \
   --input linux-auth=evidence/linux/ssh-auth.jsonl \
   --input auditd=evidence/linux/auditd.jsonl \
   --output evidence/soc/shift-triage.json
@@ -202,3 +203,26 @@ python3 labs/soc/engagement_correlation.py \
 ```
 
 Replace the example assessment filename with the actual report name printed by the web runner. The correlation checks run/probe markers, HTTP method/path, pinned destination addresses/port and timestamps. It stores only match counts and report hashes, not raw Zeek records, UIDs, addresses, user-agent values, cookies or bodies. A missing Zeek row means the sensor did not provide matching visibility; it is not proof that the HTTP request never happened.
+
+
+## Live Zeek + Suricata on the lab network
+
+The optional [live sensor deployment practical](sensor/README.md) installs Zeek and Suricata on the Ubuntu libvirt hypervisor, captures the named `virbr77` lab bridge, and forwards their JSON logs through an enrolled Wazuh 5.x agent to the SIEM manager. It includes a bounded packet-visibility preflight, a harmless HTTP User-Agent marker rule, the Wazuh localfile configuration and a freshness-gated acceptance command that requires both sensors to observe the same recent marker.
+
+Do not assume that a Linux bridge exposes every guest-to-guest unicast frame to a host capture socket. The practical requires a tcpdump visibility check first and documents a mirror/TAP alternative where needed. A running sensor or agent is not proof of end-to-end event ingestion.
+
+
+## Repeatable Windows endpoint telemetry deployment
+
+Use the Windows endpoint telemetry practical at windows/README.md to install the scoped Sysmon configuration and add Sysmon plus PowerShell Operational event channels to the Wazuh agent on the disposable cq-lab.test Windows guests. The install helper validates the Microsoft signature and Sysmon schema, while the Wazuh helper backs up ossec.conf, disables XML DTD resolution, avoids duplicate channel entries and restarts the agent only when a change is needed. Confirm fresh marker events in the Wazuh dashboard; a running service is not evidence of successful ingestion.
+
+
+## Detection-engineering regression and release capstone
+
+Complete the [detection-engineering capstone](DETECTION_ENGINEERING_CAPSTONE.md) after the Sigma/YARA lessons. It adds Windows Security group-change, Windows System service-install and Sysmon encoded-PowerShell analytics alongside the original harmless marker rule. The synthetic regression dataset and focused unittest validate the local multi-source case-triage heuristics and include benign process controls. They do not claim that a SIEM received or matched the events; verify raw event ingestion and generated alerts separately.
+
+For a real lab export, include the sources that you actually collected when running labs/soc/case_triage.py. The tool now accepts the windows-system source for Event ID 7045 and records group/member, service and parent-process context without copying full process command lines into reports. An ordinary security-group change is kept distinct from a known privileged-group change.
+
+## Approval-gated incident casebook
+
+Use the [incident-response playbook practical](IR_PLAYBOOK_WORKBOOK.md) with labs/soc/ir_casebook.py. The standard-library utility creates a private case folder, appends a hash-chained JSONL decision ledger, records evidence-file hashes, enforces proposed -> approved -> executed -> verified containment records, and blocks resolved closure until eradication, recovery and lessons are recorded. It never performs a containment command or changes a host. Preserve the final ledger head hash separately and verify the evidence before closing the case.

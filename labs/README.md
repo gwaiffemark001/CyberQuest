@@ -36,3 +36,17 @@ Use [labs/python/README.md](python/README.md) to run the local event normaliser.
 - `labs/wireless/deauth_lab_test.py` — optional five-frame maximum resilience test against one verified owned AP and one verified test client.
 
 See each lab README for prerequisites, commands, evidence handling and cleanup. These are real-tool runners, not simulations; absent prerequisites cause an error rather than a fabricated success.
+
+
+## Live SOC sensor and advanced Web/API exercises
+
+- [Live Zeek + Suricata sensor deployment](soc/sensor/README.md) — real bridge capture, JSON logging and Wazuh agent forwarding.
+- [Advanced Web/API security workbook](pentest/ADVANCED_WEB_API_WORKBOOK.md) — authenticated two-account testing, access control, injection, uploads, SSRF/XXE canaries and business logic.
+- [Live AD constrained-delegation/S4U practical](windows-ad/README_S4U.md) — third Windows service host, IIS front/back services and Kerberos delegation proof.
+
+
+## Professional career-path capstones
+
+- [SOC detection-engineering capstone](soc/DETECTION_ENGINEERING_CAPSTONE.md) — Sigma rule pack, field mapping, regression fixtures, false-positive tuning and release/rollback governance.
+- [SOC incident-response playbook](soc/IR_PLAYBOOK_WORKBOOK.md) — evidence acquisition, hash-chained decision ledger, approval gates, containment verification, eradication and recovery.
+- [Penetration Testing capstone program](pentest/CAPSTONE_PROGRAM.md) — authenticated Web/API assessment, internal network/Linux/AD assessment and a purple-team engagement with SOC response.

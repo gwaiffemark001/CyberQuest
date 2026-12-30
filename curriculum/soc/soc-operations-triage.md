@@ -2,6 +2,29 @@
 
 **Execution boundary:** use the CyberQuest synthetic incident data and your own disposable endpoints. The commands in Lesson 1 are read-only. The live exercise in Lesson 2 uses only cq-linux-target and synthetic user cq-ir-demo. Do not isolate a real host, disable a real account or block a production address as a learning exercise.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **AD** | **Active Directory** — Microsoft's system for managing users, computers and access in a Windows domain. |
+| **DNS** | **Domain Name System** — The service that looks up computer names and finds their network addresses. |
+| **EVTX** | **Meaning** — Windows Event Log file format | The file format Windows uses to store exported event logs. |
+| **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
+| **JSON** | **Meaning** — JavaScript Object Notation | A text format for storing and exchanging structured information. |
+| **JSONL** | **JSON Lines** — A text format where each line contains a separate JSON record. |
+| **NAT** | **Meaning** — Network Address Translation | A method a router can use to translate addresses between networks. |
+| **PCAP** | **Packet Capture** — A saved record of network packets that can be examined later. |
+| **SIEM** | **Security Information and Event Management** — A system that collects security records from many computers so analysts can search them. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **SSH** | **Secure Shell** — A secure way to sign in to and manage another computer over a network. |
+| **TCP** | **Transmission Control Protocol** — A network method that establishes a connection and checks that data arrives in order. |
+| **UDP** | **User Datagram Protocol** — A network method that sends packets without setting up a TCP-style connection. |
+| **UTC** | **Coordinated Universal Time** — A common time reference used to compare events across locations. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+| **XML** | **Meaning** — Extensible Markup Language | A structured text format that uses named tags to store data. |
+
 ## Learning outcomes
 
 By the end of the module you will be able to:
@@ -69,6 +92,43 @@ A SIEM vendor severity is a property of its rule. Case priority should also cons
 A high alert count does not automatically mean high priority. One credible event on a domain controller may deserve more attention than many failed logons on an isolated practice VM.
 
 ## Lesson 1 — Validate an alert and reconstruct the first timeline
+
+### First understand what an alert is asking you to check
+
+A security alert is a warning that a monitoring tool noticed something worth checking. It is not automatically proof of an attack. Your first job is to find the original record and check the time, computer, account and activity.
+
+Start on the analyst computer (the computer where you are reading the evidence):
+
+~~~bash
+date -u --iso-8601=seconds
+timedatectl status
+hostnamectl
+ip -br addr
+~~~
+
+These commands record when and where the analyst's notes are being made. UTC means Coordinated Universal Time, a common time reference. It helps you compare records from different computers that may use different local timezones.
+
+The next commands read recent Linux activity:
+
+~~~bash
+journalctl --utc --since "30 minutes ago" --no-pager
+journalctl -u ssh --since "30 minutes ago" --no-pager
+last -ai | head -n 20
+who
+~~~
+
+- journalctl reads the system journal.
+- --utc asks it to display times in UTC.
+- --since limits the output to the recent time window.
+- -u ssh selects messages for the SSH service.
+- last -ai shows recent sign-in records and the remote address where available.
+- who shows users currently signed in.
+- head -n 20 limits the display to the first twenty lines.
+
+Look for the time, username, remote address and whether the event says accepted or failed. A failed login is a fact; it does not by itself mean an attacker succeeded.
+
+The Windows example uses Get-WinEvent to read Security events 4624 (successful logon) and 4625 (failed logon). -MaxEvents 30 limits the number returned. Select-Object shows the time, event ID, computer and message. Run it only inside the disposable Windows VM. If no matching entries appear, check whether the Security log has recent events and whether the query time window is correct. Never invent a log entry to fill a gap.
+
 
 ### Command walkthrough — confirm the analyst host and source data
 
@@ -161,6 +221,35 @@ Never rewrite an inference as an observed fact.
 
 ## Lesson 2 — Prioritise, open a case and perform controlled triage
 
+### Open a case and collect only the required time window
+
+A case is the record where an analyst tracks one investigation. It should identify the alert, target computer, time window, evidence, current status, decisions and next owner.
+
+The Linux export command creates a private folder, saves journal records between the stated start and end times, calculates a file fingerprint and shows its metadata:
+
+~~~bash
+umask 077
+mkdir -p evidence/CQ-TRIAGE-001/original
+journalctl --utc --since "2026-12-30 08:00:00" --until "2026-12-30 08:30:00" --output=short-iso-precise > evidence/CQ-TRIAGE-001/original/linux-window.log
+sha256sum evidence/CQ-TRIAGE-001/original/linux-window.log
+stat evidence/CQ-TRIAGE-001/original/linux-window.log
+~~~
+
+- umask 077 makes new files private by default.
+- mkdir creates the case folder.
+- --since and --until select the exact collection window.
+- --output=short-iso-precise asks for precise timestamps.
+- > writes the records to the named file.
+- sha256sum calculates its digital fingerprint.
+- stat shows the file's size, owner and modification time.
+
+The file may be empty if no journal records match that time range. Check the system clock and whether the time window is correct; do not widen it without documenting why.
+
+The Windows example uses wevtutil to export the Security event channel to an EVTX file. EVTX is the Windows Event Log file format. Get-FileHash then calculates a SHA-256 fingerprint for that exported file. The /ow:true option allows the named output file to be overwritten, so use a new private case folder and confirm the path before running it. Do not export logs from a personal or production computer for this exercise.
+
+When prioritising an alert, state what is confirmed, what is suspected and what is unknown. Severity should reflect the affected asset, account privileges, evidence of success and possible impact. Do not label every failed login as a confirmed compromise.
+
+
 ### Case record fields
 
 A useful case record includes:
@@ -227,6 +316,32 @@ Use explicit case states so another analyst can understand what remains:
 A closed case must still preserve its evidence references and lessons. Do not close a case merely because the alert stopped firing; the source may have stopped reporting.
 
 ## Lesson 3 — Correlate events and hand over the case
+
+### Correlate the records and write a useful handoff
+
+Correlation means comparing separate records to see whether they describe the same activity. For example, a failed sign-in, a later successful sign-in and a new process may be related if they involve the same account and computer within a short time window.
+
+The process command displays a tree:
+
+~~~bash
+ps -eo pid,ppid,user,lstart,cmd --forest | head -n 40
+ss -tupna
+systemctl --type=service --state=running --no-pager
+~~~
+
+- ps lists running processes.
+- -e selects all processes.
+- -o chooses the columns: process ID, parent process ID, user, start time and command.
+- --forest draws parent/child relationships with indentation.
+- ss displays network sockets; -t selects TCP, -u selects UDP, -p shows process information and -n displays numeric addresses.
+- systemctl lists running services.
+
+The parent process ID helps you find which program started another program. A listening port identifies a program waiting for a connection; it does not prove that a connection was successful.
+
+The case_triage.py command combines local evidence sources into one summary. Each --input option names a source and file. --output chooses where the summary is saved. The resulting JSON report groups related records and provides case context. Counts may be zero if the input file is missing or no record matches. Read warnings and source coverage before deciding that nothing happened.
+
+The final handoff should include the alert, relevant timeline, original evidence names and hashes, confirmed facts, assumptions, missing data, current case status and the next person responsible. A good handoff tells the next analyst exactly what to check next without overstating the conclusion.
+
 
 ### Technical model
 

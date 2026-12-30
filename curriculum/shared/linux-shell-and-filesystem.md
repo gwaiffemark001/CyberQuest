@@ -2,6 +2,16 @@
 
 **Execution boundary:** all commands in this module run in your real Kali terminal as your normal user unless a step explicitly says otherwise. File and permission changes are restricted to `~/cyberquest-practice`. Do not practise destructive commands against `/`, `/etc`, `/usr`, your personal home files or the CyberQuest repository.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **SGID** | **Set Group ID** — A Linux permission bit that can make a program run with the file's group identity. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **SUID** | **Set User ID** — A Linux permission bit that can make a program run with the file owner's identity. |
+
 ## Learning outcomes
 
 Explain the relationship between the kernel, shell, terminal and process; navigate the filesystem; read manuals; understand command syntax, quoting, globbing, redirection and pipelines; inspect files and permissions; and diagnose basic process/service behaviour.
@@ -15,6 +25,39 @@ A command line has a program name, options, operands and sometimes redirections 
 Linux presents many resources through a filesystem tree. `/` is the root of the tree; `/home` contains user home directories; `/etc` holds configuration; `/var/log` commonly stores logs; `/usr` contains installed software and shared resources; `/tmp` is temporary space. A file path is either absolute (starts at `/`) or relative to the current directory.
 
 ## Lesson 1 — Terminal, shell, commands and paths
+
+### Before you type — what are the terminal, shell and path?
+
+Think of the terminal as the window where you type. The shell is the program inside that window that understands what you type and starts other programs. A command is one instruction. A path is the address of a file or folder.
+
+You will first ask the computer three simple questions: “Which user am I?”, “Which groups do I belong to?” and “Which folder am I in?” Then you will find out where commands such as ls and grep are located. This is an inspection exercise; it does not change the computer.
+
+Run the commands one at a time:
+
+- `whoami` prints the name of the current user. Expect one username, for example `cqstudent`.
+- `id` prints the user's numeric ID, main group and other groups. The numbers are identifiers; they are not passwords.
+- `pwd` means “print working directory”. It prints the folder your terminal is currently using.
+- `printf 'Configured shell: %s\n' "$SHELL"` prints the configured login shell. `$SHELL` is a variable: the shell replaces it with its value before running printf. You may see a path ending in `/bash`.
+- `printf 'PATH=%s\n' "$PATH"` prints the list of folders the shell searches when you type a program name. The entries are separated by colons.
+- `type -a ls grep python3` shows which command or commands the shell would find for those names. You may see paths such as `/usr/bin/ls`. The number and exact paths vary by installation.
+
+When you type `man ls`, a manual page opens. Press `q` to leave it. In the manual, type `/sort` and press Enter to search for the word “sort”; press `n` to move to the next match.
+
+Next, create your safe practice folder:
+
+```bash
+mkdir -p ~/cyberquest-practice/linux
+cd ~/cyberquest-practice/linux
+pwd
+```
+
+- `mkdir` means make a folder. `-p` also creates missing parent folders and does not complain if the folder already exists.
+- `~` is a shortcut for your own home folder.
+- `cd` means change directory. It moves the terminal into the named folder.
+- The final `pwd` should end with `/cyberquest-practice/linux`.
+
+**What success looks like:** the folder exists, the final `pwd` shows that you are inside it, and no error appears. If you see “Permission denied”, stop and check that you typed the path under your own home folder; do not add sudo to get around the error.
+
 
 ### Learning outcomes
 
@@ -71,6 +114,81 @@ Explain the difference between `.`, `..`, `~`, an absolute path and a relative p
 
 ## Lesson 2 — Files, streams, quoting, redirection and text processing
 
+### Follow the file examples one step at a time
+
+A file is a container for information. A command may show information on the screen, write it into a file, or pass it to another command.
+
+Create a small pretend log. A **log** is a record of things that happened:
+
+```bash
+printf 'failed login\naccepted login\nfailed login\n' > auth-demo.log
+```
+
+- `printf` writes the three lines.
+- `\n` means start a new line.
+- `>` sends the output into a file. It replaces the file's previous contents if that filename already exists.
+- `auth-demo.log` is only a practice filename.
+
+Now display the file:
+
+```bash
+cat auth-demo.log
+```
+
+Expected result:
+
+```text
+failed login
+accepted login
+failed login
+```
+
+Search for failed lines:
+
+```bash
+grep -n -i 'failed' auth-demo.log
+```
+
+- `grep` searches text.
+- `-n` adds the line number.
+- `-i` ignores upper/lowercase differences.
+- The quoted word `'failed'` is the word to find.
+- The last part is the file to search.
+
+Expected result:
+
+```text
+1:failed login
+3:failed login
+```
+
+Count the matching lines:
+
+```bash
+grep -c 'failed' auth-demo.log
+```
+
+Expected result: `2`. This counts lines containing the word, not every time the word appears.
+
+Compare the other display commands:
+
+- `head -n 2 auth-demo.log` displays the first two lines.
+- `tail -n 1 auth-demo.log` displays the last line.
+- `wc -l auth-demo.log` counts the lines. In this example it should print `3 auth-demo.log`.
+
+A **pipe**, written as `|`, takes the text produced by one command and gives it to the next command. For example:
+
+```bash
+grep -i 'failed' auth-demo.log | wc -l
+```
+
+Expected result: `2`. Read it from left to right: first find the failed lines, then count those lines.
+
+The symbols `>`, `>>`, `2>` and `2>&1` do different jobs. `>` replaces a file, `>>` adds to the end, and `2>` sends error messages to a file. Learn these with practice files only; they can overwrite data when aimed at the wrong path.
+
+**If your answer differs:** first run `cat auth-demo.log` to check what is in the file. If the file has different lines, the count will also differ. Do not assume grep is broken.
+
+
 ### Technical model
 
 A process normally has three standard streams: standard input (file descriptor 0), standard output (1) and standard error (2). The terminal displays output, but the shell can redirect a stream to a file or another command. A pipe connects the output of one process to the input of another.
@@ -120,6 +238,58 @@ Create a file with a mix of normal and failed events. Use `grep`, `sort`, `uniq 
 Use `find` to list only files beneath the practice directory, then search for the word `failed` in text files. Explain why quoting a path matters when it contains spaces.
 
 ## Lesson 3 — Permissions, users, processes and safe repair
+
+### What the permission numbers mean
+
+Linux uses three permission groups: **owner** (the account that owns the file), **group** (members of the file's group) and **others** (everyone else). Each group can have read, write and execute permission.
+
+For a file, the number 640 means:
+- first digit 6: owner can read (4) and write (2), because 4 + 2 = 6;
+- second digit 4: group can read;
+- third digit 0: others have no access.
+
+Run the example:
+
+```bash
+printf '#!/bin/sh\necho practice-only\n' > report.sh
+chmod 640 report.sh
+stat -c '%A %a %U:%G %n' report.sh
+```
+
+- `printf` creates a harmless text file that contains a tiny shell script.
+- `chmod` changes the file's permissions.
+- `stat` displays information about the file.
+- In the `stat -c` format, `%A` is the permission letters, `%a` is the number, `%U` is the owner, `%G` is the group and `%n` is the filename.
+
+You should see a permission value similar to `-rw-r-----` and the number `640`. The exact owner and group names depend on your account.
+
+Now add execute permission for the owner only:
+
+```bash
+chmod u+x report.sh
+stat -c '%A %a %n' report.sh
+```
+
+Here, `u` means owner, `+` means add, and `x` means execute. The displayed number should now be `740`. This is different from `chmod 740`, which sets all three permission groups to exactly the requested values.
+
+The next commands inspect running programs and services:
+
+```bash
+ps -eo pid,ppid,user,stat,comm --sort=pid | head -n 12
+systemctl --type=service --state=running --no-pager | head -n 15
+journalctl -n 20 --no-pager
+```
+
+- `ps` displays running processes. `-e` asks for all processes; `-o` selects the columns; `pid` is the process number, `ppid` is its parent process number, `user` is the account, `stat` is the state and `comm` is the program name.
+- `--sort=pid` sorts by process number.
+- `|` sends that output into `head`; `head -n 12` keeps the first 12 lines.
+- `systemctl` asks the service manager for information. `--type=service` selects services, `--state=running` selects running ones and `--no-pager` prints directly instead of opening a scrollable viewer.
+- `journalctl -n 20` displays the latest 20 system log messages. Some messages may be hidden from an ordinary user; that is normal.
+
+**What to look for:** one process has a process number; running services have a name and a running state; log entries have timestamps and messages. Your output will not match an example computer exactly.
+
+For the controlled exercise, remove execute permission from `report.sh`, try to run it, and observe the permission error. Then restore execute permission with `chmod u+x report.sh`. Only do this inside `~/cyberquest-practice/linux`; never practise permission changes on `/etc`, `/usr` or system service files.
+
 
 ### Technical model
 

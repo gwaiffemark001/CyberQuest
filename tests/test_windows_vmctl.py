@@ -90,6 +90,24 @@ class WindowsVmctlTests(unittest.TestCase):
             self.assertFalse(result["has_tpm"])
             self.assertTrue(result["has_nvram"])
 
+
+    def test_accepts_s4u_service_host_without_tpm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image_dir = Path(tmp)
+            (image_dir / "cq-ad-svc.qcow2").write_bytes(b"fixture")
+            result = vmctl.validate_domain_xml(
+                make_domain_xml(image_dir, name="cq-ad-svc"),
+                "cq-ad-svc", image_dir
+            )
+            self.assertFalse(result["has_tpm"])
+            self.assertTrue(result["has_nvram"])
+            self.assertEqual(result["disk_path"], image_dir / "cq-ad-svc.qcow2")
+
+    def test_vm_manager_knows_service_host_start_and_shutdown_order(self):
+        self.assertIn("cq-ad-svc", vmctl.DOMAINS)
+        self.assertLess(vmctl.START_ORDER.index("cq-ad-dc"), vmctl.START_ORDER.index("cq-ad-svc"))
+        self.assertLess(vmctl.SHUTDOWN_ORDER.index("cq-ad-svc"), vmctl.SHUTDOWN_ORDER.index("cq-ad-dc"))
+
     def test_accepts_windows_client_only_with_tpm_2_device_present(self):
         with tempfile.TemporaryDirectory() as tmp:
             image_dir = Path(tmp)

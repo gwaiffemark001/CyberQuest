@@ -1,0 +1,26 @@
+title: CyberQuest PowerShell Encoded Command Line
+id: a31dc662-fd18-4a65-93cb-73c55a72d451
+status: test
+description: Identifies PowerShell process creation with an encoded-command argument for analyst review.
+author: CyberQuest
+date: 2026/12/30
+logsource:
+    product: windows
+    category: process_creation
+    service: sysmon
+detection:
+    selection:
+        EventID: 1
+        Image|endswith:
+            - '\powershell.exe'
+            - '\pwsh.exe'
+        CommandLine|contains:
+            - '-EncodedCommand'
+            - ' -enc '
+    condition: selection
+falsepositives:
+    - Approved software deployment and administrative automation
+    - Training exercises that deliberately use encoded PowerShell
+level: medium
+tags:
+    - attack.execution

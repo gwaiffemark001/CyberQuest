@@ -2,6 +2,26 @@
 
 **Execution boundary:** use saved PCAPs created by your private CyberQuest lab or a live sensor attached only to the isolated VM network. Do not place an IDS sensor on a shared home/work interface without consent and a clear collection scope. The practical creates one harmless local HTTP user-agent marker and a benign negative control.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **AD** | **Active Directory** — Microsoft's system for managing users, computers and access in a Windows domain. |
+| **AP** | **Access Point** — A device that provides Wi-Fi connectivity. |
+| **DNS** | **Domain Name System** — The service that looks up computer names and finds their network addresses. |
+| **HTTP** | **Hypertext Transfer Protocol** — The rules browsers and websites use to exchange requests and responses. |
+| **IDS** | **Intrusion Detection System** — A tool that watches activity and reports events that may be suspicious. |
+| **IPS** | **Intrusion Prevention System** — A tool that can block traffic it identifies as malicious. |
+| **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
+| **PCAP** | **Packet Capture** — A saved record of network packets that can be examined later. |
+| **SHA-256** | **Secure Hash Algorithm 256-bit** — A hash function that produces a 256-bit result to help check whether data has changed. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **TLS** | **Transport Layer Security** — The protocol that encrypts data sent between systems and helps verify the server. |
+| **VLAN** | **Virtual Local Area Network** — A way to separate devices into different logical networks. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+
 ## Learning outcomes
 
 By the end of this module you will be able to:
@@ -60,6 +80,29 @@ The CyberQuest signature is intentionally narrow: it matches the unique HTTP Use
 TLS encrypts application payload. A passive sensor may still observe connection metadata, TLS handshake fields and sometimes SNI/certificate metadata, but cannot normally inspect encrypted HTTP headers unless it has authorised decryption or endpoint telemetry. Do not interpret absence of an HTTP signature as proof that no HTTP activity occurred.
 
 ## Lesson 1 — Prepare the sensor and capture a known request
+
+### Prepare the local test and capture a known request
+
+An Intrusion Detection System (IDS) watches network traffic and raises alerts when a rule matches. An Intrusion Prevention System (IPS) may also block traffic. This lesson uses a passive sensor and harmless requests to the local Juice Shop website.
+
+Check the versions of the tools and confirm the local target:
+
+~~~bash
+suricata --build-info
+suricata -V
+tcpdump --version
+curl --version
+docker compose -f labs/juice-shop/compose.yaml ps
+~~~
+
+These commands print version/build details and container status. They do not test a third-party host. Start the Juice Shop container and send the ordinary local request using curl. A normal response shows that the training application is available.
+
+The lesson then makes two captures: a positive example containing the harmless training marker, and a negative example with an ordinary user-agent string. The tcpdump command uses timeout 30 so it stops after 30 seconds, -i to select the loopback interface, -nn to avoid name lookups, -s 0 to capture full packets and -w to save the capture file.
+
+Open the local website once during the positive capture and once during the benign control. Keep the two PCAP files in separate folders. A PCAP is a saved packet capture. The positive file should contain the marker request; the benign file should not.
+
+Calculate a SHA-256 fingerprint for each capture. These fingerprints help you detect later changes to the saved evidence. Do not edit the original captures.
+
 
 ### Command walkthrough — verify tools and target
 
@@ -133,6 +176,19 @@ sha256sum evidence/CQ-IDS-001/pcap/*.pcap
 A zero-packet or very small capture may mean the request was not made during the capture window, the wrong interface was selected or the filter was incorrect. Do not report an empty capture as proof that traffic did not occur.
 
 ## Lesson 2 — Validate a Suricata signature and inspect EVE JSON
+
+### Test the Suricata rule before trusting its alert
+
+Suricata rules describe traffic patterns the sensor should recognise. The CyberQuest marker rule looks for a harmless request marker in the local practice traffic. Read the rule first: the source/destination direction, protocol, port, content and signature identifier each affect what it matches.
+
+The command **suricata -T** tests whether the configuration can be loaded. The -c option selects the main configuration file and -S selects the additional rule file. A successful test reports that the configuration loaded; it does not prove the rule matched any traffic.
+
+The offline analysis command uses **-r** to read a saved PCAP and **-l** to choose the log output folder. It does not need to send traffic. The positive capture should produce an alert for the marker rule. The negative capture should not produce the same alert.
+
+EVE JSON is Suricata's structured event log. The jq command filters lines whose event_type is alert and prints selected fields such as timestamp, source/destination address, signature and severity. If jq returns nothing, check whether the file contains any alerts and whether the rule loaded. A missing alert is not automatically proof that the traffic did not occur.
+
+Compare the positive and negative results. A useful detection should match the intended marker and avoid ordinary requests. If both files alert, the rule is too broad or the benign capture contains the marker. If neither alerts, verify packet capture, rule configuration and the HTTP marker field.
+
 
 ### Read the CyberQuest rule
 
@@ -213,6 +269,19 @@ Common EVE event types include:
 A PCAP may produce no alert because no installed rule matched. It may still produce flow/protocol events. Inspect the original PCAP and EVE output separately.
 
 ## Lesson 3 — Tune, compare Snort and operate a passive sensor
+
+### Compare Snort and monitor traffic without disrupting it
+
+Snort is another network detection tool. The lesson checks its version, reads the rule and runs the same positive capture through Snort in offline mode.
+
+The Snort command uses -c to select its configuration, -R to load the CyberQuest marker rule, -r to read the saved PCAP, -A alert_fast to choose a compact alert format and -l to select the output folder. The positive capture should produce the marker alert if the rule syntax and fields match. The negative capture should not produce the same alert.
+
+For passive live monitoring, the lesson first checks the selected lab interface with ip -br addr and ip route. Replace the interface placeholder only with the exact CyberQuest isolated interface identified by the exercise. Do not select your household Wi-Fi adapter or a public-facing interface. The sensor command then listens on the chosen private interface and uses the named rule file.
+
+A passive sensor observes traffic; it should not be configured to block it in this beginner exercise. Stop it after the planned test window and check that the service is no longer capturing.
+
+Your evidence package should include the rule version, configuration test result, positive and negative capture hashes, alerts generated, normal traffic that did not alert and any limitation in sensor visibility. A rule matching one saved PCAP proves only that test case; it does not prove complete network coverage.
+
 
 ### Positive/negative/edge-case test matrix
 

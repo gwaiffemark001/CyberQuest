@@ -2,6 +2,27 @@
 
 **Execution boundary:** capture only loopback traffic to the local CyberQuest Juice Shop or traffic between your own Kali VM and the isolated CyberQuest VM subnet. Do not collect household, office, school or public-network traffic. Do not capture other users' traffic.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **DHCP** | **Dynamic Host Configuration Protocol** — A service that can automatically give computers their network settings. |
+| **DNS** | **Domain Name System** — The service that looks up computer names and finds their network addresses. |
+| **HTTP** | **Hypertext Transfer Protocol** — The rules browsers and websites use to exchange requests and responses. |
+| **HTTPS** | **Meaning** — Hypertext Transfer Protocol Secure | HTTP protected using Transport Layer Security (TLS). |
+| **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
+| **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
+| **PCAP** | **Packet Capture** — A saved record of network packets that can be examined later. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **TCP** | **Transmission Control Protocol** — A network method that establishes a connection and checks that data arrives in order. |
+| **TLS** | **Transport Layer Security** — The protocol that encrypts data sent between systems and helps verify the server. |
+| **UDP** | **User Datagram Protocol** — A network method that sends packets without setting up a TCP-style connection. |
+| **VLAN** | **Virtual Local Area Network** — A way to separate devices into different logical networks. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+| **VPN** | **Virtual Private Network** — An encrypted connection linking a device to another network. |
+
 ## Learning outcomes
 
 You will:
@@ -51,6 +72,44 @@ A SYN scan, a normal browser connection and a failed application request can all
 DNS records show queries and responses where the resolver traffic is visible. HTTP requests may expose method, host, URI and headers on a plaintext connection. HTTPS protects application content; a passive capture can still show IP/port, timing, packet sizes and some TLS handshake metadata such as SNI where not encrypted or otherwise hidden. Do not claim to read encrypted HTTP content from a normal TLS PCAP.
 
 ## Lesson 1 — Plan, capture and preserve a PCAP
+
+### Capture only the local website traffic
+
+A packet capture is a saved record of the small pieces of data computers send over a network. It can show addresses, ports, timing and protocol details. It may also contain private information, so this lesson captures only traffic between Kali and the local CyberQuest website.
+
+First check that the Juice Shop container is running and that the local request works. Then inspect the available network interfaces:
+
+~~~bash
+ip -br addr
+ip route
+ip route get 127.0.0.1
+~~~
+
+For traffic sent to 127.0.0.1, use the loopback interface, usually named lo. Loopback means the computer is communicating with itself.
+
+Create private evidence folders and start the bounded capture:
+
+~~~bash
+umask 077
+mkdir -p evidence/CQ-NET-001/original
+mkdir -p evidence/CQ-NET-001/working
+sudo tcpdump -ni lo -s 0 -U -c 250 -w evidence/CQ-NET-001/original/juice-shop-local.pcap 'tcp port 3000'
+~~~
+
+- umask 077 makes new files private by default.
+- tcpdump records packets arriving on the selected interface.
+- -i lo selects the loopback interface.
+- -n avoids converting numeric addresses into names.
+- -s 0 keeps the full packet rather than cutting it off after a small number of bytes.
+- -U writes packets to the file as they arrive.
+- -c 250 stops after 250 packets.
+- -w names the capture file.
+- The quoted filter selects TCP traffic on port 3000.
+
+Keep this command running. Open the local Juice Shop in another browser tab and reload it once or twice. Return to the terminal. It should finish after 250 packets or when you press Ctrl+C. If no packets are captured, check the interface and confirm you really made a local request to port 3000. Do not change the capture interface to your household Wi-Fi.
+
+Afterwards, record the capture time, file size and SHA-256 fingerprint. Preserve the original file unchanged and make a separate working copy for analysis.
+
 
 ### 1.1 Confirm the local target
 
@@ -131,6 +190,30 @@ A loopback HTTP capture may show:
 The capture may show a different number of packets from the number of curl requests because TCP segments, ACKs, retransmissions and connection reuse all contribute packets.
 
 ## Lesson 2 — Inspect packet fields, streams and protocol behaviour
+
+### Read the packet summary before using filters
+
+TShark is the command-line packet-analysis program used by Wireshark. It can read the saved capture and print a summary:
+
+~~~bash
+tshark -r evidence/CQ-NET-001/original/juice-shop-local.pcap
+~~~
+
+The -r option means read the named capture file. Each output line represents a packet and may show its number, time, source, destination, protocol and length. The exact number of lines depends on how much traffic you captured.
+
+The next filters select TCP handshake packets:
+- SYN without ACK is commonly the first connection request;
+- SYN with ACK is commonly the server's reply;
+- RST is a reset, which may indicate a refused or interrupted connection.
+
+The lesson's filter uses fields such as tcp.flags.syn and tcp.flags.ack. The value 1 means the flag is set; 0 means it is not set. The double ampersand means both conditions must be true.
+
+To inspect HTTP request metadata, the lesson uses -Y 'http.request' to select packets that Wireshark identified as HTTP requests. The -T fields option prints only selected columns such as time, source, destination, method, host and URI. A URI is the path and optional query portion identifying the requested resource.
+
+The TCP conversation summary groups traffic by endpoint and port. Follow one stream to see the request and response sequence. If the content is HTTPS/TLS encrypted, the capture will not show the readable application body without the necessary decryption material. Do not assume that an unreadable body means no data was exchanged.
+
+If a filter returns no packets, check whether the capture contains that protocol at all. A filter can return no results simply because the relevant traffic was not part of the recording.
+
 
 ### 2.1 Read the packet summary
 
@@ -223,6 +306,19 @@ For each of the three curl requests:
 Do not use HTTP response length alone as proof that a server-side vulnerability exists.
 
 ## Lesson 3 — Use Zeek metadata and correlate multiple sources
+
+### What Zeek adds to the packet evidence
+
+Zeek is a network monitoring tool that reads traffic and creates structured log files. A packet capture contains the original packet data; Zeek logs summarise selected facts such as connections and HTTP requests.
+
+Check the installed version with zeek --version. To analyse the saved capture, create a working folder and run Zeek with -r followed by the capture path. The -r option tells it to read a file rather than capture live traffic.
+
+Zeek should create log files such as conn.log and http.log when those protocols are present. If there is no HTTP log, the capture may not contain readable HTTP requests or the required Zeek policy may not be loaded.
+
+The zeek-cut command selects individual columns from a Zeek log. For example, the connection fields show source address and port, destination address and port, protocol, service and connection state. The HTTP fields show time, source and destination, method, host, URI and status code.
+
+Compare the Zeek time and addresses with the TShark packet capture and the Juice Shop server response. A Zeek connection record proves that Zeek observed connection metadata; it does not automatically prove that the application returned the expected data. A missing event may be caused by capture location, logging policy or packet loss. Record the limitation rather than claiming the traffic was absent.
+
 
 ### 3.1 Run Zeek against the preserved capture
 
@@ -322,3 +418,8 @@ grep -F 'CQ-RUN=ASSESSMENT_ID' http.log
 Replace ASSESSMENT_ID with the 12-character value from the Pentest report. If Zeek logs are JSON, run the Pentest-to-SOC correlation utility documented in labs/soc/README.md. Compare the request count with the Zeek-observed count and explain each missing probe.
 
 This is a sensor-coverage exercise: a request marker in Zeek proves that the sensor recorded the request metadata. It does not prove that the application was vulnerable, that a response was successful or that every relevant packet was captured. A missing event may indicate loopback capture limitations, parser configuration, packet loss or log filtering. Preserve the PCAP and log hashes, and never present an unobserved request as a negative test result.
+
+
+## Live network sensor integration
+
+For a real network-sensor deployment rather than offline-only Zeek/Suricata processing, complete [the CyberQuest live sensor practical](../../labs/soc/sensor/README.md). It runs Zeek JSON and Suricata EVE on the Ubuntu libvirt hypervisor, forwards both feeds through the Wazuh 5.x agent and validates a recent HTTP marker in both sensor outputs. The practical first checks whether the named libvirt bridge actually sees the test flow; it does not assume host-bridge capture has complete visibility.

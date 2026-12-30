@@ -2,6 +2,23 @@
 
 **Execution boundary:** deploy the SIEM on a dedicated SOC VM or isolated lab host. Do not install a full SIEM stack on the daily Kali host without checking disk, RAM and CPU needs. Enrol only CyberQuest lab endpoints. Keep manager credentials, indexer certificates and agent keys out of Git.
 
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
+| Short form | Full name and simple meaning |
+|---|---|
+| **ATT&CK** | **Adversarial Tactics, Techniques, and Common Knowledge** — MITRE's knowledge base of behaviours used by real-world attackers. |
+| **CPU** | **Meaning** — Central Processing Unit | The main processor that executes program instructions. |
+| **EVTX** | **Windows Event Log file format** — The format Windows uses for saved event logs. |
+| **HTTP** | **Hypertext Transfer Protocol** — The rules browsers and websites use to exchange requests and responses. |
+| **JSON** | **JavaScript Object Notation** — A text format for storing and exchanging structured information. |
+| **KQL** | **Kusto Query Language** — A query language used by some security and log-analysis platforms. |
+| **OS** | **Operating System** — The main software that manages a computer and its applications. |
+| **SIEM** | **Security Information and Event Management** — A system that collects security records from many computers so analysts can search them. |
+| **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
+| **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
+
 ## Learning outcomes
 
 You will explain the collection and analysis pipeline; choose a single-node or distributed topology; install a version-matched Wazuh stack; enrol Linux and Windows lab endpoints; verify raw event arrival and parser output; write and test saved searches and custom rules; and document data coverage and failure modes.
@@ -33,6 +50,35 @@ A green agent status proves only part of this path. It does not prove that the c
 The supported components and installation workflow change by release. Choose a version, record it, and use the matching official Wazuh installation and compatibility documentation. Never mix version-specific commands from different releases.
 
 ## Lesson 1 — Size and isolate the SOC deployment
+
+### Size the monitoring computer before installing anything
+
+A SIEM (Security Information and Event Management) system collects security records from other computers so an analyst can search and compare them. In this course, Wazuh supplies the monitoring server, storage/indexing service and dashboard. These parts use memory, processor time and disk space, so check the dedicated SOC virtual machine before installation.
+
+Run the commands inside the SOC VM:
+
+~~~bash
+hostnamectl
+free -h
+df -h
+nproc
+ip -br addr
+ip route
+date -Is
+~~~
+
+- hostnamectl identifies the SOC computer.
+- free -h shows used and available memory in readable units.
+- df -h shows used and available disk space for mounted filesystems.
+- nproc shows the number of available processing units.
+- ip -br addr lists its network connections and addresses.
+- ip route shows how it reaches other networks.
+- date -Is prints the local date and time in ISO format.
+
+Record the actual values in the architecture worksheet. Do not copy example memory or disk numbers from another computer. The preflight checks should identify a dedicated lab host, working network and enough disk space for the planned endpoints and retention. If the machine is short of resources, reduce the training deployment or assign a larger dedicated VM before installing the stack.
+
+The deployment section installs the server components. Follow the version-specific Wazuh guide linked by the lesson. A successful installation command is not the same as a healthy monitoring system; later lessons require the dashboard, manager and indexer to be reachable and working.
+
 
 ### Real deployment practical
 
@@ -84,6 +130,33 @@ Deploy one supported topology and document every service. Verify manager, indexe
 
 ## Lesson 2 — Agent enrolment and prove ingestion
 
+### Connect one endpoint and prove its events arrive
+
+An agent is a small program installed on a computer being monitored. It reads selected logs and sends them to the Wazuh manager. The manager receives and analyses events; the indexer stores searchable records; the dashboard is where the analyst searches and views them.
+
+On the Linux endpoint, the commands inspect the agent:
+
+~~~bash
+sudo systemctl status wazuh-agent --no-pager
+sudo journalctl -u wazuh-agent -n 50 --no-pager
+sudo systemctl is-enabled wazuh-agent
+hostnamectl
+date -Is
+~~~
+
+- systemctl status shows whether the agent service is running.
+- journalctl reads recent messages from the agent service.
+- -n 50 limits the display to the last 50 entries.
+- is-enabled checks whether the agent is configured to start automatically.
+- hostnamectl and date record the endpoint identity and time.
+
+A running service is only one check. It does not prove the manager has received events.
+
+On Windows, Get-Service WazuhSvc checks the agent service. Get-WinEvent reads a few Security events. Compare the endpoint hostname and time with what appears in the Wazuh dashboard.
+
+To prove ingestion, create a harmless marker event on the disposable endpoint, then search the dashboard for the same hostname, event source, event ID and time. If the event appears locally but not in Wazuh, inspect the agent log, connection to the manager, collection channel and time range. Do not say the endpoint is monitored until you can find its records centrally.
+
+
 ### Linux endpoint
 
 Install the agent using the selected version's official package instructions. Then inspect:
@@ -127,6 +200,19 @@ A service reporting active does not prove event ingestion. A dashboard event wit
 Create one Linux authentication event using the lab account and one Windows process or logon event on the lab client. Find both raw events in the SIEM. Record source, host, user, event ID, time, parser and field mapping. Do not generate repeated failed logons against shared accounts.
 
 ## Lesson 3 — Search, detection rules and quality assurance
+
+### Search an event and test a detection carefully
+
+A detection rule is a condition that tells the monitoring system when a record deserves attention. Before enabling an alert, understand which log source it reads, which fields it expects and what normal activity looks like.
+
+Start by finding the raw event in the dashboard. Search for the endpoint name and a narrow time period. Open the event and identify the original event source, timestamp, account, computer and message. A blank field may mean that the source does not provide that information.
+
+The lesson then tests a synthetic marker rule. A positive test is an event deliberately created to match the rule. A negative test is normal activity that should not match. Both matter: a rule that alerts on every ordinary action is not useful.
+
+Sigma is a common format for writing detections that can later be converted for a particular search platform. The local conversion step does not prove that the resulting rule is running in Wazuh. After conversion, check the backend field names and run the corresponding query against the actual ingested records.
+
+The telemetry acceptance tool in the later section checks a supplied export for freshness, required fields and malformed records. Its --source option identifies the data source, --input selects the export file, --output selects the acceptance report and --max-age-hours sets the maximum allowed age. A pass means the file met those checks; it does not prove every endpoint event is reaching the dashboard. The live network sensor lesson adds a separate packet-visibility and manager-ingestion check.
+
 
 ### Search before alerting
 
@@ -183,6 +269,35 @@ Record Wazuh version, topology, endpoint IDs, source channel, test event identif
 
 ## Lesson 4 — Validate exported telemetry as evidence
 
+### Validate a saved telemetry export
+
+The telemetry acceptance script checks a file exported from Wazuh. It does not generate events; it reads the supplied evidence and reports whether the expected fields and timestamps are present.
+
+Run it from the CyberQuest repository root:
+
+~~~bash
+python3 labs/soc/telemetry_acceptance.py \
+  --source wazuh \
+  --input evidence/soc/wazuh-alerts.jsonl \
+  --output evidence/soc/wazuh-acceptance.json \
+  --max-age-hours 24
+~~~
+
+- python3 runs the Python script.
+- --source wazuh labels the input as coming from Wazuh.
+- --input selects the exported JSON Lines file. JSON Lines means one JSON record per line.
+- --output chooses where the acceptance report is saved.
+- --max-age-hours 24 rejects evidence older than 24 hours.
+
+A successful run creates the report file. Read its status, counts, timestamp coverage and warnings. If the input file is missing, the command cannot validate it. If events are stale or malformed, record that result and collect a fresh, valid export rather than editing the timestamps.
+
+### Live network sensor ingestion
+
+The live sensor extension adds Zeek and Suricata on the Ubuntu virtualisation host. First, the lab guide asks you to confirm that the selected bridge actually sees the test traffic. A bridge is a virtual network switch connecting virtual machines. It does not necessarily show every frame sent between two guests.
+
+Only after the packet visibility test passes should the sensor be installed and the Wazuh agent configured to read the sensor logs. The acceptance step requires a fresh harmless HTTP marker in both sensor outputs, followed by a separate check that the matching records appear in the Wazuh dashboard. A local log file alone is not proof of full ingestion.
+
+
 Use the local telemetry acceptance gate documented in labs/soc/README.md after the source event is visible. Export a representative Wazuh alert, Suricata EVE JSON or Zeek JSON dataset and run labs/soc/telemetry_acceptance.py using the matching adapter. It checks required fields, explicit/valid timestamps, optional event freshness and positive/negative training markers. It writes a private JSON summary with source hash and does not store raw events in the report.
 
 A pass confirms only that the supplied export meets the selected schema and checks. It does not prove that every endpoint channel is enabled, every event arrived, a detection is effective or the sensor can see all traffic. Document missing event sources, disabled channels, clock drift, parsing differences, false positives and blind spots in the SOC handover.
@@ -198,3 +313,13 @@ python3 labs/soc/telemetry_acceptance.py \
 ~~~
 
 Do not add the positive-marker option unless the lab rule is configured to generate an alert for that marker. Store raw exports and reports locally with restricted permissions; never commit endpoint telemetry or credentials to Git.
+
+
+## Lesson 5 — live network sensor ingestion
+
+undefined
+
+
+The [live Zeek/Suricata deployment practical](../../labs/soc/sensor/README.md) adds a real host-side sensor point and Wazuh collection path. It installs Zeek JSON logging and Suricata EVE JSON on the Ubuntu libvirt hypervisor, adds two JSON localfile readers to the enrolled Wazuh agent and checks that a harmless HTTP marker reaches both sensor files inside a recent time window.
+
+The first validation is a bounded tcpdump on the chosen bridge. If the bridge does not see the guest-to-guest test packet, the exercise must stop until an explicit mirror/TAP or different routed capture point is configured. Do not report a sensor as covering traffic it cannot observe. The final acceptance report is counts and hashes only; inspect the original restricted logs and the Wazuh dashboard to validate parsed ingestion.

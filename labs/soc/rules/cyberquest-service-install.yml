@@ -1,0 +1,19 @@
+title: CyberQuest Windows Service Installation
+id: 14b52f67-cc09-4df7-b52f-c9a8b0e37a92
+status: test
+description: Records Windows service installation events so the analyst can validate owner, binary, signer and change approval.
+author: CyberQuest
+date: 2026/12/30
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        EventID: 7045
+    condition: selection
+falsepositives:
+    - Approved software installation
+    - Operating system servicing and agent upgrades
+level: medium
+tags:
+    - attack.persistence

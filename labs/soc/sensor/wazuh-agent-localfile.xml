@@ -1,0 +1,9 @@
+<!-- Merge these two localfile elements inside the Wazuh agent's existing <ossec_config> root. -->
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/log/zeek/cyberquest/*.log</location>
+</localfile>
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/log/suricata/cyberquest/eve.json</location>
+</localfile>

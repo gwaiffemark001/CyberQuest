@@ -88,3 +88,10 @@ The request runner records what you actually sent and observed. It is not an aut
 > “Reachability is a network fact; permission is an engagement decision.”
 
 The engagement manifest is a repeatable scope-control mechanism, not a replacement for written owner approval. No tool can make an out-of-scope system authorised.
+
+
+## Further real-world practicals
+
+- [Live Active Directory S4U lab](labs/windows-ad/README_S4U.md) adds the third isolated Windows service-host VM and a working IIS constrained-delegation path.
+- [Live SOC sensor deployment](labs/soc/sensor/README.md) connects Zeek and Suricata JSON to Wazuh from the Ubuntu libvirt host.
+- [Advanced Web/API assessment workbook](labs/pentest/ADVANCED_WEB_API_WORKBOOK.md) expands authenticated application testing using synthetic accounts and the manifest-driven request runner.
