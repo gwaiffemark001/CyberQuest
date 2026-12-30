@@ -101,3 +101,12 @@ Use [threat_intel/README.md](threat_intel/README.md) to execute the local-only I
 ## Digital forensics and evidence acquisition
 
 Use [DFIR_WORKBOOK.md](DFIR_WORKBOOK.md) for Windows EVTX export, Linux journal collection, lab-scoped PCAP capture, powered-off VM disk preservation, The Sleuth Kit, Plaso timelines, Volatility 3 memory analysis, correlation and reporting. The standard-library [case_manifest.py](forensics/case_manifest.py) utility hashes an evidence folder and detects later changes, missing files and unlisted additions.
+
+
+## Network traffic investigation practical
+
+Complete the [network traffic analysis module](../../curriculum/soc/network-traffic-analysis.md) to capture a bounded local PCAP, inspect TCP/HTTP fields with TShark, follow a TCP stream and create Zeek connection/application metadata. It uses the local Juice Shop instance and loopback only.
+
+## IDS/IPS engineering practical
+
+Complete the [Suricata and Snort module](../../curriculum/soc/suricata-snort.md) to validate the sensor configuration, analyse the saved PCAP, add a narrow local HTTP marker rule, run positive and negative tests and inspect EVE JSON. The required exercise is passive/offline; it does not enable inline blocking.
