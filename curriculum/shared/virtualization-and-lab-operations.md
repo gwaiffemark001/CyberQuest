@@ -1,83 +1,274 @@
-# Disposable VMs, containers, snapshots and recovery
+# Disposable VMs, containers, snapshots and isolated lab operations
 
-**Execution boundary:** hypervisor commands run on the Kali host; guest commands run inside the VM. Read every command and confirm the VM name before changing its state.
+**Execution boundary:** hypervisor commands run on the Kali host; guest commands run inside the VM. Read every command and confirm the VM/network name before changing its state. Do not bridge a vulnerable target to the household router or public network.
 
 ## Learning outcomes
 
-Explain host/guest separation, virtual networks, container boundaries, VM snapshots, restore procedures, resource limits and evidence preservation.
+You will:
+1. distinguish a host, a guest VM and a container;
+2. inspect KVM/libvirt readiness and resource capacity;
+3. define and verify a private libvirt network with no forwarding;
+4. create a disposable Linux VM with one private NIC;
+5. inspect disks, interfaces, routes and DHCP leases;
+6. create, verify and restore a snapshot;
+7. understand why a snapshot is not a separate backup;
+8. run a loopback-bound vulnerable application in Docker;
+9. plan RAM/CPU/disk so the SIEM and target VMs are not overloaded;
+10. document and restore the known-good lab baseline.
 
-## Technical model
+## Technical model — VM versus container
 
-A virtual machine emulates hardware and runs its own kernel. A guest filesystem and process tree are separate from the host. A container isolates processes and namespaces but shares the host kernel; it is useful for application targets, not a complete replacement for a VM in kernel/privilege exercises.
+A **virtual machine** emulates hardware and runs its own kernel. Guest processes, users and filesystems are separate from the host. A KVM guest is suitable for kernel, privilege and operating-system exercises.
 
-A private virtual network should allow the attacker VM, target VM and SOC sensor to communicate only with each other and the host as required. Do not bridge the vulnerable target to your home router. A VM snapshot captures a point in the VM's disk/device state; it is a rollback mechanism, not a substitute for backups or evidence preservation.
+A **container** isolates processes using namespaces, cgroups and other kernel facilities but shares the host kernel. It is useful for application targets such as Juice Shop, but it is not a full replacement for a separate VM in kernel or low-level privilege exercises.
 
-## Lesson 1 — Inspect virtualisation readiness
+A **private virtual network** connects only the intended lab VMs. The CyberQuest Linux target network uses libvirt forward mode none. That means libvirt does not provide NAT, a physical bridge or an external route for the guests.
 
+A **snapshot** records a VM state for rollback. Snapshot support and consistency depend on disk format, storage backend, guest state and snapshot type. A snapshot is not an independent backup: deletion or corruption of the underlying disk can destroy both the current state and snapshot chain.
 
-### Command walkthrough
+## Lesson 1 — Inspect virtualisation readiness and define the private network
 
-Run the following examples only in the named Windows VM, Linux target VM or Kali hypervisor context. Confirm the hostname/domain or VM identity first. Interpret the output in the context of your actual build; do not assume a successful query proves a security condition without validating permissions and configuration.
+### 1.1 Check the Kali host
 
-### Kali host — read-only checks
-
-```bash
+~~~bash
+hostnamectl
 systemd-detect-virt
 lscpu | grep -i virtualization
+free -h
+df -h /var/lib/libvirt/images
 lsmod | grep -E 'kvm|vhost'
 virsh --version
 virsh list --all
-```
+~~~
 
-These commands check whether the current environment is virtualised, whether CPU virtualisation flags are visible, whether KVM modules are loaded, and whether libvirt tools are installed. Results vary by CPU, BIOS/UEFI settings, kernel and host configuration. A dual-boot Kali installation on bare metal may be able to use KVM if hardware virtualisation is enabled; a guest inside another VM may not support nested virtualisation.
+These commands report host identity, whether the current system is itself virtualised, CPU virtualisation flags, memory, libvirt storage capacity, KVM modules and libvirt VM inventory. A bare-metal dual-boot Kali host may use KVM if hardware virtualisation is enabled in firmware and supported by the running kernel. A Kali guest inside another VM may require nested virtualisation.
 
-## Lesson 2 — Snapshots before controlled break/fix
+Check host validation:
 
-### Kali host — hypervisor control
+~~~bash
+sudo virt-host-validate
+~~~
 
-```bash
-virsh list --all
-virsh snapshot-list cq-linux-target
-virsh snapshot-create-as cq-linux-target before-lab-change "Known-good before exercise"
-virsh snapshot-list cq-linux-target
-```
+Review any warning before creating VMs. Do not assume the hypervisor is ready just because virsh is installed.
 
-Replace `cq-linux-target` with the exact domain name shown by `virsh list --all`. Do not paste a guessed name. If snapshot support is not available, stop and configure a supported storage/snapshot strategy before destructive tasks.
+### 1.2 Inspect the CyberQuest isolated network
 
-After evidence is saved, a lab may be restored:
+From the repository root:
 
-```bash
-virsh snapshot-revert cq-linux-target before-lab-change
-virsh domstate cq-linux-target
-```
+~~~bash
+sudo virsh --connect qemu:///system net-info cyberquest-isolated
+sudo virsh --connect qemu:///system net-dumpxml cyberquest-isolated
+~~~
 
-A revert discards later changes. Preserve the evidence you need first and verify the guest boots and returns to the expected network.
+The network XML is in labs/linux-target/cyberquest-isolated.xml. It defines:
+- network name cyberquest-isolated;
+- bridge virbr77;
+- address 192.168.77.1/24;
+- DHCP range 192.168.77.100–192.168.77.150;
+- forward mode none.
 
-## Lesson 3 — Container target lifecycle
+Before defining the network, check that 192.168.77.0/24 does not overlap a route already used on your host:
 
-The Juice Shop Compose file binds its service to loopback and uses an internal network. Review the YAML before starting it. Then:
+~~~bash
+ip route
+ip route get 192.168.77.100
+~~~
 
-```bash
+If the subnet overlaps an existing network, stop and resolve the conflict before starting the lab. Do not change the range without updating the network XML, lab instructions and test inventory together.
+
+Define and start the private network if it is not already present:
+
+~~~bash
+sudo virsh --connect qemu:///system net-define labs/linux-target/cyberquest-isolated.xml
+sudo virsh --connect qemu:///system net-start cyberquest-isolated
+sudo virsh --connect qemu:///system net-autostart cyberquest-isolated
+sudo virsh --connect qemu:///system net-list --all
+~~~
+
+If the network already exists, do not define a duplicate. Inspect net-info and net-dumpxml first.
+
+### 1.3 Create a Linux guest
+
+Use virt-manager or virt-install and choose:
+- an official Debian/Ubuntu ISO that you obtained and verified;
+- a qcow2 virtual disk in the libvirt pool;
+- at least 2 vCPUs, 2–4 GB RAM and 20 GB disk;
+- exactly one NIC attached to cyberquest-isolated;
+- no NAT NIC, bridged NIC or USB passthrough.
+
+A typical installation command:
+
+~~~bash
+sudo virt-install \
+  --connect qemu:///system \
+  --name cq-linux-target \
+  --memory 3072 \
+  --vcpus 2 \
+  --machine q35 \
+  --os-variant generic \
+  --disk path=/var/lib/libvirt/images/cq-linux-target.qcow2,format=qcow2,size=20 \
+  --cdrom "$HOME/Downloads/debian.iso" \
+  --network network=cyberquest-isolated,model=virtio \
+  --graphics spice,listen=127.0.0.1 \
+  --noautoconsole
+~~~
+
+Replace the ISO path with the actual file on your host. The command creates a guest with one private NIC. virt-install options vary by distribution/virt-install version; check virt-install --help if an option is unavailable rather than adding a public network to make installation easier.
+
+After installation, create the normal synthetic user cqstudent and verify the guest from its console:
+
+~~~bash
+hostnamectl
+ip -br addr
+ip route
+systemd-detect-virt
+~~~
+
+Record the guest IP from the console and compare it with the libvirt DHCP lease.
+
+### 1.4 Inspect the guest network from the hypervisor
+
+On the Kali host:
+
+~~~bash
+sudo virsh --connect qemu:///system domiflist cq-linux-target
+sudo virsh --connect qemu:///system net-dhcp-leases cyberquest-isolated
+sudo virsh --connect qemu:///system domblklist cq-linux-target --details
+~~~
+
+domiflist reports virtual NICs, dom-dhcp-leases reports leases issued by the private network, and domblklist reports the guest's backing disk. The guest should have one NIC on cyberquest-isolated. Do not assume the current DHCP address is permanent unless you reserve it or configure a static address inside the isolated network.
+
+## Lesson 2 — Snapshots, storage and safe recovery
+
+### 2.1 Inspect the virtual disk
+
+~~~bash
+sudo qemu-img info /var/lib/libvirt/images/cq-linux-target.qcow2
+sudo virsh --connect qemu:///system domstate cq-linux-target
+~~~
+
+qemu-img info reports image format, virtual size, actual disk use and backing information. domstate reports whether the guest is running or shut off.
+
+### 2.2 Take a clean snapshot
+
+After the OS, updates and synthetic user are ready, shut down the VM cleanly:
+
+~~~bash
+sudo virsh --connect qemu:///system shutdown cq-linux-target
+sudo virsh --connect qemu:///system domstate cq-linux-target
+~~~
+
+When it reports shut off, create the snapshot:
+
+~~~bash
+sudo virsh --connect qemu:///system snapshot-create-as cq-linux-target clean-install "Clean Linux target after installation"
+sudo virsh --connect qemu:///system snapshot-list cq-linux-target
+~~~
+
+Use the exact domain name shown by virsh list --all. Snapshot behaviour depends on disk format and storage configuration; test a restore before relying on it for destructive training.
+
+### 2.3 Provision and verify the controlled exercise
+
+Boot the guest and run the guarded provisioning script inside the guest, not on Kali:
+
+~~~bash
+sudo bash labs/linux-target/provision-lab.sh --confirm-disposable-vm
+~~~
+
+If you copied the script to the guest, use its actual local path. The script requires root, detects virtualisation and requires the explicit confirmation flag. It creates the cq-lab group/user, root-run timer and group-writable script under /opt/cq-lab. The privileged action is restricted to writing the benign marker file in /var/tmp/cq-lab-marker.log.
+
+Inspect the service and permissions:
+
+~~~bash
+id cqstudent
+stat -c '%A %a %U:%G %n' /opt/cq-lab/maintenance.sh
+systemctl cat cq-lab-maintenance.service
+systemctl cat cq-lab-maintenance.timer
+journalctl -u cq-lab-maintenance.service -n 20 --no-pager
+~~~
+
+The exercise is intentionally vulnerable only inside this disposable guest. Do not copy the script or unit file to a production machine.
+
+### 2.4 Preserve evidence before reverting
+
+Before reverting, export and hash the evidence required by the lesson. A snapshot revert discards later changes, so do not revert first and then expect to recover unexported logs.
+
+From the host:
+
+~~~bash
+sudo virsh --connect qemu:///system shutdown cq-linux-target
+sudo virsh --connect qemu:///system snapshot-list cq-linux-target
+~~~
+
+Confirm the exact snapshot name and VM before continuing.
+
+### 2.5 Revert and verify
+
+~~~bash
+sudo virsh --connect qemu:///system snapshot-revert cq-linux-target clean-install
+sudo virsh --connect qemu:///system domstate cq-linux-target
+sudo virsh --connect qemu:///system domiflist cq-linux-target
+~~~
+
+Start the guest from virt-manager or virsh and verify its baseline hostname, IP, services and expected user. The snapshot reverts changes made after the snapshot; it may also revert logs and configuration that you intended to preserve.
+
+## Lesson 3 — Container lifecycle and resource planning
+
+### 3.1 Compare the local Juice Shop container
+
+From the repository root:
+
+~~~bash
+docker version
+docker compose version
 docker compose -f labs/juice-shop/compose.yaml config
 docker compose -f labs/juice-shop/compose.yaml up -d
 docker compose -f labs/juice-shop/compose.yaml ps
-docker compose -f labs/juice-shop/compose.yaml down
-```
+docker port $(docker compose -f labs/juice-shop/compose.yaml ps -q)
+~~~
 
-If you use Podman, verify its Compose implementation and networking behaviour first. A successful `config` command validates syntax; `up` creates containers; `ps` shows current state; `down` removes the lab containers/network. Do not run `--privileged` to fix an ordinary lab permission problem.
+The compose file publishes the application on loopback. Verify it does not bind a public host interface. A container shares the host kernel, so use the Linux VM for operating-system privilege exercises and use Juice Shop for web application testing.
 
-### Guided practical
+Stop the app when finished:
 
-Create a Linux target VM and private network. Record the VM name, MAC address, guest IP, storage path and snapshot name. Start and stop the VM, revert the snapshot and prove the guest returns to the known-good state.
+~~~bash
+docker compose -f labs/juice-shop/compose.yaml stop
+~~~
+
+The stop command stops containers but keeps them for later use. docker compose down removes the containers and its dedicated network. Do not add --volumes unless you deliberately intend to delete named data volumes.
+
+### 3.2 Plan resources
+
+A small laptop cannot necessarily run a SOC VM, two Windows VMs, Linux target, browser, Docker and multiple packet-analysis tools simultaneously.
+
+Record:
+- physical RAM and available disk;
+- VM memory and vCPU allocations;
+- number of running VMs;
+- Docker image/container use;
+- snapshot storage growth;
+- CPU and memory pressure during the exercise.
+
+Useful host checks:
+
+~~~bash
+free -h
+df -h
+top
+virsh list --all
+docker stats --no-stream
+~~~
+
+Start only the VMs needed for the current lesson. Shut down idle guests instead of overcommitting RAM.
 
 ### Independent task
 
-Document a recovery plan for a failed SSH configuration, a bad file permission and a broken web service. The plan must say where the console is, which snapshot to restore and what evidence to preserve.
+Create the CyberQuest Linux VM, private network and clean snapshot. Provision the controlled service, perform one break/fix practical, export the evidence, revert the snapshot and confirm the guest returns to its baseline. Record the hypervisor, VM identity, network XML and snapshot name.
 
 ### Defensive connection
 
-A SOC analyst needs to know whether a host was restored or rebuilt after an incident. A penetration tester needs an agreed rollback mechanism before testing a service that could fail.
+A SOC analyst needs to know whether a host was restored or rebuilt after an incident and whether evidence was exported before the restore. A penetration tester needs an agreed rollback method before testing a service that could fail.
 
 ### Evidence and cleanup
 
-Record the hypervisor, VM identity, network isolation and snapshot. Shut down unused guests to reclaim RAM and CPU.
+Record the hypervisor, VM identity, network configuration, DHCP lease, disk path, snapshot name, commands, hashes and restore result. Shut down unused guests to reclaim RAM/CPU. Remove only the dedicated lab VM/network after confirming its exact name and evidence retention requirements.
