@@ -1,9 +1,0 @@
-/.git
-/.github
-/node_modules
-/dist-desktop
-/src-tauri/target
-/test-results
-/playwright-report
-**/__pycache__/
-*.py[cod]

@@ -1,0 +1,89 @@
+# SOC stack: Wazuh, Zeek, Suricata and real endpoint telemetry
+
+This is the defensive environment for the SOC career path. It should receive telemetry from the owned CyberQuest Linux/Windows targets and private lab traffic, not unrelated home/work devices.
+
+## Architecture
+
+A full deployment may use:
+- **Wazuh agents** on Linux/Windows endpoints to collect configured logs and security state.
+- **Wazuh manager** to receive agent events, decode/normalise them and apply detection rules.
+- **Wazuh indexer** to store and index events.
+- **Wazuh dashboard** for searches, alert review, endpoint inventory and configuration.
+
+Zeek provides structured network metadata such as connection, DNS, HTTP and TLS logs. Suricata provides IDS/IPS alerts and EVE JSON event records. Wireshark/TShark are used for packet-level investigation. These tools complement one another; none sees every event.
+
+## Resource planning
+
+A SIEM consumes more resources than the browser course. For a small lab, use a dedicated VM with at least 4 vCPU, 8–16 GB RAM and fast disk as a starting point. Actual Wazuh sizing depends on endpoint count, event rate, indexing/retention and enabled modules. Do not run a full SIEM, two Windows VMs and multiple target containers on a low-memory laptop at the same time. Start the SOC VM only when its modules require it.
+
+## Wazuh deployment
+
+Use the current official Wazuh Docker guide and version-matched instructions. The complete [Wazuh 5.0.0 single-node practical](WAZUH_DOCKER_LAB.md) provides the actual deployment workflow: host preflight, Docker Compose, port restrictions, certificates, credentials, manager/indexer/dashboard health checks, Linux and Windows agent enrollment, real telemetry validation, offline preparation and teardown.
+
+The official Docker documentation currently specifies at least 4 CPU cores, 8 GB RAM and 50 GB disk for a single-node stack. On Linux, vm.max_map_count must be at least 262144. The lab uses Wazuh Docker tag v5.0.0 and 5.x agents; it does not mix 4.x agents or ports into the exercise. A small laptop may need a separate SOC VM or sequential lab schedule.
+
+Never commit generated credentials, enrollment tokens, CA private keys or agent keys. Bind management ports only to the private lab interface and keep the dashboard/API on loopback unless you have a specific, protected management requirement.
+
+Official versioned Docker guide: https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html
+
+## Verify the components
+
+On the relevant Wazuh server VM, inspect service states using the unit names documented for the installed version. From the dashboard, confirm the manager, indexer and agents are healthy. On the Linux endpoint, check the agent service and its journal. On Windows, confirm the Wazuh service and event collection.
+
+An agent reporting “active” does not prove useful event ingestion. Generate a harmless test event, find it in the manager/indexer and compare the raw event with the parsed fields.
+
+## Query and detection engineering workbook
+
+Complete [QUERY_WORKBOOK.md](QUERY_WORKBOOK.md) after the first agent is connected. It contains step-by-step investigations and examples for:
+- Wazuh event review and custom-rule validation;
+- Splunk SPL failed-logon and success-after-failure searches;
+- Microsoft Sentinel KQL examples;
+- Elastic KQL filters and the distinction from ES|QL aggregations;
+- Windows group-change and process telemetry;
+- Zeek DNS and Suricata EVE JSON queries;
+- positive/negative detection tests, false positives and data-coverage gaps.
+
+The workbook labels product-specific syntax and warns that field names must be verified against your own raw events. Do not copy a query into a different SIEM and assume it will work unchanged.
+
+## Zeek on owned lab traffic
+
+Zeek may be run from a saved PCAP produced by your own lab. Check the installed version and syntax with zeek -h. A common offline workflow is:
+
+~~~bash
+mkdir -p evidence/zeek
+cd evidence/zeek
+zeek -r ../cq-local-traffic.pcap
+head -n 10 dns.log
+~~~
+
+Zeek writes structured logs to the current output directory. Inspect connection, DNS, HTTP and TLS logs, then correlate the rows with the original PCAP. The capture path is an example; use the actual file you created and preserve its original digest.
+
+Do not capture an unrelated interface or network. Record which sensor/interface saw the traffic and what was outside visibility.
+
+## Suricata on owned lab traffic
+
+Suricata can analyse a saved PCAP without enabling inline blocking:
+
+~~~bash
+mkdir -p evidence/suricata
+suricata -r evidence/cq-local-traffic.pcap -l evidence/suricata
+jq -c 'select(.event_type == "alert")' evidence/suricata/eve.json
+~~~
+
+The command reads a local capture and writes derived events into the selected output directory. The PCAP may produce no alerts; that can be a valid result if the capture contains no traffic matching the installed ruleset. Do not infer that the network is secure from an empty alert file.
+
+## Use telemetry created by the Pentest path
+
+When a lesson runs an Nmap scan, web request, Linux permission change, Windows/AD test or wireless duplicate-SSID observation, collect the corresponding logs/PCAP and investigate them here. Record:
+- which source emitted the event;
+- which fields were actually present;
+- which rule or query matched;
+- what benign activity might look similar;
+- what telemetry was missing;
+- the finding, confidence and next action.
+
+Prepared datasets elsewhere in the repository are labelled as training examples. Do not describe them as events from your machine.
+
+## Cleanup and data handling
+
+Stop sensors and temporary captures when finished. Protect Wazuh credentials, certificates, agent keys, EVTX, PCAP and authentication logs. Never commit these secrets or personal/customer records to Git. Keep the SOC VM on the private network and shut it down when not in use.

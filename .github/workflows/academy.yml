@@ -1,0 +1,33 @@
+name: CyberQuest Academy checks
+on:
+  push:
+    branches: [main, update]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python sources
+        run: python -m compileall -q launcher.py tests labs
+      - name: Check Bash lab scripts
+        run: |
+          bash -n labs/linux-target/provision-lab.sh
+          bash -n labs/windows-ad/create-vms.sh
+      - name: Run Python lab and curriculum tests
+        run: python -m unittest discover -s tests -v
+      - name: Check learner application JavaScript
+        run: node --check app.js
+      - name: Validate learner application contract
+        run: node tests/test_app.js
+      - name: Validate curriculum contract
+        run: node tests/test_curriculum.js

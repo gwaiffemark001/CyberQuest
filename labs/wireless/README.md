@@ -1,119 +1,160 @@
-# Controlled wireless security lab — duplicate SSID / evil-twin detection
+# Controlled Wi-Fi assessment: owned access point and dedicated test client
 
-## Scope and safety
+This is a real hardware exercise. You need a spare AP/router that you own, a separate Wi-Fi adapter capable of AP mode, and one phone/laptop that you control as the test client. Use a unique lab SSID, disconnect the AP's internet uplink and physically control the test area.
 
-This exercise is a **defensive detection lab**. It teaches how a rogue access point can imitate an SSID, how to observe duplicate beacon advertisements, and how to validate client-side warnings. It does not capture passwords, create a credential-harvesting portal, intercept third-party sessions or target nearby networks.
+**Scope:** never perform this exercise against a neighbour's, school, employer's, café or public network. The captive-portal simulation accepts one fixed, published dummy account only. Never submit a real password, token or personal information. The server does not log, store, hash, echo or forward submitted values.
 
-Only use:
-- An access point and wireless adapter you own or have written permission to administer.
-- A dedicated test client you control.
-- A unique lab SSID such as `CQ-LAB-ONLY`, not the name of a nearby public or business network.
-- A physically controlled location. Keep transmit power low and stop immediately if unrelated clients associate.
-- A second adapter capable of monitor mode if you want to observe management frames.
+## What this lab demonstrates
 
-Do not perform this exercise in a public venue, on a neighbour's network, or against a university/company WLAN without written authorisation and an approved test window. Local radio regulations apply.
+- SSID and BSSID are different identifiers.
+- Two radios can advertise the same SSID.
+- A client may choose an AP based on saved profile, security compatibility, signal and roaming behaviour.
+- A duplicate open SSID can direct a client to a local web page.
+- A copied SSID alone does not impersonate a secured WPA2/WPA3 network.
+- Enterprise EAP security depends on correct server-certificate validation.
+- A browser form submits a request body that can be inspected in the local developer tools or an explicitly scoped proxy.
+- The training endpoint compares the submitted values to a fixed dummy account and immediately discards them; it is not a password database or authentication service.
+- Detection should compare BSSID, security mode, PMF, DHCP/DNS route and controller/RADIUS evidence.
 
-## Learning outcomes
+## Hardware preflight
 
-1. Explain SSID, BSSID, channel, beacon, probe request and association.
-2. Explain why an SSID alone does not authenticate an access point.
-3. Inventory your own wireless interfaces and determine whether monitor mode is supported.
-4. Observe two controlled APs advertising the same lab SSID.
-5. Compare BSSIDs, channels and security information.
-6. Explain mitigations: WPA3/strong WPA2, protected management frames where supported, certificate validation for enterprise Wi-Fi, client policy, monitoring and user reporting.
+On Kali, run:
 
-## Part A — identify your own adapter
-
-Run on your Kali host as a normal user:
-
-```bash
-ip -br link
+~~~bash
 iw dev
-rfkill list
-```
-
-Expected: interface names such as `wlan0` or `wlp2s0`, device type and radio block state. Names vary. Do not copy an interface name from this guide without checking your own output.
-
-Check driver and chipset:
-
-```bash
-sudo lshw -C network
-sudo ethtool -i wlan0
-```
-
-Replace `wlan0` with the interface you actually identified. `ethtool` may not expose useful Wi-Fi driver details for every device; use `iw dev` and `dmesg` if it does not.
-
-## Part B — verify supported capabilities
-
-```bash
 iw list
-```
+rfkill list
+nmcli device status
+ip -br link
+~~~
 
-Inspect the sections named **Supported interface modes** and **Band/Channels**. Monitor mode and AP mode are different capabilities. Many laptop adapters support one but not both simultaneously. Some drivers cannot run a stable AP while another virtual interface is in monitor mode.
+Identify the adapter used for monitoring, the dedicated adapter used to host the duplicate AP, the test client's MAC address from its own settings, and the primary AP's SSID, BSSID, channel and security mode.
 
-Do not continue until you have confirmed the adapter/driver supports the intended lab role. Do not force a mode change on your daily-use interface.
+Do not assume wlan0 or wlan1 exists. iw list must show AP mode for the hostapd adapter. Monitor support and AP support are separate capabilities. If your adapter/driver does not support AP mode, stop; do not improvise using your normal Wi-Fi interface.
 
-## Part C — observe beacons passively
+## Lab addressing
 
-Install only the required package if it is absent:
+The example private subnet is 192.168.78.0/24:
+- hostapd/dnsmasq/portal address: 192.168.78.1;
+- DHCP clients: 192.168.78.20 through 192.168.78.80;
+- training DNS name: training.cyberquest;
+- portal TCP port: 8081 (kept separate from the common Burp proxy listener port 8080).
 
-```bash
-sudo apt update
-sudo apt install aircrack-ng
-airmon-ng
-```
+Check that this subnet does not overlap any existing local, VPN or VM route. If it overlaps, edit both the instructions and configs to a different private subnet.
 
-Use the tool's current help and documentation to identify the monitor-mode workflow for your adapter. On many systems NetworkManager or another supplicant manages the interface; stopping a network service can disconnect the machine. Do not blindly run service-stop commands. Prefer a separate USB adapter and record how to restore networking before changing interface state.
+## Step 1 — Configure your owned primary AP
 
-With a monitor interface configured according to the installed Aircrack-ng documentation, passively observe only your own lab channel:
+1. Use the router's owner/admin console.
+2. Create a unique SSID such as CQ-OWNED-LAB.
+3. For the introductory duplicate-name test, set a temporary open lab network (no password) on the spare AP only.
+4. Disconnect its WAN/internet uplink.
+5. Record the BSSID and channel from the owner console.
+6. Keep all unrelated devices off it.
 
-```bash
-sudo airodump-ng --channel <LAB_CHANNEL> <MONITOR_INTERFACE>
-```
+This open-network exercise demonstrates SSID collision and client selection. It does not demonstrate WPA2 key recovery or enterprise credential exposure. Later lessons compare secured modes and certificate validation through lab supplicant configuration.
 
-Replace both placeholders with values confirmed from your own lab. This command listens for wireless management frames; it does not authenticate to an AP. Stop with Ctrl+C. Record only the two lab BSSIDs and their channel/security details. Do not collect unrelated client traffic.
+## Step 2 — Configure the duplicate AP
 
-## Part D — controlled duplicate-SSID observation
+Edit configs/hostapd-rogue.conf and replace the interface name, SSID and channel with values for your own lab. Read every line first. The AP is deliberately not bridged to another network.
 
-Configure your own primary AP with the unique SSID `CQ-LAB-ONLY` and WPA2-AES or WPA3. Record its BSSID, channel and security settings from the router administration interface.
+Bring up the dedicated AP adapter and assign the isolated address:
 
-For the second AP, use a spare router you own. Configure it with the **same lab-only SSID**, a different BSSID (normal for a second physical AP), a different channel if the lab requires it, and a deliberately different security configuration. Do not configure a captive portal or request a password from the test client. Keep the AP isolated from the internet and other networks.
+~~~bash
+sudo ip link set <AP_INTERFACE> up
+sudo ip addr add 192.168.78.1/24 dev <AP_INTERFACE>
+ip -br addr show <AP_INTERFACE>
+~~~
 
-Passively observe the two beacons with the command from Part C. The learning point is that a matching SSID does not prove that two APs are the same trusted network. Compare:
-- BSSID (radio MAC address)
-- Channel and band
-- Advertised security suites / RSN information
-- Signal strength and changes over time
-- Whether the test client reports a security warning or an unexpected network
+Replace the placeholder with the verified AP-mode interface. If the address conflicts with a network already on your machine, stop and choose a new isolated private subnet. Do not add a default route or internet forwarding.
 
-A real evil-twin campaign often adds social engineering and credential interception. Those steps are intentionally outside this lab. The professional SOC task is to detect, validate and respond to the rogue AP without harvesting credentials.
+Start hostapd in one terminal:
 
-## Part E — SOC detection and response
+~~~bash
+sudo hostapd labs/wireless/configs/hostapd-rogue.conf
+~~~
 
-Create a case with:
-- Timestamp and timezone
-- Approved test scope and lab SSID
-- Primary and secondary BSSID
-- Channels and security differences
-- Wireless sensor/interface used
-- Relevant screenshots or exported observations, redacted for privacy
-- Whether a controlled client associated
-- Containment action: power down the rogue lab AP
-- Retest result and lessons learned
+Expected observation: hostapd should report that the AP interface is enabled and beaconing. Exact output depends on the driver. If it fails, inspect the interface, regulatory domain, channel support and whether NetworkManager is controlling the same adapter. Do not stop NetworkManager globally without understanding what it will disconnect.
 
-Discuss detection limitations: a BSSID can be spoofed, signal strength is not identity, and an SSID match is not cryptographic authentication. Enterprise Wi-Fi should validate server certificates and use managed supplicant policy; users should not bypass certificate warnings.
+## Step 3 — DHCP/DNS and controlled training portal
 
-## Cleanup
+In a second terminal, start the lab DHCP/DNS service:
 
-1. Power off the secondary lab AP.
-2. Restore the primary AP's normal configuration.
-3. Return the wireless interface to managed mode using the installed tool's documented recovery procedure.
-4. Restart only services that you deliberately stopped.
-5. Verify connectivity with `ip -br link`, `iw dev` and a normal connection test.
-6. Remove temporary configuration files and document the final state.
+~~~bash
+sudo dnsmasq --no-daemon --conf-file=labs/wireless/configs/dnsmasq-rogue.conf
+~~~
 
-## Further study
+The configuration is bound to the dedicated AP interface and hands out only the 192.168.78.0/24 lab lease. It has no upstream resolver or internet forwarding.
 
-- Aircrack-ng documentation: https://www.aircrack-ng.org/documentation.html
-- Kali 802.11 metapackage: https://www.kali.org/docs/general-use/metapackages/
-- MITRE ATT&CK: Rogue Wi-Fi / adversary-in-the-middle techniques: https://attack.mitre.org/
+In a third terminal, start the portal:
+
+~~~bash
+python3 labs/wireless/portal.py --bind 192.168.78.1 --port 8081
+~~~
+
+The page contains a visible training warning and one fixed synthetic account:
+- username: cq-demo-user
+- password: CQ-ONLY-TEST-PASS-2026
+
+Those values are public training fixtures, not secrets. Do not replace them with a real account. The endpoint accepts only this exact pair, creates no session and does not retain the submitted username or password. Failed submissions are not logged or persisted. The endpoint binds only to loopback or the documented isolated lab gateway and has a 1 KiB request-body limit.
+
+Open http://training.cyberquest:8081/ from the dedicated test client. Submit only the published dummy account. The expected success message states that the synthetic account matched and that no submitted values were retained. A wrong value should return HTTP 401 without echoing the input.
+
+### Inspect the local POST request
+
+On a laptop test client, use browser Developer Tools → Network, submit the dummy account, select the POST /login request and inspect its method, content type, field names, response status and response body. Do not copy the dummy password into a report. Redact the form values if using a proxy screenshot.
+
+If you use Burp or ZAP, configure the browser to use your proxy and scope it to the exact private lab portal origin only. Keep the proxy listener and portal on different ports. Do not configure a wildcard target scope or intercept traffic from unrelated devices.
+
+The important observation is that a browser form sends a request body to the portal. CyberQuest deliberately does not store that body: it compares the fixed test pair in process memory, discards the values and returns only a match/no-match result. This demonstrates the HTTP mechanism without creating a reusable credential harvester.
+
+## Step 4 — Connect only your test client
+
+1. Check that the primary owned AP and duplicate AP both advertise the unique lab SSID.
+2. Connect only your test phone/laptop to the lab SSID.
+3. Inspect its assigned IP address, gateway and DNS server.
+4. Compare the BSSID it selected with the two BSSIDs recorded from your AP owner console and Kali.
+5. Open http://training.cyberquest:8081/ and confirm the training page appears.
+6. Submit the synthetic dummy account only if testing the form.
+7. Turn off the primary AP using its owner controls and observe whether the client roams to the duplicate.
+8. Restore the primary AP and observe client selection again.
+
+Do not begin with forced deauthentication. Natural roaming is enough to demonstrate the duplicate-SSID risk. Any later management-frame resilience lesson must be bounded to the dedicated lab AP and the single known test client, with the impact and stop condition documented first.
+
+## Step 5 — Inspect and detect
+
+On Kali, use the read-only discovery command:
+
+~~~bash
+nmcli -f IN-USE,SSID,BSSID,CHAN,SECURITY,SIGNAL dev wifi list
+~~~
+
+Use Kismet or Wireshark to compare BSSID, channel and advertised security capabilities. Record client selection and signal strength. Do not treat the SSID text as proof of AP identity.
+
+A SOC investigation should correlate wireless controller/AP radio identity, BSSID and channel, client association/roaming event, DHCP lease and gateway, DNS query and response, RADIUS/EAP authentication and endpoint network state. The portal's success/no-match response contains no identity beyond the fixed training fixture.
+
+## Advanced WPA/WPS/EAP worksheet
+
+Complete [WPA_SECURITY_WORKSHEET.md](WPA_SECURITY_WORKSHEET.md) for the structured practical covering WPS state, WPA2/WPA3 negotiation, PMF and enterprise EAP certificate validation. It includes commands for passive WPS survey, configuration comparisons, evidence capture and retest.
+
+## Step 6 — WPS and WPA security assessment
+
+Treat WPS as an enrolment feature, not as a synonym for WPA. In the owner console, record whether WPS is enabled, which enrolment method is available and whether the router permits it to be disabled. Check the vendor's current firmware notes and configuration guidance. Do not run PIN-guessing or lockout tests against a production device. For the lab, compare the router's configuration before and after disabling WPS and verify that ordinary WPA2/WPA3 authentication still works.
+
+For WPA2-Personal/WPA3-Personal, record the negotiated AKM/cipher suite, PMF capability/requirement, band and client compatibility. Copying the SSID does not copy the secret or prove authentication. For WPA-Enterprise, inspect the client supplicant profile: trusted CA, expected server name, EAP method and whether certificate validation is mandatory. A test client must reject an untrusted authentication server; do not click through an unexpected certificate warning.
+
+## Step 7 — Cleanup and restoration
+
+Stop the portal, dnsmasq and hostapd with Ctrl+C. Then remove the address assigned for this lab and restore normal network management:
+
+~~~bash
+sudo ip addr del 192.168.78.1/24 dev <AP_INTERFACE>
+sudo systemctl restart NetworkManager
+nmcli device status
+ip -br addr
+~~~
+
+Replace the interface placeholder with the same interface used above. Confirm that the duplicate SSID is no longer visible, the test client has rejoined the primary AP, temporary services are stopped, the adapter has returned to the intended mode and normal connectivity is restored.
+
+## Evidence template
+
+Record the test date/time and timezone, AP owner/model/firmware, primary and duplicate BSSID, SSID, channel/band, adapter model/driver, AP/monitor interfaces, test-client identity, security mode, PMF/WPS state, DHCP lease, DNS result, selected BSSID, form request method/content type and HTTP status (with dummy values redacted), detections, cleanup and restoration checks. Never store any real password or token.
