@@ -40,9 +40,9 @@ The two paths are deliberately connected. Where it makes sense, the SOC lessons 
 - **Kali workstation:** your real dual-boot Kali installation and real Kali packages.
 - **Disposable Linux target VM:** a VM on a private host-only libvirt network; `labs/linux-target/vmctl.py` provides guarded preflight, create, start, graceful shutdown, snapshot, restore and explicitly confirmed destroy operations for the named Linux guest. It refuses unsupported hosts rather than simulating virtualization.
 - **Windows / Active Directory VMs:** Windows evaluation/licensed media you provide, on the isolated lab network.
-- **Local web targets:** OWASP Juice Shop and other intentionally vulnerable applications bound to loopback/private lab networks; the pentest path includes a fixed, read-only local HTTP baseline and hashed evidence.
+- **Local web targets:** OWASP Juice Shop and other intentionally vulnerable applications bound to loopback/private lab networks; the pentest path includes a fixed, read-only local HTTP baseline, a guarded Nmap scanner for explicitly named lab VMs and hashed evidence.
 - **Wireless lab:** your own spare AP/router, dedicated monitor/AP-capable adapter and dedicated test client. Never practise against a neighbour, school, employer or public network.
-- **SOC stack:** endpoint agents, Wazuh SIEM, Zeek and Suricata collecting actual telemetry from your owned lab systems; the SOC path includes offline schema, timestamp and marker checks for exported events.
+- **SOC stack:** endpoint agents, Wazuh SIEM, Zeek and Suricata collecting actual telemetry from your owned lab systems; the SOC path includes offline schema/timestamp checks, pentest-to-Zeek request correlation and real YARA positive/negative validation.
 
 The Windows/Active Directory range uses `labs/windows-ad/create-vms.sh` with evaluation/licensed media you supply, then `labs/windows-ad/vmctl.py` for guarded start, graceful shutdown, snapshot, restore and explicitly confirmed per-VM deletion. It validates the shared non-forwarding network, guest NICs, UEFI/NVRAM, TPM for the Windows 11 client, loopback console and dedicated disks.
 

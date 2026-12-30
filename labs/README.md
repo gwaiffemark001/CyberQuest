@@ -19,9 +19,9 @@ Do not use sample data as if it came from your activity. Capture the traffic, ex
 The [pivoting lab](pivoting/README.md) adds a second isolated libvirt network, a two-NIC pivot VM and a backend-only VM. It includes a narrow temporary host OUTPUT guard, SSH local forwarding and SOCKS tests, and explicit NIC/firewall cleanup.
 
 
-## Penetration-testing evidence practical
+## Penetration-testing practicals
 
-Use [pentest/README.md](pentest/README.md) to run the loopback-only HTTP assessment and preserve a redacted metadata/hash report. It does not replace manual application testing.
+Use [pentest/README.md](pentest/README.md) for the fixed-scope loopback HTTP assessment and the explicit-target Nmap inventory. Both preserve reviewable evidence; neither replaces manual application, authentication, service or privilege testing.
 
 ## Python security-library practical
 

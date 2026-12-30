@@ -151,3 +151,15 @@ python3 labs/soc/telemetry_acceptance.py \
 The Suricata adapter validates timestamps and event types, and requires alert signature/severity fields on alert records. For Zeek JSON exports, select zeek-conn, zeek-dns or zeek-http; native TSV logs are not accepted as JSONL and must not be renamed to pretend they are JSON.
 
 A successful result means the exported records passed the selected schema and requested checks. It does **not** prove complete log-source coverage, correct sensor placement, perfect detection or absence of threats. Compare the source event, parsed event, alert/rule, endpoint identity and sensor time window manually. Keep raw exports outside Git and preserve the JSON report/hash separately.
+
+
+## Run the actual YARA marker rule
+
+The local rule and positive/negative sample pair can be executed with the real YARA engine instead of relying only on a static file check:
+
+~~~bash
+python3 labs/soc/detection_validation.py \
+  --output evidence/soc/yara-validation.json
+~~~
+
+This invokes YARA against only the fixed CyberQuest training assets. It reports the engine version and rule/sample hashes, and fails if the positive marker does not match or the benign negative also matches. Missing YARA is reported as a prerequisite failure rather than simulated success. The result validates this small training rule only; it is not evidence of malware coverage or production readiness.
