@@ -9,10 +9,10 @@ You do not need to know these before you begin. Use this table when a short form
 | Short form | Full name and simple meaning |
 |---|---|
 | **IP** | **Internet Protocol** — The addressing system used to send data between computers and networks. |
-| **NAT** | **Meaning** — Network Address Translation | A method a router can use to translate addresses between networks. |
+| **NAT** | Network Address Translation — A method a router can use to translate addresses between networks. |
 | **SOC** | **Security Operations Center** — The team that monitors activity and investigates security alerts. |
 | **SSH** | **Secure Shell** — A secure way to sign in to and manage another computer over a network. |
-| **SUID** | **Meaning** — Set User ID | A Linux file permission bit that can make a program run with the file owner's identity. |
+| **SUID** | Set User ID — A Linux file permission bit that can make a program run with the file owner's identity. |
 | **UTC** | **Coordinated Universal Time** — A common time reference used to compare events across locations. |
 | **VM** | **Virtual Machine** — A computer created in software that runs inside another computer. |
 
@@ -54,6 +54,12 @@ A journal entry can contain:
 Audit records can contain multiple lines sharing one audit event serial number. A single action may generate SYSCALL, PATH, CWD and PROCTITLE records. Read the full event group rather than treating one line as the entire action.
 
 ## Lesson 1 — Discover log sources and investigate authentication
+
+### Beginner checkpoint — discover the log sources that really exist
+
+**Where:** inside the disposable `cq-linux-target` VM, initially as the normal user. `hostnamectl) identifies the guest; `date -u) and `timedatectl) record time; `systemctl is-active) reports whether journald, rsyslog and auditd are active; `journalctl --disk-usage) shows stored journal size; `journalctl --list-boots) lists retained boot sessions.
+
+For `systemctl is-active), expect words such as `active), `inactive) or `unknown). An inactive service or missing `/var/log/auth.log) is a collection gap to record, not proof that no login occurred. SSH may be called `ssh) or `sshd); use `systemctl list-units) to discover the actual unit before filtering the journal. Empty `journalctl) output may mean the service name or time range was wrong, retention expired, or the event was not recorded.
 
 ### Find where the Linux computer records activity
 
@@ -192,6 +198,12 @@ If password authentication is disabled, do not enable it on a normal host just t
 
 ## Lesson 2 — Auditd and privilege/file-change telemetry
 
+### Beginner checkpoint — watch one harmless file and read the audit event
+
+**Where:** inside `cq-linux-target`; use `sudo) only for audit service/rule operations and for creating the root-owned practice marker. `auditctl -s) shows subsystem status and lost-event count; `auditctl -l) lists current rules. Create only `/opt/cq-lab/marker.txt) using the supplied `install) commands and confirm it with `stat).
+
+The temporary rule uses `-a always,exit) to evaluate relevant system calls when they finish, `-F path=) to limit it to the one marker file, `-F perm=wa) to watch writes and attribute changes, and `-k) to assign a searchable label. After the harmless `printf), `chmod) and `chown) changes, `ausearch -k cq_lab_marker) should return one or more records. Related SYSCALL/PATH/CWD records can share an event serial number. Read the whole event group to identify the process, UID, file and operation. A non-zero lost-event count means the evidence may be incomplete.
+
 ### Understand what Auditd watches
 
 Auditd is the Linux audit service. It can record selected security-relevant actions such as a file being changed. It records events according to configured rules; it does not automatically record every action on the computer.
@@ -311,6 +323,12 @@ The delete command must match the rule added. Do not use auditctl -D because it 
 7. Confirm the remaining audit rules are unchanged.
 
 ## Lesson 3 — Correlate authentication, privilege and endpoint collection
+
+### Beginner checkpoint — correlate sources and verify the Wazuh copy
+
+**Where:** run local Linux timeline commands inside `cq-linux-target); configure the Wazuh agent only on the endpoint where it is installed; verify ingestion in the Wazuh dashboard on the SOC host. Replace the sample dates with the actual time window of your own test, in the timezone you record. `journalctl --utc) normalises journal display times; `ausearch) returns audit events; `last -ai) lists sign-in history; `ps --forest) displays process parent/child relationships; `ss -tupna) is a current socket snapshot, not historical evidence.
+
+Adding a `localfile) entry to the agent XML does not prove collection. Validate the XML, restart the agent only after a safe backup, inspect its log for the monitored path, then generate a new harmless marker. Search for that exact marker in the dashboard. If it exists locally but not in Wazuh, investigate the agent connection, parsing, time range and indexer before claiming ingestion.
 
 ### Build a timeline from more than one source
 

@@ -216,6 +216,43 @@ for(const required of [
   assert.ok(adPentestBeginnerGuide.includes(required),"Windows AD assessment beginner walkthrough missing: "+required);
 }
 
+const rewrittenBeginnerModules = [
+  "curriculum/pentest/credential-security.md",
+  "curriculum/pentest/engagement-reconnaissance.md",
+  "curriculum/pentest/exploit-validation.md",
+  "curriculum/pentest/internal-networks-pivoting.md",
+  "curriculum/pentest/linux-privilege-assessment.md",
+  "curriculum/pentest/nmap-enumeration.md",
+  "curriculum/pentest/service-enumeration.md",
+  "curriculum/pentest/vulnerability-validation.md",
+  "curriculum/pentest/web-application-api-testing.md",
+  "curriculum/pentest/wireless-assessment-evil-twin.md",
+  "curriculum/soc/digital-forensics-and-evidence.md",
+  "curriculum/soc/incident-response-nist-800-61r3.md",
+  "curriculum/soc/linux-telemetry-auditd.md",
+  "curriculum/soc/malware-static-triage.md",
+  "curriculum/soc/network-traffic-analysis.md",
+  "curriculum/soc/soc-operations-triage.md",
+  "curriculum/soc/suricata-snort.md",
+  "curriculum/soc/threat-intelligence-and-hunting.md",
+  "curriculum/soc/vulnerability-management-and-capstone.md",
+  "curriculum/soc/wazuh-siem-engineering.md",
+  "curriculum/soc/sigma-yara-detection-engineering.md",
+  "curriculum/shared/assessment-methods.md",
+  "curriculum/pentest/reporting-and-retest.md"
+];
+for (const modulePath of rewrittenBeginnerModules) {
+  const moduleText = fs.readFileSync(path.join(root,modulePath),"utf8");
+  const checkpointCount = (moduleText.match(/^### Beginner checkpoint —/gm) || []).length;
+  assert.strictEqual(checkpointCount,3,modulePath+" must contain one beginner checkpoint for each of its three lessons");
+}
+const sigmaBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/soc/sigma-yara-detection-engineering.md"),"utf8");
+assert.ok(sigmaBeginnerGuide.includes("Install-CQSysmon.ps1 -SysmonPath C:\\CQ-SOC-Lab\\Sysmon64.exe"),"Sigma lesson must use the guarded CyberQuest Sysmon installer");
+assert.ok(!sigmaBeginnerGuide.includes(".\\Sysmon64.exe -accepteula -i"),"Sigma lesson must not bypass the guarded Sysmon configuration");
+const webApiBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/pentest/web-application-api-testing.md"),"utf8");
+assert.ok(webApiBeginnerGuide.includes("Origin: http://127.0.0.1:8080"),"CORS lesson must use a distinct local origin");
+assert.ok(!webApiBeginnerGuide.includes("Origin: http://127.0.0.1:3000"),"CORS preflight example must not use same-origin headers");
+
 const firstFoundations=fs.readFileSync(path.join(root,"curriculum/shared/assessment-methods.md"),"utf8");
 const firstFoundationsLower=firstFoundations.toLowerCase();
 for(const required of [
