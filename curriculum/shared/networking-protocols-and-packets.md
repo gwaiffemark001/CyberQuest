@@ -43,11 +43,64 @@ For `192.168.10.64/26`, six host bits remain. The block size is 64 addresses. Su
 
 Do not infer a target from a subnet calculation; use the target inventory to establish which host is authorised.
 
+
+### Worked subnet example — /22 from first principles
+
+Consider the interface address 10.20.12.34/22. The /22 means the first 22 bits identify the network and 10 bits remain for host addresses.
+
+1. The subnet mask is 255.255.252.0.
+2. The interesting octet is the third octet because the mask changes there.
+3. The block size is 256 - 252 = 4.
+4. Network boundaries in the third octet are 0, 4, 8, 12, 16, 20 and so on.
+5. The address has third octet 12, which is exactly a boundary.
+6. Therefore the network address is 10.20.12.0.
+7. The next network begins at 10.20.16.0, so the previous subnet's broadcast is 10.20.15.255.
+8. Conventional usable host addresses run from 10.20.12.1 through 10.20.15.254.
+
+There are 10 host bits, so the subnet contains 2^10 = 1024 total address values. Subtract the network and broadcast addresses: 1024 - 2 = 1022 conventional usable IPv4 host addresses.
+
+Verify the calculation if ipcalc is installed:
+
+~~~bash
+ipcalc 10.20.12.34/22
+~~~
+
+Expected key values:
+
+~~~text
+Address:   10.20.12.34
+Netmask:   255.255.252.0 = 22
+Network:   10.20.12.0/22
+Broadcast: 10.20.15.255
+HostMin:   10.20.12.1
+HostMax:   10.20.15.254
+Hosts:     1022
+~~~
+
+The exact formatting differs by ipcalc version, but the values should match. A subnet calculation tells you which addresses are on the same logical network. It does not tell you which of those hosts you are authorised to test.
+
+
+
 ### Guided practical
 
 Inspect your Kali interfaces and calculate the network/broadcast/host range for a /27 and a /28. Verify the answers with `ipcalc` if installed. Write out the prefix bits and block size rather than memorising a result.
 
 ## Lesson 2 — DNS, TCP/UDP, ports and service reachability
+
+### TCP connection sequence
+
+TCP normally establishes a connection using a three-step handshake:
+1. client sends SYN;
+2. server responds SYN/ACK;
+3. client responds ACK.
+
+After the handshake, both endpoints can exchange a reliable ordered byte stream. The connection may close with FIN/ACK sequences or be reset. A packet capture can reveal these flags, but a SYN packet alone does not prove a port is open or that a service is vulnerable.
+
+UDP sends datagrams without TCP's connection handshake. DNS commonly uses UDP port 53 for ordinary queries, but responses may use TCP when a response is truncated or a transfer is requested. Other protocols use both TCP and UDP; always record the transport protocol with the port number.
+
+### DNS query and routing examples
+
+
 
 ### Command walkthrough
 
@@ -61,6 +114,22 @@ ss -lntup
 - `dig` queries DNS; `A` requests IPv4 records and `AAAA` requests IPv6 records.
 - `getent ahosts` uses the system name-service configuration.
 - `ss -lntup` lists listening TCP/UDP sockets; `-l` means listening, `-n` numeric output, `-t` TCP, `-u` UDP and `-p` process information.
+
+
+### Command walkthrough — inspect neighbour and route decisions
+
+~~~bash
+ip neigh
+ip route get 192.168.77.20
+ip route get 1.1.1.1
+~~~
+
+- ip neigh displays the local neighbour table used for link-layer reachability, commonly IPv4 ARP and IPv6 neighbour discovery.
+- ip route get asks the kernel which route it would select for a destination.
+- A route to the private lab VM should use the isolated virtual interface; a route to an external address may use a different interface and gateway.
+
+The neighbour table may show REACHABLE, STALE, DELAY or FAILED. These states describe neighbour-cache resolution, not whether the remote application is healthy.
+
 
 For a local test service only:
 
