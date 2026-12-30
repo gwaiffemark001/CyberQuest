@@ -14,6 +14,8 @@ const APP_FILES = [
   "./EXPERT_TRACK.md",
   "./COPILOT_SETUP_REQUIRED.md",
   "./DOCUMENTATION_INDEX.md",
+  "./curriculum/README.md",
+  "./docs/PRIMARY_REFERENCES.md",
   "./V5_REVIEW_REPORT.md",
   "./IMPLEMENTATION_STATUS.md",
   "./ARCHITECTURE.md",
