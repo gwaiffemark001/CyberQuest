@@ -4,12 +4,12 @@ The courses use tools and systems that run on your Kali workstation or on a targ
 
 ## Lab sequence
 
-1. [OWASP Juice Shop](juice-shop/README.md) — run a real local web application in a loopback-bound container. Test it with Burp, ZAP, ffuf, curl and browser developer tools.
+1. [OWASP Juice Shop](juice-shop/README.md) — run a real local web application in a loopback-bound container. Use the [full web security worksheets](juice-shop/WORKSHEETS.md) for HTTP, SQLi, XSS, BOLA/IDOR, file handling, SSRF, XXE, evidence and retesting.
 2. [Disposable Linux target](linux-target/README.md) — create an isolated Linux guest, snapshot it, perform a controlled permissions/service exercise, repair it and revert.
-3. [Windows / Active Directory](windows-ad/README.md) — build a private domain controller and client using licensed/evaluation Windows media you provide.
-4. [Controlled wireless lab](wireless/README.md) — your own spare AP, dedicated adapter and one test client; create a duplicate SSID with hostapd and inspect client behaviour.
-5. [SOC platform](soc/README.md) — collect actual Linux/Windows/network telemetry with Wazuh, Zeek and Suricata.
+3. [Windows / Active Directory](windows-ad/README.md) — build a private domain controller and client using licensed/evaluation Windows media you provide. Use the Pentest curriculum module for SPN, Kerberos, delegation and ACL-path audit exercises.
+4. [Controlled wireless lab](wireless/README.md) — your own spare AP, dedicated adapter and one test client; create a duplicate SSID with hostapd, inspect client behaviour and examine a fixed-account local portal simulation.
+5. [SOC platform](soc/README.md) — collect actual Linux/Windows/network telemetry with Wazuh, Zeek and Suricata, then complete the [SOC query workbook](soc/QUERY_WORKBOOK.md) for Wazuh, SPL, KQL and detection validation.
 
 ## Evidence rule
 
-Do not use sample data as if it came from your activity. Capture the traffic, export the event logs and record hashes from your own lab run. When a lesson uses a prepared example, it is labelled accordingly.
+Do not use sample data as if it came from your activity. Capture the traffic, export the event logs and record hashes from your own lab run. When a lesson uses a prepared example, it is labelled as a prepared example.

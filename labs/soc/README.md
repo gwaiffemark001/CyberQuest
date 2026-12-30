@@ -38,9 +38,31 @@ On the relevant Wazuh server VM, inspect service states using the unit names doc
 
 An agent reporting “active” does not prove useful event ingestion. Generate a harmless test event, find it in the manager/indexer and compare the raw event with the parsed fields.
 
+## Query and detection engineering workbook
+
+Complete [QUERY_WORKBOOK.md](QUERY_WORKBOOK.md) after the first agent is connected. It contains step-by-step investigations and examples for:
+- Wazuh event review and custom-rule validation;
+- Splunk SPL failed-logon and success-after-failure searches;
+- Microsoft Sentinel KQL examples;
+- Elastic KQL filters and the distinction from ES|QL aggregations;
+- Windows group-change and process telemetry;
+- Zeek DNS and Suricata EVE JSON queries;
+- positive/negative detection tests, false positives and data-coverage gaps.
+
+The workbook labels product-specific syntax and warns that field names must be verified against your own raw events. Do not copy a query into a different SIEM and assume it will work unchanged.
+
 ## Zeek on owned lab traffic
 
-Zeek may be run from a saved PCAP produced by your own lab. Check the installed version and syntax with zeek -h. A common offline workflow is to create a new evidence directory, enter it and run Zeek against a lab capture. Inspect connection, DNS, HTTP and TLS logs, then correlate the rows with the original PCAP.
+Zeek may be run from a saved PCAP produced by your own lab. Check the installed version and syntax with zeek -h. A common offline workflow is:
+
+~~~bash
+mkdir -p evidence/zeek
+cd evidence/zeek
+zeek -r ../cq-local-traffic.pcap
+head -n 10 dns.log
+~~~
+
+Zeek writes structured logs to the current output directory. Inspect connection, DNS, HTTP and TLS logs, then correlate the rows with the original PCAP. The capture path is an example; use the actual file you created and preserve its original digest.
 
 Do not capture an unrelated interface or network. Record which sensor/interface saw the traffic and what was outside visibility.
 

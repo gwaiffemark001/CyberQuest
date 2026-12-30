@@ -6,27 +6,31 @@ OWASP Juice Shop is an intentionally vulnerable web application maintained by OW
 
 From the repository root:
 
-```bash
+~~~bash
 docker compose -f labs/juice-shop/compose.yaml config
 docker compose -f labs/juice-shop/compose.yaml pull
 docker compose -f labs/juice-shop/compose.yaml up -d
 docker compose -f labs/juice-shop/compose.yaml ps
 curl -I http://127.0.0.1:3000/
-```
+~~~
 
-The port is published only on loopback. The Compose network is internal and the service has no outbound internet route. The container needs to be pulled before you disconnect from the internet. Review the image source and digest before using it; for reproducible classes, record the exact image digest shown by `docker image inspect bkimminich/juice-shop --format '{{index .RepoDigests 0}}'`.
+The port is published only on loopback. The Compose network is internal and the service has no outbound internet route. The container needs to be pulled before you disconnect from the internet. Review the image source and digest before using it; for reproducible classes, record the exact image digest shown by docker image inspect bkimminich/juice-shop --format '{{index .RepoDigests 0}}'.
 
-Open `http://127.0.0.1:3000` in your browser. Configure Burp or ZAP to proxy only this local target. Do not add a wildcard scope or a public site. Use the OWASP Juice Shop companion guide for the application's own challenge structure.
+Open http://127.0.0.1:3000 in your browser. Configure Burp or ZAP to proxy only this local target. Do not add a wildcard scope or a public site.
+
+## Complete practical worksheets
+
+Use [WORKSHEETS.md](WORKSHEETS.md) for the full sequential exercises: HTTP request anatomy, Burp/ZAP scope, authentication/session handling, SQL injection, XSS, BOLA/IDOR, file uploads, path traversal, SSRF, XXE, evidence recording and cleanup. The worksheets include exact commands, expected observations, stop conditions and retest requirements.
 
 ## Observe and stop
 
-```bash
+~~~bash
 docker compose -f labs/juice-shop/compose.yaml logs --tail=100 juice-shop
 docker compose -f labs/juice-shop/compose.yaml stop
 docker compose -f labs/juice-shop/compose.yaml down
-```
+~~~
 
-`logs` reads the actual container output. `stop` stops the service but preserves the container. `down` removes the container and its network. This configuration has no persistent volume; application state may reset when recreated.
+logs reads the actual container output. stop stops the service but preserves the container. down removes the container and its network. This configuration has no persistent volume; application state may reset when recreated.
 
 ## Practical expectations
 
