@@ -9,6 +9,7 @@ const list=worker.match(/const APP_FILES = \[([\s\S]*?)\];/);assert.ok(list);
 const assets=[...list[1].matchAll(/"(\.\/[^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(assets).size,assets.length);
 const missing=assets.filter(a=>!fs.existsSync(path.join(root,a.replace(/^\.\//,""))));assert.deepEqual(missing,[], "Missing offline assets: "+missing.join(", "));
 assert.match(worker,/cyberquest-offline-academy-v22-r39/);
+for(const legacy of ["./command-challenges.js","./command-lab.js","./vendor/xterm/xterm.js","./pyodide-worker.js","./sidecar/cyberquest_sidecar.py"])assert.ok(!assets.includes(legacy),"Legacy runtime asset should not be cached: "+legacy);
 for(const a of ["./index.html","./professional-academy.js","./professional-academy-data.js","./professional-academy.css","./README.md","./LEARNER_HANDBOOK.md","./PROFESSIONAL_ACADEMY.md","./LAB_EXECUTION_GUIDE.md","./labs/web-security-lab/app.py","./labs/ranges/office-network/compose.yaml","./labs/ranges/blue-team-incident/compose.yaml","./labs/windows-ad/README.md","./labs/wireless/README.md","./labs/wireless/portal.py","./labs/wireless/configs/evil-twin-open.conf","./labs/wireless/configs/dnsmasq-portal.conf","./labs/professional-evidence/IR-2026-014/network/IR-2026-014.pcap"])assert.ok(assets.includes(a),"Required asset missing: "+a);
 assert.match(worker,/new Request\(new URL\(file, self\.registration\.scope\), \{ cache: "reload" \}\)/);
 console.log("Offline asset checks passed: "+assets.length+" unique cached paths and the new academy entry point.");
