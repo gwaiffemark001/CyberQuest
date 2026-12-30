@@ -57,9 +57,9 @@ Audit records can contain multiple lines sharing one audit event serial number. 
 
 ### Beginner checkpoint — discover the log sources that really exist
 
-**Where:** inside the disposable `cq-linux-target` VM, initially as the normal user. `hostnamectl) identifies the guest; `date -u) and `timedatectl) record time; `systemctl is-active) reports whether journald, rsyslog and auditd are active; `journalctl --disk-usage) shows stored journal size; `journalctl --list-boots) lists retained boot sessions.
+**Where:** inside the disposable `cq-linux-target` VM, initially as the normal user. `hostnamectl` identifies the guest; `date -u` and `timedatectl` record time; `systemctl is-active` reports whether journald, rsyslog and auditd are active; `journalctl --disk-usage` shows stored journal size; `journalctl --list-boots` lists retained boot sessions.
 
-For `systemctl is-active), expect words such as `active), `inactive) or `unknown). An inactive service or missing `/var/log/auth.log) is a collection gap to record, not proof that no login occurred. SSH may be called `ssh) or `sshd); use `systemctl list-units) to discover the actual unit before filtering the journal. Empty `journalctl) output may mean the service name or time range was wrong, retention expired, or the event was not recorded.
+For `systemctl is-active`, expect words such as `active`, `inactive` or `unknown`. An inactive service or missing `/var/log/auth.log` is a collection gap to record, not proof that no login occurred. SSH may be called `ssh` or `sshd`; use `systemctl list-units` to discover the actual unit before filtering the journal. Empty `journalctl` output may mean the service name or time range was wrong, retention expired, or the event was not recorded.
 
 ### Find where the Linux computer records activity
 
@@ -200,9 +200,9 @@ If password authentication is disabled, do not enable it on a normal host just t
 
 ### Beginner checkpoint — watch one harmless file and read the audit event
 
-**Where:** inside `cq-linux-target`; use `sudo) only for audit service/rule operations and for creating the root-owned practice marker. `auditctl -s) shows subsystem status and lost-event count; `auditctl -l) lists current rules. Create only `/opt/cq-lab/marker.txt) using the supplied `install) commands and confirm it with `stat).
+**Where:** inside `cq-linux-target`; use `sudo` only for audit service/rule operations and for creating the root-owned practice marker. `auditctl -s` shows subsystem status and lost-event count; `auditctl -l` lists current rules. Create only `/opt/cq-lab/marker.txt` using the supplied `install` commands and confirm it with `stat`.
 
-The temporary rule uses `-a always,exit) to evaluate relevant system calls when they finish, `-F path=) to limit it to the one marker file, `-F perm=wa) to watch writes and attribute changes, and `-k) to assign a searchable label. After the harmless `printf), `chmod) and `chown) changes, `ausearch -k cq_lab_marker) should return one or more records. Related SYSCALL/PATH/CWD records can share an event serial number. Read the whole event group to identify the process, UID, file and operation. A non-zero lost-event count means the evidence may be incomplete.
+The temporary rule uses `-a always,exit` to evaluate relevant system calls when they finish, `-F path=` to limit it to the one marker file, `-F perm=wa` to watch writes and attribute changes, and `-k` to assign a searchable label. After the harmless `printf`, `chmod` and `chown` changes, `ausearch -k cq_lab_marker` should return one or more records. Related SYSCALL/PATH/CWD records can share an event serial number. Read the whole event group to identify the process, UID, file and operation. A non-zero lost-event count means the evidence may be incomplete.
 
 ### Understand what Auditd watches
 
@@ -326,9 +326,9 @@ The delete command must match the rule added. Do not use auditctl -D because it 
 
 ### Beginner checkpoint — correlate sources and verify the Wazuh copy
 
-**Where:** run local Linux timeline commands inside `cq-linux-target); configure the Wazuh agent only on the endpoint where it is installed; verify ingestion in the Wazuh dashboard on the SOC host. Replace the sample dates with the actual time window of your own test, in the timezone you record. `journalctl --utc) normalises journal display times; `ausearch) returns audit events; `last -ai) lists sign-in history; `ps --forest) displays process parent/child relationships; `ss -tupna) is a current socket snapshot, not historical evidence.
+**Where:** run local Linux timeline commands inside `cq-linux-target`; configure the Wazuh agent only on the endpoint where it is installed; verify ingestion in the Wazuh dashboard on the SOC host. Replace the sample dates with the actual time window of your own test, in the timezone you record. `journalctl --utc` normalises journal display times; `ausearch` returns audit events; `last -ai` lists sign-in history; `ps --forest` displays process parent/child relationships; `ss -tupna` is a current socket snapshot, not historical evidence.
 
-Adding a `localfile) entry to the agent XML does not prove collection. Validate the XML, restart the agent only after a safe backup, inspect its log for the monitored path, then generate a new harmless marker. Search for that exact marker in the dashboard. If it exists locally but not in Wazuh, investigate the agent connection, parsing, time range and indexer before claiming ingestion.
+Adding a `localfile` entry to the agent XML does not prove collection. Validate the XML, restart the agent only after a safe backup, inspect its log for the monitored path, then generate a new harmless marker. Search for that exact marker in the dashboard. If it exists locally but not in Wazuh, investigate the agent connection, parsing, time range and indexer before claiming ingestion.
 
 ### Build a timeline from more than one source
 

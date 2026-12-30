@@ -374,6 +374,7 @@ The shared foundation modules are used by both career paths. Complete them as th
 **Lesson 3 — Search, correlation, data quality and rule health**
 - **What you do:** Search the incoming records, compare related events and check that the system is still collecting data.
 - **What to look for:** You can find a test event, explain its fields and identify missing or delayed records.
+- **Optional specialist extensions inside this lesson:** validate an exported telemetry file and verify that live Zeek/Suricata sensor records reach Wazuh.
 
 ### Network IDS/IPS engineering with Suricata and Snort
 

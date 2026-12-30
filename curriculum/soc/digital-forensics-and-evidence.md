@@ -39,9 +39,9 @@ Live triage and offline disk analysis differ. Live collection may capture volati
 
 ### Beginner checkpoint — make the case workspace and preserve source records
 
-**Where:** analyst Kali VM, normal user. The commands in this first step create only private folders and record the analyst computer's time and identity. `umask 077` makes new files private by default; `mkdir -p) creates the original, working and notes folders; `date -u) records UTC time; `timedatectl) shows timezone/clock status; `hostnamectl) identifies the analyst computer.
+**Where:** analyst Kali VM, normal user. The commands in this first step create only private folders and record the analyst computer's time and identity. `umask 077` makes new files private by default; `mkdir -p` creates the original, working and notes folders; `date -u` records UTC time; `timedatectl` shows timezone/clock status; `hostnamectl` identifies the analyst computer.
 
-The full export procedure is in the linked DFIR workbook. On the Windows guest, use `wevtutil epl) to export Security/System EVTX copies; on the Linux guest, use the bounded `journalctl --utc --since ... --until ...` interval; capture only the named lab target/interface for a short window with `timeout ... tcpdump). A successful export should create a non-empty file. `sha256sum) should print a 64-character hexadecimal digest followed by the path. Hash both source and transferred copies; if they differ, stop and investigate before analysis. Do not clear the original log or analyse the only evidence copy.
+The full export procedure is in the linked DFIR workbook. On the Windows guest, use `wevtutil epl` to export Security/System EVTX copies; on the Linux guest, use the bounded `journalctl --utc --since ... --until ...` interval; capture only the named lab target/interface for a short window with `timeout ... tcpdump`. A successful export should create a non-empty file. `sha256sum` should print a 64-character hexadecimal digest followed by the path. Hash both source and transferred copies; if they differ, stop and investigate before analysis. Do not clear the original log or analyse the only evidence copy.
 
 ### Start the case and protect the original evidence
 
@@ -96,9 +96,9 @@ Acquire one Windows EVTX file and one Linux journal export from the disposable t
 
 ### Beginner checkpoint — inspect a disk copy, not the original VM disk
 
-**Where:** Kali host/hypervisor, with the VM shut down before copying. First use `virsh list --all), `domstate) and `domblklist) to identify the actual VM state and disk path. Continue only when `domstate) says `shut off). The disk path must come from `domblklist); do not type an example path if yours differs.
+**Where:** Kali host/hypervisor, with the VM shut down before copying. First use `virsh list --all`, `domstate` and `domblklist` to identify the actual VM state and disk path. Continue only when `domstate` says `shut off`. The disk path must come from `domblklist`; do not type an example path if yours differs.
 
-`qemu-img info) should report the disk format (normally qcow2), virtual size and backing information. Hash the source and copy; they should match byte-for-byte. Converting qcow2 to raw creates a derived image, so its hash is not expected to match the qcow2 hash. The Sleuth Kit `mmls) output lists partition start sectors. Use the actual sector in `fls -o); use the metadata address printed by `fls) with `istat) and `icat). Never guess offsets or write recovered files into the original evidence directory. Plaso parsing can emit warnings; preserve them and validate important timeline entries against source artifacts.
+`qemu-img info` should report the disk format (normally qcow2), virtual size and backing information. Hash the source and copy; they should match byte-for-byte. Converting qcow2 to raw creates a derived image, so its hash is not expected to match the qcow2 hash. The Sleuth Kit `mmls` output lists partition start sectors. Use the actual sector in `fls -o`; use the metadata address printed by `fls` with `istat` and `icat`. Never guess offsets or write recovered files into the original evidence directory. Plaso parsing can emit warnings; preserve them and validate important timeline entries against source artifacts.
 
 ### Understand the disk image commands before using them
 
@@ -135,7 +135,7 @@ Build a UTC timeline from one filesystem artifact, one Windows/Linux event sourc
 
 ### Beginner checkpoint — treat memory output as partial evidence
 
-**Where:** Kali analyst VM, using a previously acquired working copy of the Windows memory image. Volatility 3 analyses memory; it does not acquire RAM. `vol -f) selects the image file. `windows.info) identifies supported Windows/kernel details; `windows.pslist) lists process records; `windows.pstree) arranges parent/child processes; `windows.cmdline) retrieves command-line artefacts where present; `windows.netscan) looks for network structures.
+**Where:** Kali analyst VM, using a previously acquired working copy of the Windows memory image. Volatility 3 analyses memory; it does not acquire RAM. `vol -f` selects the image file. `windows.info` identifies supported Windows/kernel details; `windows.pslist` lists process records; `windows.pstree` arranges parent/child processes; `windows.cmdline` retrieves command-line artefacts where present; `windows.netscan` looks for network structures.
 
 The output depends on the Windows build, image format and available symbols. A missing process or connection is not proof it never existed. A process name alone is not a malware verdict. Correlate path, parent, account, command line, time, signature/hash, PCAP and Windows/Linux event records. Record the original hash, Volatility version, plugin name, output and limitation. Your final report must separate observed artefacts from interpretation and hypotheses.
 

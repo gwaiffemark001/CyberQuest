@@ -330,7 +330,7 @@ Never add real malware to this lesson's repository samples. Dynamic malware anal
 
 **Where:** perform the Windows event generation inside the disposable CQ-WIN01 VM; use Kali to read and convert Sigma rules. Before collecting Sysmon process events, follow the Windows SOC lesson to copy the CyberQuest helper, XML and Microsoft Sysmon executable into the expected folders, take a snapshot and verify the Microsoft signature.
 
-Run `Install-CQSysmon.ps1` with `-ConfirmCyberQuestLab`, `-SnapshotVerified) and `-AcceptSysmonEula`; do not use an unconfigured default Sysmon install. The helper checks the host/domain, signature, schema and existing service. After it succeeds, `Get-Service Sysmon64` should show Running and the operational event channel should exist. Generate the harmless process marker, then confirm event ID 1 appears locally before validating the Sigma rule against it.
+Run `Install-CQSysmon.ps1` with `-ConfirmCyberQuestLab`, `-SnapshotVerified` and `-AcceptSysmonEula`; do not use an unconfigured default Sysmon install. The helper checks the host/domain, signature, schema and existing service. After it succeeds, `Get-Service Sysmon64` should show Running and the operational event channel should exist. Generate the harmless process marker, then confirm event ID 1 appears locally before validating the Sigma rule against it.
 
 A converted Sigma query must also be checked against the actual SIEM field mapping. A local event and a converted query do not prove that a production rule was deployed. The release practical must include a positive marker, benign negative event, regression output, false-positive notes, version/owner and rollback plan.
 

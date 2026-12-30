@@ -18,7 +18,10 @@ The helper scripts accept only the Windows hostnames CQ-WIN01, CQ-DC01 and CQ-AD
 
 The Wazuh agent runs on the Windows endpoint. The Wazuh manager and dashboard run on the monitoring system configured in the earlier SOC lab. A Windows event appearing locally does not prove that it reached the monitoring system.
 
-## Short forms used in this module
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
 
 | Short form | Full name and simple meaning |
 |---|---|
@@ -35,6 +38,16 @@ The Wazuh agent runs on the Windows endpoint. The Wazuh manager and dashboard ru
 By the end you should be able to tell a Security event from a Sysmon event, enable a small and controlled set of Windows records, verify that the expected local record exists, configure the Wazuh agent using the supplied helper, check whether Wazuh received the event, and explain what cannot be concluded when a record is missing.
 
 ---
+
+## Technical model — Windows event sources and the SIEM pipeline
+
+Windows records activity in named event channels, such as Security, System, PowerShell and the Sysmon Operational channel. A Security event is produced by Windows auditing; Sysmon is a separate tool that records more detailed process, network and file activity when its configuration enables those events. PowerShell logging records selected script activity. A local event is not yet a central alert.
+
+The Wazuh agent reads the configured endpoint channels and sends records to the Wazuh manager. The manager decodes and evaluates the events; the indexer stores them for search; the dashboard displays the results. A complete investigation must check each stage. A missing dashboard record could be caused by a disabled channel, an agent problem, transport, parsing, indexing or a search-time error. Do not treat a local event as proof of successful SIEM ingestion.
+
+## Command walkthrough — PowerShell on the disposable Windows endpoint
+
+Use the `cq-ad-client` console (`CQ-WIN01`) for the Windows commands. Some inspection steps use a normal lab account; the logging and guarded installer steps explicitly require an elevated PowerShell session. The instructions identify when elevation and a pre-change snapshot are required. Run each numbered command in order, read the expected result, and stop if the host/domain checks or signature checks fail. Do not bypass the CyberQuest helper scripts.
 
 ## Lesson 1 — Read Windows sign-in records and export evidence
 

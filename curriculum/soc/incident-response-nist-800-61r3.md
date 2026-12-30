@@ -64,7 +64,7 @@ A response plan should identify the incident commander/decision owner, SOC lead 
 
 ### Beginner checkpoint — open a case before responding to an alert
 
-**Where:** analyst Kali VM for the private evidence folders and time/host checks; use only the synthetic incident data or disposable `cq-linux-target`. The first `umask) and `mkdir -p) commands prepare the case workspace. `date -u), `timedatectl) and `hostnamectl) record the analyst's UTC time, timezone and computer.
+**Where:** analyst Kali VM for the private evidence folders and time/host checks; use only the synthetic incident data or disposable `cq-linux-target`. The first `umask` and `mkdir -p` commands prepare the case workspace. `date -u`, `timedatectl` and `hostnamectl` record the analyst's UTC time, timezone and computer.
 
 Before declaring an incident, write down the alert source, affected host/account, first/last observed time, what is confirmed, what is still a hypothesis, who owns the system and the authority for any action. A valid incident case begins with a documented decision, not a containment command. Preserve the raw alert and source log in the original folder, calculate a hash, and use a separate working copy for analysis. If you cannot identify the target or the authority, stop without changing the VM.
 
@@ -139,9 +139,9 @@ Use the organisation's severity and incident-declaration criteria. Record the cr
 
 ### Beginner checkpoint — use the approval-gated containment sequence
 
-**Where:** Kali/libvirt host for VM state/network operations; `cq-linux-target` for account operations. `virsh list --all) shows known VMs, `domstate) reports whether the named VM is running, and `domiflist) shows its virtual network interfaces. Use the actual interface name from `domiflist); do not type the placeholder `<INTERFACE_NAME>) literally. A `domif-setlink ... down) operation disconnects only that VM interface; verify its state with `domiflist) and record the approval before doing it.
+**Where:** Kali/libvirt host for VM state/network operations; `cq-linux-target` for account operations. `virsh list --all` shows known VMs, `domstate` reports whether the named VM is running, and `domiflist` shows its virtual network interfaces. Use the actual interface name from `domiflist`; do not type the placeholder `<INTERFACE_NAME>` literally. A `domif-setlink ... down` operation disconnects only that VM interface; verify its state with `domiflist` and record the approval before doing it.
 
-For the synthetic Linux account, `useradd --create-home) creates the test account only when it is absent; `passwd -l) locks its password; `passwd -S) reports the account status. The status should show a locked marker after the lock operation. `passwd -u) unlocks the account during recovery; confirm the resulting status. Do not use these commands on a personal or production account. If the casebook requires approval evidence, record the approver and reference before any containment step.
+For the synthetic Linux account, `useradd --create-home` creates the test account only when it is absent; `passwd -l` locks its password; `passwd -S` reports the account status. The status should show a locked marker after the lock operation. `passwd -u` unlocks the account during recovery; confirm the resulting status. Do not use these commands on a personal or production account. If the casebook requires approval evidence, record the approver and reference before any containment step.
 
 ### Containment means limiting damage — use only the named disposable VM
 

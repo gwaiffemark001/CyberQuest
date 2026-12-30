@@ -53,7 +53,7 @@ The supported components and installation workflow change by release. Choose a v
 
 ### Beginner checkpoint — decide where the SIEM belongs before installing it
 
-**Where:** a dedicated SOC VM or isolated lab host, not the daily Kali workstation unless its RAM, CPU and disk meet the documented requirements. The preflight commands identify the computer, available memory, disk, CPUs and private network route. `free -h) should show total/available memory; `df -h) shows available storage; `nproc) prints the number of processing units. Compare these values with the pinned deployment guide.
+**Where:** a dedicated SOC VM or isolated lab host, not the daily Kali workstation unless its RAM, CPU and disk meet the documented requirements. The preflight commands identify the computer, available memory, disk, CPUs and private network route. `free -h` should show total/available memory; `df -h` shows available storage; `nproc` prints the number of processing units. Compare these values with the pinned deployment guide.
 
 The Wazuh lab uses three central components: manager, indexer and dashboard. The Docker Compose status should show all expected containers running/healthy before endpoint enrollment. A running container alone does not prove agents can connect. Keep the dashboard bound to loopback and allow enrollment/agent ports only from the CyberQuest private network. Do not paste API passwords, certificates or enrollment tokens into Git or shell history.
 
@@ -138,7 +138,7 @@ Deploy one supported topology and document every service. Verify manager, indexe
 
 ### Beginner checkpoint — enrol one disposable endpoint and prove ingestion
 
-**Where:** install the agent inside cq-linux-target or CQ-WIN01; run central service checks on the SOC host; use the dashboard only after the agent is connected. On Linux, `systemctl status wazuh-agent) should show the service state and `journalctl -u wazuh-agent) shows agent diagnostics. On Windows, `Get-Service WazuhSvc) should show the Wazuh agent service state.
+**Where:** install the agent inside cq-linux-target or CQ-WIN01; run central service checks on the SOC host; use the dashboard only after the agent is connected. On Linux, `systemctl status wazuh-agent` should show the service state and `journalctl -u wazuh-agent` shows agent diagnostics. On Windows, `Get-Service WazuhSvc` should show the Wazuh agent service state.
 
 An agent reporting active is not enough. Generate the harmless marker described by the lesson on the endpoint, record its time and host identity, then search the Wazuh dashboard for the exact marker. Confirm the agent name, timestamp and event fields match the source endpoint. If the event is present locally but absent in the dashboard, check agent configuration, channel/file collection, connection logs, time range and indexer ingestion before concluding that collection works.
 
@@ -213,11 +213,13 @@ Create one Linux authentication event using the lab account and one Windows proc
 
 ## Lesson 3 — Search, detection rules and quality assurance
 
+This lesson also includes two optional specialist extensions near the end: validating an exported telemetry file and confirming that live network-sensor records reach Wazuh. They remain part of Lesson 3 rather than adding untracked lessons.
+
 ### Beginner checkpoint — search, test and validate data quality
 
 **Where:** Wazuh dashboard and the SOC host, using only synthetic CyberQuest logs. Search the exact marker/time window first, then inspect parsed fields and rule matches. A raw event is a collected record; an alert is an event that matched a detection rule. It is possible to have a raw event and no alert, and that is not automatically an ingestion failure.
 
-The telemetry-acceptance command checks a saved JSONL export and writes an acceptance report. Its `--source), `--input), `--output) and `--max-age-hours) options identify the source type, evidence file, report path and accepted age. A passing result means the export met those checks; it does not prove all endpoint events were captured. Preserve manager/agent logs, input hash, report hash and the exact time window.
+The telemetry-acceptance command checks a saved JSONL export and writes an acceptance report. Its `--source`, `--input`, `--output` and `--max-age-hours` options identify the source type, evidence file, report path and accepted age. A passing result means the export met those checks; it does not prove all endpoint events were captured. Preserve manager/agent logs, input hash, report hash and the exact time window.
 
 ### Search an event and test a detection carefully
 
@@ -285,7 +287,7 @@ Use telemetry created by the Penetration Testing path: local Nmap discovery, web
 
 Record Wazuh version, topology, endpoint IDs, source channel, test event identifier, raw/parsed comparison, query/rule version, positive and negative test results, false positives, blind spots and cleanup. Keep credentials, certificates, agent keys, identity inventories, EVTX and customer logs outside Git. Stop the stack before snapshotting the VM.
 
-## Lesson 4 — Validate exported telemetry as evidence
+### Optional extension — Validate exported telemetry as evidence
 
 ### Validate a saved telemetry export
 
@@ -333,9 +335,8 @@ python3 labs/soc/telemetry_acceptance.py \
 Do not add the positive-marker option unless the lab rule is configured to generate an alert for that marker. Store raw exports and reports locally with restricted permissions; never commit endpoint telemetry or credentials to Git.
 
 
-## Lesson 5 — live network sensor ingestion
+### Optional extension — Live network sensor ingestion
 
-undefined
 
 
 The [live Zeek/Suricata deployment practical](../../labs/soc/sensor/README.md) adds a real host-side sensor point and Wazuh collection path. It installs Zeek JSON logging and Suricata EVE JSON on the Ubuntu libvirt hypervisor, adds two JSON localfile readers to the enrolled Wazuh agent and checks that a harmless HTTP marker reaches both sensor files inside a recent time window.

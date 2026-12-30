@@ -24,6 +24,9 @@ for(const module of data.modules){
   assert.ok((ROOT => fs.existsSync(path.join(root,ROOT)))(module.doc),module.doc);
   const doc=fs.readFileSync(path.join(root,module.doc),"utf8");
   assert.ok(doc.length>2500,module.id+" lesson content too short");
+  const lessonNumbers=[...doc.matchAll(/^## Lesson\s+(\d+)\s*[—:-]/gm)].map(match=>match[1]);
+  assert.deepEqual(lessonNumbers,["1","2","3"],module.id+" must contain exactly the three lessons tracked by the learner app");
+  assert.ok(!/^\s*undefined\s*$/m.test(doc),module.id+" contains a literal undefined placeholder");
   for(const required of ["Learning outcomes","Technical model","Lesson 1","Lesson 2","Lesson 3","Command walkthrough","Guided practical","Independent task","Defensive","Evidence","cleanup"]){
     assert.ok(doc.toLowerCase().includes(required.toLowerCase()),module.id+" missing "+required);
   }
@@ -245,6 +248,19 @@ for (const modulePath of rewrittenBeginnerModules) {
   const moduleText = fs.readFileSync(path.join(root,modulePath),"utf8");
   const checkpointCount = (moduleText.match(/^### Beginner checkpoint —/gm) || []).length;
   assert.strictEqual(checkpointCount,3,modulePath+" must contain one beginner checkpoint for each of its three lessons");
+  let inCheckpoint=false;
+  let checkpointFence=null;
+  for(const [lineIndex,line] of moduleText.split("\n").entries()){
+    if(/^### Beginner checkpoint —/.test(line)) inCheckpoint=true;
+    else if(inCheckpoint && /^#{1,3}\\s/.test(line)) inCheckpoint=false;
+    if(inCheckpoint){
+      const fence=line.match(/^(```|~~~)/);
+      if(fence){ if(checkpointFence===fence[1]) checkpointFence=null; else if(!checkpointFence) checkpointFence=fence[1]; continue; }
+      if(checkpointFence) continue;
+      const inlineTicks=(line.match(/`/g)||[]).length;
+      assert.equal(inlineTicks%2,0,modulePath+":"+(lineIndex+1)+" has an unclosed inline-code marker in its beginner checkpoint");
+    }
+  }
 }
 const sigmaBeginnerGuide=fs.readFileSync(path.join(root,"curriculum/soc/sigma-yara-detection-engineering.md"),"utf8");
 assert.ok(sigmaBeginnerGuide.includes("Install-CQSysmon.ps1 -SysmonPath C:\\CQ-SOC-Lab\\Sysmon64.exe"),"Sigma lesson must use the guarded CyberQuest Sysmon installer");

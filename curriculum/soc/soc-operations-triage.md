@@ -95,9 +95,9 @@ A high alert count does not automatically mean high priority. One credible event
 
 ### Beginner checkpoint — identify the analyst host and collect context, not conclusions
 
-**Where:** Kali/analyst VM for Linux records; use PowerShell on the disposable Windows VM for Windows Security events. The first commands record UTC time, timezone, hostname and network addresses. `journalctl --utc --since "30 minutes ago"` reads recent journal entries in UTC; `-u ssh` limits them to the SSH service. `last -ai) lists recorded sign-in sessions, and `who) shows users currently logged in.
+**Where:** Kali/analyst VM for Linux records; use PowerShell on the disposable Windows VM for Windows Security events. The first commands record UTC time, timezone, hostname and network addresses. `journalctl --utc --since "30 minutes ago"` reads recent journal entries in UTC; `-u ssh` limits them to the SSH service. `last -ai` lists recorded sign-in sessions, and `who` shows users currently logged in.
 
-The outputs depend on which services ran and which logs are retained. An empty journal query does not prove that no login happened. Confirm the real SSH unit name (`ssh` or `sshd)), choose a time window that includes your test and inspect the Windows Security log separately. For Windows, IDs 4624 and 4625 represent successful and failed logons. Record the source, time, account, host and exact message; do not treat the alert's wording as a confirmed fact until the source record supports it.
+The outputs depend on which services ran and which logs are retained. An empty journal query does not prove that no login happened. Confirm the real SSH unit name (`ssh` or `sshd`), choose a time window that includes your test and inspect the Windows Security log separately. For Windows, IDs 4624 and 4625 represent successful and failed logons. Record the source, time, account, host and exact message; do not treat the alert's wording as a confirmed fact until the source record supports it.
 
 ### First understand what an alert is asking you to check
 
@@ -229,9 +229,9 @@ Never rewrite an inference as an observed fact.
 
 ### Beginner checkpoint — preserve a bounded window before opening a case
 
-**Where:** analyst VM for evidence exports; use only the case ID and synthetic incident source in this module. The `journalctl --since ... --until ...` command should use the actual test window and writes a private copy to the named evidence file. `sha256sum) prints the digest; `stat) shows size and timestamps. An empty or zero-byte file means the time range/source may be wrong, so inspect it before case creation.
+**Where:** analyst VM for evidence exports; use only the case ID and synthetic incident source in this module. The `journalctl --since ... --until ...` command should use the actual test window and writes a private copy to the named evidence file. `sha256sum` prints the digest; `stat` shows size and timestamps. An empty or zero-byte file means the time range/source may be wrong, so inspect it before case creation.
 
-The PowerShell `wevtutil epl) command exports the Windows Security channel into an EVTX copy; `Get-FileHash) records its SHA-256 value. These are copies: neither command clears the source log. Preserve the original export separately from any redacted working copy. A case priority is a decision based on impact, likelihood, confidence and business context; it is not the same as the severity number attached to one alert.
+The PowerShell `wevtutil epl` command exports the Windows Security channel into an EVTX copy; `Get-FileHash` records its SHA-256 value. These are copies: neither command clears the source log. Preserve the original export separately from any redacted working copy. A case priority is a decision based on impact, likelihood, confidence and business context; it is not the same as the severity number attached to one alert.
 
 ### Open a case and collect only the required time window
 
@@ -331,7 +331,7 @@ A closed case must still preserve its evidence references and lessons. Do not cl
 
 ### Beginner checkpoint — create a defensible handoff from multiple sources
 
-**Where:** analyst VM for Linux process/socket inspection; use the relevant Windows/Sysmon/Zeek/Suricata JSONL inputs from the lab for the correlation tool. `ps -eo pid,ppid,user,lstart,cmd --forest) prints process IDs and their parent-child relationships; `ss -tupna) shows current TCP/UDP sockets and process information where permitted; `systemctl --type=service --state=running) lists running services.
+**Where:** analyst VM for Linux process/socket inspection; use the relevant Windows/Sysmon/Zeek/Suricata JSONL inputs from the lab for the correlation tool. `ps -eo pid,ppid,user,lstart,cmd --forest` prints process IDs and their parent-child relationships; `ss -tupna` shows current TCP/UDP sockets and process information where permitted; `systemctl --type=service --state=running` lists running services.
 
 A process tree or socket snapshot is current-state evidence, not proof of what happened earlier. Compare the timestamps, account, PID, executable path and endpoint address with event records. The triage tool should produce a JSON report in the output directory named in the command. Open that report and verify each case points back to its input source and line/event. The handoff should state confirmed facts, the next unanswered question, who owns it, and what evidence is missing.
 

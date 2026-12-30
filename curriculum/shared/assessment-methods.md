@@ -40,7 +40,7 @@ Evidence should be reproducible but minimally invasive. Preserve original PCAP/l
 
 ### Beginner checkpoint — identify your own test environment before writing scope
 
-**Where:** Kali host, normal user, and no active probing yet. The first commands record your UTC time, timezone, computer identity and network interfaces. `date -u --iso-8601=seconds) prints the time in UTC; `timedatectl status) shows whether the clock is synchronised and what timezone is configured; `hostnamectl) identifies the analyst workstation; `ip -br addr) lists interfaces and addresses; `ip route) shows the routes used to reach other networks. These are read-only checks. Do not copy an example address into a scope record unless it is actually assigned to your lab.
+**Where:** Kali host, normal user, and no active probing yet. The first commands record your UTC time, timezone, computer identity and network interfaces. `date -u --iso-8601=seconds` prints the time in UTC; `timedatectl status` shows whether the clock is synchronised and what timezone is configured; `hostnamectl` identifies the analyst workstation; `ip -br addr` lists interfaces and addresses; `ip route` shows the routes used to reach other networks. These are read-only checks. Do not copy an example address into a scope record unless it is actually assigned to your lab.
 
 The output is a baseline, not permission. A VM/DHCP inventory helps identify a target, but written authorisation and a specific stop condition determine what may be tested. If the route points through an unrelated home/work network, stop before any active command.
 
@@ -328,7 +328,7 @@ This lesson did not change your network settings or test another computer, so th
 
 ### Beginner checkpoint — preserve evidence and prove whether a copy changed
 
-**Where:** Kali host, normal user, inside the private evidence folder created in this lesson. `umask 077) makes new files private by default; `mkdir -p) creates the case directories; `printf) or `cat) creates the harmless sample file; `sha256sum) calculates its SHA-256 fingerprint; `stat) shows its size, owner and timestamps; `cp) creates a separate copy; and `cmp) compares the original and copy.
+**Where:** Kali host, normal user, inside the private evidence folder created in this lesson. `umask 077` makes new files private by default; `mkdir -p` creates the case directories; `printf` or `cat` creates the harmless sample file; `sha256sum` calculates its SHA-256 fingerprint; `stat` shows its size, owner and timestamps; `cp` creates a separate copy; and `cmp` compares the original and copy.
 
 Immediately after copying, the two hashes should match. When the lesson deliberately changes the working copy, its hash should differ from the original. That is expected and demonstrates why original evidence must not be edited. A matching hash only shows the bytes matched at the time of hashing; it does not prove who created the source or whether the original collection was complete. Keep the original read-only, record the tool/command and remove only the named practice files after the exercise.
 
