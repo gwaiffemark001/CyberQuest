@@ -18,8 +18,8 @@ const assets = [...appFilesMatch[1].matchAll(/"([^"]+)"/g)]
   .map((match) => match[1])
   .filter((asset) => asset !== "./");
 
-if (!assets.includes("./index.html") || !assets.includes("./app.js")) {
-  throw new Error("The offline asset allow-list must include index.html and app.js.");
+if (!assets.includes("./index.html") || !assets.includes("./professional-academy.js") || !assets.includes("./professional-academy-data.js")) {
+  throw new Error("The offline asset allow-list must include the index and both Professional Academy entry scripts.");
 }
 
 fs.mkdirSync(outputRoot, { recursive: true });
