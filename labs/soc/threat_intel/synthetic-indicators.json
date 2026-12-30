@@ -28,7 +28,7 @@
     {
       "id": "CQ-IOC-SHA256-001",
       "type": "sha256",
-      "value": "6aff788fccebf8c3c96c9fd6efd0ec8122ab90ef333a7f0c55ad23665af475a2",
+      "value": "2c46dfb81428b6c86e69acb440effeecc1c0e0dba7fe51cc89b33c5a0b1b6308",
       "confidence": 75,
       "source": "CyberQuest synthetic lab",
       "context": "Hash of the harmless text sample in this exercise.",

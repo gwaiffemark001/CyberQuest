@@ -87,3 +87,12 @@ Prepared datasets elsewhere in the repository are labelled as training examples.
 ## Cleanup and data handling
 
 Stop sensors and temporary captures when finished. Protect Wazuh credentials, certificates, agent keys, EVTX, PCAP and authentication logs. Never commit these secrets or personal/customer records to Git. Keep the SOC VM on the private network and shut it down when not in use.
+
+## Incident response tabletop and live exercise
+
+Use [IR_TABLETOP.md](IR_TABLETOP.md) for an incident-response decision record, synthetic event sequence and a separate live exercise on the disposable cq-linux-target VM. The practical uses reversible account lock/unlock and optional libvirt interface isolation, followed by eradication, telemetry verification and recovery. Synthetic tabletop records are explicitly labelled and are not presented as real endpoint logs.
+
+
+## Threat-intelligence IOC matching
+
+Use [threat_intel/README.md](threat_intel/README.md) to execute the local-only IOC matcher against a synthetic feed and event set. It handles domain, IP and SHA-256 values, confidence and validity windows without external lookups.

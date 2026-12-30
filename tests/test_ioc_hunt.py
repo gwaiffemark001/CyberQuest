@@ -1,6 +1,7 @@
 """Tests for the offline CyberQuest IOC matcher."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import unittest
 from datetime import datetime, timezone
@@ -42,10 +43,10 @@ class IOCMatcherTests(unittest.TestCase):
 
     def test_ip_and_sha256_exact_matches(self):
         ip = indicator("ip", "192.0.2.77")
-        digest = indicator("sha256", "6aff788fccebf8c3c96c9fd6efd0ec8122ab90ef333a7f0c55ad23665af475a2")
+        digest = indicator("sha256", "2c46dfb81428b6c86e69acb440effeecc1c0e0dba7fe51cc89b33c5a0b1b6308")
         event = {
             "destination_ip": "192.0.2.77",
-            "file_sha256": "6AFF788FCCE BF8C3C96C9FD6EFD0EC8122AB90EF333A7F0C55AD23665AF475A2".replace(" ", ""),
+            "file_sha256": "2C46DFB81428B6C86E69ACB440EFFEECC1C0E0DBA7FE51CC89B33C5A0B1B6308",
         }
         self.assertTrue(MODULE.indicator_matches(ip, event))
         self.assertTrue(MODULE.indicator_matches(digest, event))
@@ -67,6 +68,15 @@ class IOCMatcherTests(unittest.TestCase):
     def test_unknown_indicator_types_are_rejected(self):
         with self.assertRaises(MODULE.IOCError):
             indicator("url", "https://example.invalid/")
+
+    def test_sample_sha256_indicator_matches_the_positive_file(self):
+        root = Path(__file__).resolve().parents[1]
+        sample = root / "labs/soc/samples/benign-marker.txt"
+        feed = MODULE.load_feed(root / "labs/soc/threat_intel/synthetic-indicators.json")
+        sample_hash = hashlib.sha256(sample.read_bytes()).hexdigest()
+        hash_indicators = [item for item in feed if item["type"] == "sha256"]
+        self.assertEqual(len(hash_indicators), 1)
+        self.assertEqual(hash_indicators[0]["value"], sample_hash)
 
     def test_sample_feed_matches_only_first_event_at_test_time(self):
         root = Path(__file__).resolve().parents[1]
