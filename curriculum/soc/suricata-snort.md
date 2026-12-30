@@ -83,9 +83,9 @@ TLS encrypts application payload. A passive sensor may still observe connection 
 
 ### Beginner checkpoint — create separate positive and benign PCAP files
 
-**Where:** Kali/analyst VM; the local Juice Shop must answer only on loopback port 3000. Open Terminal 1 for `tcpdump) and Terminal 2 for `curl). The `timeout 30 tcpdump ... -w) command captures for up to 30 seconds, writes packets to the named PCAP, and exits automatically. Run the curl request in the second terminal while capture is active.
+**Where:** Kali/analyst VM; the local Juice Shop must answer only on loopback port 3000. Open Terminal 1 for `tcpdump` and Terminal 2 for `curl`. The `timeout 30 tcpdump ... -w` command captures for up to 30 seconds, writes packets to the named PCAP, and exits automatically. Run the curl request in the second terminal while capture is active.
 
-The positive request uses the harmless User-Agent marker `CQ-IDS-TRAINING`; the negative request uses `CQ-IDS-BENIGN). The two capture files must be non-empty. `capinfos) should print packet count, capture start/end and file size; `sha256sum) prints a digest for each file. If there are zero packets, check the loopback interface and container status. Do not move the sensor to your household Wi-Fi to obtain traffic.
+The positive request uses the harmless User-Agent marker `CQ-IDS-TRAINING`; the negative request uses `CQ-IDS-BENIGN`. The two capture files must be non-empty. `capinfos` should print packet count, capture start/end and file size; `sha256sum` prints a digest for each file. If there are zero packets, check the loopback interface and container status. Do not move the sensor to your household Wi-Fi to obtain traffic.
 
 ### Prepare the local test and capture a known request
 
@@ -185,9 +185,9 @@ A zero-packet or very small capture may mean the request was not made during the
 
 ### Beginner checkpoint — validate the rule, then inspect EVE JSON
 
-**Where:** Kali/analyst VM, processing the saved positive and negative PCAPs offline. `suricata -T) checks configuration parsing; successful validation should print a success message and exit without creating a live sensor. The `-r) option tells Suricata to read a saved PCAP, `-c) selects the configuration, `-S) loads the specified rule file and `-l) chooses where output logs are written.
+**Where:** Kali/analyst VM, processing the saved positive and negative PCAPs offline. `suricata -T` checks configuration parsing; successful validation should print a success message and exit without creating a live sensor. The `-r` option tells Suricata to read a saved PCAP, `-c` selects the configuration, `-S` loads the specified rule file and `-l` chooses where output logs are written.
 
-After the positive PCAP run, the EVE JSON should contain an alert with the CyberQuest HTTP marker rule signature. The jq command selects only records whose `event_type) is `alert) and prints timestamp, endpoints, signature, SID and severity. The negative PCAP should produce an empty alert selection; that is the benign negative control. If the positive does not alert, inspect the PCAP for the marker first, then check the rule, HTTP parsing and EVE configuration. Do not claim detection success without the actual alert record.
+After the positive PCAP run, the EVE JSON should contain an alert with the CyberQuest HTTP marker rule signature. The jq command selects only records whose `event_type` is `alert` and prints timestamp, endpoints, signature, SID and severity. The negative PCAP should produce an empty alert selection; that is the benign negative control. If the positive does not alert, inspect the PCAP for the marker first, then check the rule, HTTP parsing and EVE configuration. Do not claim detection success without the actual alert record.
 
 ### Test the Suricata rule before trusting its alert
 
@@ -284,9 +284,9 @@ A PCAP may produce no alert because no installed rule matched. It may still prod
 
 ### Beginner checkpoint — compare Snort and keep live monitoring passive
 
-**Where:** Kali/analyst VM for offline Snort/Suricata PCAP replay. `snort -V) prints the installed version; `snort --help) shows supported options. The Snort 3 command reads a saved file with `-r), loads a config with `-c), loads a rule with `-R), writes fast alerts with `-A alert_fast) and stores logs under `-l). Output depends on Snort version and rule compatibility; a rule that Suricata accepts may need syntax changes for Snort.
+**Where:** Kali/analyst VM for offline Snort/Suricata PCAP replay. `snort -V` prints the installed version; `snort --help` shows supported options. The Snort 3 command reads a saved file with `-r`, loads a config with `-c`, loads a rule with `-R`, writes fast alerts with `-A alert_fast` and stores logs under `-l`. Output depends on Snort version and rule compatibility; a rule that Suricata accepts may need syntax changes for Snort.
 
-For live monitoring, use only the explicitly named isolated CyberQuest interface and the passive sensor process. First verify the interface with `ip -br addr) and `ip route). Do not enable inline blocking/IPS mode during the beginner practical. Stop the sensor and preserve the PCAP/EVE/log hashes when finished.
+For live monitoring, use only the explicitly named isolated CyberQuest interface and the passive sensor process. First verify the interface with `ip -br addr` and `ip route`. Do not enable inline blocking/IPS mode during the beginner practical. Stop the sensor and preserve the PCAP/EVE/log hashes when finished.
 
 ### Compare Snort and monitor traffic without disrupting it
 
@@ -301,7 +301,7 @@ A passive sensor observes traffic; it should not be configured to block it in th
 Your evidence package should include the rule version, configuration test result, positive and negative capture hashes, alerts generated, normal traffic that did not alert and any limitation in sensor visibility. A rule matching one saved PCAP proves only that test case; it does not prove complete network coverage.
 
 
-### Positive/negative/edge-case test matrix
+### Guided practical — positive, negative and edge-case test matrix
 
 Test and record:
 

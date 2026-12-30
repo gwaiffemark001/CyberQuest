@@ -22,7 +22,10 @@ To open a VM, open Virtual Machine Manager on the Kali host, double-click the na
 
 Do not run these commands against a work, school or personal Windows computer or a real company domain.
 
-## Short forms used in this module
+## Short forms you may see in this module
+
+You do not need to know these before you begin. Use this table when a short form appears in the instructions. The [CyberQuest beginner dictionary](../../docs/BEGINNER_GLOSSARY.md) explains more terms.
+
 
 | Short form | Full name and simple meaning |
 |---|---|
@@ -45,6 +48,16 @@ Do not run these commands against a work, school or personal Windows computer or
 By the end, you should be able to identify the Windows computer and signed-in user, inspect local accounts and file permissions, read service and event information, recognise a domain controller, inspect a fictional domain user and computer, and explain what DNS, LDAP, Kerberos and Group Policy do.
 
 ---
+
+## Technical model — how Windows identifies people and grants access
+
+Windows does not decide access from a display name alone. It identifies an account with a Security Identifier (SID), places that identity and its group memberships into a sign-in token, and checks the token against the permissions on a file, folder or service. An Access Control List (ACL) contains the rules that allow or deny access. A service also has its own run-as identity, which can be more powerful than an ordinary user.
+
+A Windows domain extends this model across many computers. Active Directory Domain Services (AD DS) stores users, groups and computer objects. A domain controller handles domain sign-in and directory requests. Domain Name System (DNS) helps clients locate domain services, Lightweight Directory Access Protocol (LDAP) is used to query directory information, Kerberos uses tickets for authentication, and Group Policy applies approved settings to users and computers. The lessons inspect these relationships without changing real accounts or domain policy.
+
+## Command walkthrough — PowerShell on the disposable Windows client
+
+Run the numbered command examples in Lessons 1–3 inside the `CQ-WIN01` console, using the account named in each step. Open PowerShell inside that Windows virtual machine; do not paste these commands into Kali. Type one command at a time and compare your result with the example immediately below it. Computer names, account names, services and event records can differ between snapshots. Stop if the console hostname is not `CQ-WIN01` or the domain is not `cq-lab.test`.
 
 ## Lesson 1 — Identify Windows, users, groups and file permissions
 
@@ -539,3 +552,23 @@ Draw the relationship between leo.morgan, one security group, the CyberQuest OU,
 ### Defensive connection
 
 A defender can compare sign-in records, Kerberos ticket activity, directory changes, group membership, process creation and network records. A penetration tester checks whether permissions combine into an unintended access path, then helps verify that the issue was fixed and the relevant records are visible.
+
+## Evidence and cleanup
+
+The Security log export at `C:\CQ-Windows-Evidence\Security.evtx` is a copy of the Windows event log. Keep it only in your protected practice evidence area, and retain its SHA-256 value with your notes. Do not clear the original Security or System event channels.
+
+After you have saved any evidence required by the lesson, inspect the two dedicated practice folders:
+
+~~~powershell
+Get-ChildItem -LiteralPath C:\CQ-Permissions -Force
+Get-ChildItem -LiteralPath C:\CQ-Windows-Evidence -Force
+~~~
+
+If those folders contain only the CyberQuest files you created, remove the temporary marker folder and (only after the evidence export is no longer needed) its export folder:
+
+~~~powershell
+Remove-Item -LiteralPath C:\CQ-Permissions -Recurse
+Remove-Item -LiteralPath C:\CQ-Windows-Evidence -Recurse
+~~~
+
+`-LiteralPath` selects the exact folder name, and `-Recurse` includes the files inside it. Never change either path to a general system folder. If you need the exported EVTX file for the next SOC exercise, keep it and skip the second removal command. Restore the VM snapshot only after retaining the evidence you need. Never clear event logs as a cleanup method.

@@ -71,13 +71,17 @@ A SYN scan, a normal browser connection and a failed application request can all
 
 DNS records show queries and responses where the resolver traffic is visible. HTTP requests may expose method, host, URI and headers on a plaintext connection. HTTPS protects application content; a passive capture can still show IP/port, timing, packet sizes and some TLS handshake metadata such as SNI where not encrypted or otherwise hidden. Do not claim to read encrypted HTTP content from a normal TLS PCAP.
 
+## Command walkthrough
+
+The numbered steps in Lessons 1–3 are the command-by-command walkthrough. Use Kali/the analyst VM for packet capture and command-line analysis, and select only the loopback interface or the named isolated CyberQuest VM interface. The capture commands identify the interface, set a narrow capture filter, apply a packet limit and save the result to a named PCAP file. TShark and Wireshark then inspect the saved file; Zeek produces separate metadata logs. A saved capture, a Zeek record and an application log are different evidence sources, so compare their timestamps and hashes instead of assuming they contain identical events.
+
 ## Lesson 1 — Plan, capture and preserve a PCAP
 
 ### Beginner checkpoint — capture only the intended local request
 
-**Where:** Kali host, using the loopback interface for the Juice Shop on `127.0.0.1:3000). First verify the Compose target and one normal curl request. `ip -br addr) shows interfaces; `ip route get 127.0.0.1) should identify loopback, normally `lo).
+**Where:** Kali host, using the loopback interface for the Juice Shop on `127.0.0.1:3000`. First verify the Compose target and one normal curl request. `ip -br addr` shows interfaces; `ip route get 127.0.0.1` should identify loopback, normally `lo`.
 
-The tcpdump command uses `-i lo) to select loopback, `-n) to keep numeric addresses, `-s 0) to capture full packets, `-U) to flush packet data promptly, `-c 250) to stop after the limit, and `-w) to write a PCAP file. The capture filter `tcp port 3000) restricts traffic to the local website. Run the capture in Terminal 1 and the curl requests in Terminal 2. You should see tcpdump report packets captured; the PCAP should be non-empty. If no packets appear, check the interface, running container and actual request before changing any scope.
+The tcpdump command uses `-i lo` to select loopback, `-n` to keep numeric addresses, `-s 0` to capture full packets, `-U` to flush packet data promptly, `-c 250` to stop after the limit, and `-w` to write a PCAP file. The capture filter `tcp port 3000` restricts traffic to the local website. Run the capture in Terminal 1 and the curl requests in Terminal 2. You should see tcpdump report packets captured; the PCAP should be non-empty. If no packets appear, check the interface, running container and actual request before changing any scope.
 
 ### Capture only the local website traffic
 
@@ -199,9 +203,9 @@ The capture may show a different number of packets from the number of curl reque
 
 ### Beginner checkpoint — read packet fields and interpret the handshake
 
-**Where:** Kali host, reading the saved file in the original directory; preserve it and analyse a working copy where possible. `tshark -r) reads the named PCAP. `-Y) applies a Wireshark display filter. The filter `tcp.flags.syn == 1 && tcp.flags.ack == 0) selects initial TCP SYN packets where SYN is set and ACK is not set. The server's reply usually has both SYN and ACK. A reset packet has the RST flag.
+**Where:** Kali host, reading the saved file in the original directory; preserve it and analyse a working copy where possible. `tshark -r` reads the named PCAP. `-Y` applies a Wireshark display filter. The filter `tcp.flags.syn == 1 && tcp.flags.ack == 0` selects initial TCP SYN packets where SYN is set and ACK is not set. The server's reply usually has both SYN and ACK. A reset packet has the RST flag.
 
-The HTTP metadata command uses `-T fields) to print selected columns and `-e) to choose each field. If HTTP is visible, the marker query should appear in the URI. If the capture is encrypted TLS, do not expect to read the HTTP body. `-z conv,tcp) summarises TCP conversations; `Follow TCP Stream) reconstructs one stream but does not replace the original PCAP. If a filter returns no rows, confirm that protocol was actually present before concluding there was no traffic.
+The HTTP metadata command uses `-T fields` to print selected columns and `-e` to choose each field. If HTTP is visible, the marker query should appear in the URI. If the capture is encrypted TLS, do not expect to read the HTTP body. `-z conv,tcp` summarises TCP conversations; `Follow TCP Stream` reconstructs one stream but does not replace the original PCAP. If a filter returns no rows, confirm that protocol was actually present before concluding there was no traffic.
 
 ### Read the packet summary before using filters
 
@@ -321,9 +325,9 @@ Do not use HTTP response length alone as proof that a server-side vulnerability 
 
 ### Beginner checkpoint — compare Zeek metadata with original packets
 
-**Where:** Kali host, using a separate working directory for Zeek output. The `zeek --version) command should print the installed release; `zeek -r) reads a saved capture instead of starting a live capture. Run it from the working output directory so the generated `conn.log), `http.log), `dns.log) or `ssl.log) do not mix with the originals.
+**Where:** Kali host, using a separate working directory for Zeek output. The `zeek --version` command should print the installed release; `zeek -r` reads a saved capture instead of starting a live capture. Run it from the working output directory so the generated `conn.log`, `http.log`, `dns.log` or `ssl.log` do not mix with the originals.
 
-`zeek-cut) selects columns from Zeek's tab-separated logs. The connection view shows timestamp, source/destination address and port, protocol, inferred service and connection state. The HTTP view shows method, host, URI and status code when HTTP was decoded. The actual columns depend on Zeek version and protocol visibility; inspect the log header if a field is unavailable. Compare one request with the TShark frame, the Juice Shop response and endpoint evidence. Zeek metadata is a parsed summary, not the raw packet source.
+`zeek-cut` selects columns from Zeek's tab-separated logs. The connection view shows timestamp, source/destination address and port, protocol, inferred service and connection state. The HTTP view shows method, host, URI and status code when HTTP was decoded. The actual columns depend on Zeek version and protocol visibility; inspect the log header if a field is unavailable. Compare one request with the TShark frame, the Juice Shop response and endpoint evidence. Zeek metadata is a parsed summary, not the raw packet source.
 
 ### What Zeek adds to the packet evidence
 

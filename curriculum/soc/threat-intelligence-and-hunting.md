@@ -106,9 +106,9 @@ A hunt with no hits may mean the behaviour did not happen, but it may also mean 
 
 ### Beginner checkpoint — inspect the synthetic indicator feed before matching
 
-**Where:** Kali/analyst VM from the CyberQuest repository root. The `python3 -m json.tool) command checks that the indicators file is valid JSON and prints it in readable form. `sed -n '1,20p') shows the first twenty lines of the synthetic event file. Do not upload the indicators to a public reputation service; the practical uses reserved example domains and documentation-only addresses.
+**Where:** Kali/analyst VM from the CyberQuest repository root. The `python3 -m json.tool` command checks that the indicators file is valid JSON and prints it in readable form. `sed -n '1,20p'` shows the first twenty lines of the synthetic event file. Do not upload the indicators to a public reputation service; the practical uses reserved example domains and documentation-only addresses.
 
-The IOC matcher command should be run against the two named CyberQuest files. The `--as-of) value is the reference time used to decide whether an indicator is still valid; use a timezone-aware time after the sample events, not a guessed or unrelated system time. The output should report matched events and indicator confidence/expiry context. A match is a lead to investigate, not proof of compromise. A zero-match result means only that no event in this dataset matched the supplied indicators under the selected time/confidence rules.
+The IOC matcher command should be run against the two named CyberQuest files. The `--as-of` value is the reference time used to decide whether an indicator is still valid; use a timezone-aware time after the sample events, not a guessed or unrelated system time. The output should report matched events and indicator confidence/expiry context. A match is a lead to investigate, not proof of compromise. A zero-match result means only that no event in this dataset matched the supplied indicators under the selected time/confidence rules.
 
 ### Learn what an indicator can and cannot tell you
 
@@ -237,7 +237,7 @@ Never automatically block an address solely because the local IOC tool matched i
 
 ### Beginner checkpoint — map observed behaviour to an evidence source
 
-**Where:** analyst VM for Linux journal/socket inspection; PowerShell inside the disposable Windows VM for Windows event channels. `journalctl --utc) displays Linux records in UTC, `ss -tupna) shows current network sockets, `hostnamectl) identifies the endpoint and `date -Is) records local time with offset. The Windows `Get-WinEvent -ListLog) command should list the enabled Security/Sysmon/PowerShell channels with their record counts.
+**Where:** analyst VM for Linux journal/socket inspection; PowerShell inside the disposable Windows VM for Windows event channels. `journalctl --utc` displays Linux records in UTC, `ss -tupna` shows current network sockets, `hostnamectl` identifies the endpoint and `date -Is` records local time with offset. The Windows `Get-WinEvent -ListLog` command should list the enabled Security/Sysmon/PowerShell channels with their record counts.
 
 Use MITRE ATT&CK as a shared vocabulary for describing behaviour, not as proof that a technique occurred. For every behaviour you map, list the telemetry source that could show it and whether that source is actually enabled on your lab endpoint. If Sysmon is absent or the channel is disabled, record a coverage gap; do not invent an event.
 
